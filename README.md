@@ -80,7 +80,7 @@ SE-II/
 
 ## 快速开始（M0 目标）
 
-环境：JDK 25、Maven 3.9、Node 24、MySQL 8。
+环境：JDK 25（编译 release=17）、Maven 3.9、Node 24、MySQL 8。
 
 ```bash
 # 1. 初始化数据库（schema 由 C 维护，seed 脚本随 M0 提供）

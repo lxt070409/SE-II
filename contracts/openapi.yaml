@@ -2,10 +2,2003 @@ openapi: 3.0.3
 info:
   title: 法律论证标注与教学支持系统 API
   version: 0.1.0
-  description: >-
-    M0 骨架：路径统一前缀 /api/v1，响应体 {code, message, data}。
-    端点由各域在 M1 契约冻结前补全，operationId、DTO 与错误码命名见
-    《项目分工与对接说明》第 11 章。
+  description: |
+    M0 契约 v0。M1 契约冻结前，B/C/D 的端点仅占位，请求/响应由各 owner 补全。
+    统一前缀 /api/v1；成功 code=0；错误码分段 10xx 认证、20xx 任务、30xx 标注、40xx 裁定、50xx 教学、90xx 通用。
+    端点总数 46，其中 A 的 20 个写全。契约唯一事实源为本文件，generated 目录只由生成命令写入。
 servers:
   - url: /api/v1
-paths: {}
+tags:
+  - name: Auth
+    description: 登录与会话（D，UC-24）
+  - name: Task
+    description: 任务与文书（A，UC-01～04、06）
+  - name: User
+    description: 用户管理（A，UC-05）
+  - name: Class
+    description: 班级管理（A，UC-05）
+  - name: Annotation
+    description: 标注工作台（B，UC-07～11）
+  - name: AdjudicationQueue
+    description: 待裁定清单（B，UC-12）
+  - name: Adjudication
+    description: 比对、裁定、冻结（C，UC-13～16）
+  - name: Export
+    description: 导出（C，UC-17）
+  - name: Quality
+    description: 质量统计（C，UC-18）
+  - name: Teach
+    description: 教学练习（D，UC-19～23）
+security:
+  - bearerAuth: []
+paths:
+  /tasks:
+    post:
+      tags: [Task]
+      summary: 创建任务（草稿）
+      operationId: task.create
+      x-owner: A
+      x-uc: UC-01
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: "#/components/schemas/TaskCreateRequest"
+      responses:
+        '200':
+          description: 成功
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/TaskResponse"
+        '400':
+          $ref: "#/components/responses/BadRequest"
+        '401':
+          $ref: "#/components/responses/Unauthorized"
+        '403':
+          $ref: "#/components/responses/Forbidden"
+        '404':
+          $ref: "#/components/responses/NotFound"
+        '409':
+          $ref: "#/components/responses/Conflict"
+        '500':
+          $ref: "#/components/responses/ServerError"
+    get:
+      tags: [Task]
+      summary: 管理端任务列表
+      operationId: task.list
+      x-owner: A
+      x-uc: UC-01
+      parameters:
+      - $ref: "#/components/parameters/Page"
+      - $ref: "#/components/parameters/Size"
+      - name: status
+        in: query
+        required: false
+        schema: {type: string, enum: [DRAFT, ACTIVE, FROZEN, ARCHIVED]}
+      - name: cause
+        in: query
+        required: false
+        schema: {type: string}
+      - name: keyword
+        in: query
+        required: false
+        schema: {type: string}
+      responses:
+        '200':
+          description: 成功
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/TaskPageResponse"
+        '400':
+          $ref: "#/components/responses/BadRequest"
+        '401':
+          $ref: "#/components/responses/Unauthorized"
+        '403':
+          $ref: "#/components/responses/Forbidden"
+        '404':
+          $ref: "#/components/responses/NotFound"
+        '409':
+          $ref: "#/components/responses/Conflict"
+        '500':
+          $ref: "#/components/responses/ServerError"
+  /tasks/mine:
+    get:
+      tags: [Task]
+      summary: 标注员可领取任务与文书
+      operationId: task.listMine
+      x-owner: A
+      x-uc: UC-06
+      parameters:
+      - $ref: "#/components/parameters/Page"
+      - $ref: "#/components/parameters/Size"
+      - name: status
+        in: query
+        required: false
+        schema: {type: string, enum: [ACTIVE, FROZEN, ARCHIVED]}
+      responses:
+        '200':
+          description: 成功
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/TaskPageResponse"
+        '400':
+          $ref: "#/components/responses/BadRequest"
+        '401':
+          $ref: "#/components/responses/Unauthorized"
+        '403':
+          $ref: "#/components/responses/Forbidden"
+        '404':
+          $ref: "#/components/responses/NotFound"
+        '409':
+          $ref: "#/components/responses/Conflict"
+        '500':
+          $ref: "#/components/responses/ServerError"
+  /tasks/{taskId}:
+    get:
+      tags: [Task]
+      summary: 任务详情
+      operationId: task.get
+      x-owner: A
+      x-uc: UC-01
+      parameters:
+      - $ref: "#/components/parameters/TaskId"
+      responses:
+        '200':
+          description: 成功
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/TaskResponse"
+        '400':
+          $ref: "#/components/responses/BadRequest"
+        '401':
+          $ref: "#/components/responses/Unauthorized"
+        '403':
+          $ref: "#/components/responses/Forbidden"
+        '404':
+          $ref: "#/components/responses/NotFound"
+        '409':
+          $ref: "#/components/responses/Conflict"
+        '500':
+          $ref: "#/components/responses/ServerError"
+    put:
+      tags: [Task]
+      summary: 更新任务基本信息
+      operationId: task.update
+      x-owner: A
+      x-uc: UC-01
+      parameters:
+      - $ref: "#/components/parameters/TaskId"
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: "#/components/schemas/TaskUpdateRequest"
+      responses:
+        '200':
+          description: 成功
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/TaskResponse"
+        '400':
+          $ref: "#/components/responses/BadRequest"
+        '401':
+          $ref: "#/components/responses/Unauthorized"
+        '403':
+          $ref: "#/components/responses/Forbidden"
+        '404':
+          $ref: "#/components/responses/NotFound"
+        '409':
+          $ref: "#/components/responses/Conflict"
+        '500':
+          $ref: "#/components/responses/ServerError"
+  /tasks/{taskId}/documents:
+    post:
+      tags: [Task]
+      summary: 导入文书并触发解析
+      operationId: task.importDocument
+      x-owner: A
+      x-uc: UC-02
+      parameters:
+      - $ref: "#/components/parameters/TaskId"
+      requestBody:
+        required: true
+        content:
+          multipart/form-data:
+            schema:
+              type: object
+              required: [file]
+              properties:
+                file: {type: string, format: binary}
+                caseNo: {type: string, maxLength: 100}
+                cause: {type: string, maxLength: 200}
+                court: {type: string, maxLength: 200}
+                docVersion: {type: string, maxLength: 50}
+          application/json:
+            schema:
+              $ref: "#/components/schemas/DocumentImportTextRequest"
+      responses:
+        '200':
+          description: 成功
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/DocumentResponse"
+        '400':
+          $ref: "#/components/responses/BadRequest"
+        '401':
+          $ref: "#/components/responses/Unauthorized"
+        '403':
+          $ref: "#/components/responses/Forbidden"
+        '404':
+          $ref: "#/components/responses/NotFound"
+        '409':
+          $ref: "#/components/responses/Conflict"
+        '500':
+          $ref: "#/components/responses/ServerError"
+    get:
+      tags: [Task]
+      summary: 任务下文书列表
+      operationId: task.listDocuments
+      x-owner: A
+      x-uc: UC-02
+      parameters:
+      - $ref: "#/components/parameters/Page"
+      - $ref: "#/components/parameters/Size"
+      - $ref: "#/components/parameters/TaskId"
+      - name: extractStatus
+        in: query
+        required: false
+        schema: {type: string, enum: [PENDING, PARSED, CONFIRMED, FAILED]}
+      - name: keyword
+        in: query
+        required: false
+        schema: {type: string}
+      responses:
+        '200':
+          description: 成功
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/DocumentPageResponse"
+        '400':
+          $ref: "#/components/responses/BadRequest"
+        '401':
+          $ref: "#/components/responses/Unauthorized"
+        '403':
+          $ref: "#/components/responses/Forbidden"
+        '404':
+          $ref: "#/components/responses/NotFound"
+        '409':
+          $ref: "#/components/responses/Conflict"
+        '500':
+          $ref: "#/components/responses/ServerError"
+  /tasks/{taskId}/documents/{docId}/extract:
+    get:
+      tags: [Task]
+      summary: 查看解析候选范围
+      operationId: task.getExtract
+      x-owner: A
+      x-uc: UC-02
+      parameters:
+      - $ref: "#/components/parameters/TaskId"
+      - $ref: "#/components/parameters/DocId"
+      responses:
+        '200':
+          description: 成功
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/ExtractResponse"
+        '400':
+          $ref: "#/components/responses/BadRequest"
+        '401':
+          $ref: "#/components/responses/Unauthorized"
+        '403':
+          $ref: "#/components/responses/Forbidden"
+        '404':
+          $ref: "#/components/responses/NotFound"
+        '409':
+          $ref: "#/components/responses/Conflict"
+        '500':
+          $ref: "#/components/responses/ServerError"
+    put:
+      tags: [Task]
+      summary: 确认提取起止位置
+      operationId: task.confirmExtract
+      x-owner: A
+      x-uc: UC-02
+      parameters:
+      - $ref: "#/components/parameters/TaskId"
+      - $ref: "#/components/parameters/DocId"
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: "#/components/schemas/ExtractConfirmRequest"
+      responses:
+        '200':
+          description: 成功
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/ExtractResponse"
+        '400':
+          $ref: "#/components/responses/BadRequest"
+        '401':
+          $ref: "#/components/responses/Unauthorized"
+        '403':
+          $ref: "#/components/responses/Forbidden"
+        '404':
+          $ref: "#/components/responses/NotFound"
+        '409':
+          $ref: "#/components/responses/Conflict"
+        '500':
+          $ref: "#/components/responses/ServerError"
+  /tasks/{taskId}/documents/{docId}/claim:
+    post:
+      tags: [Task]
+      summary: 领取文书（打开本人既有分配）
+      operationId: task.claimDocument
+      x-owner: A
+      x-uc: UC-06
+      parameters:
+      - $ref: "#/components/parameters/TaskId"
+      - $ref: "#/components/parameters/DocId"
+      responses:
+        '200':
+          description: 成功
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/DocumentResponse"
+        '400':
+          $ref: "#/components/responses/BadRequest"
+        '401':
+          $ref: "#/components/responses/Unauthorized"
+        '403':
+          $ref: "#/components/responses/Forbidden"
+        '404':
+          $ref: "#/components/responses/NotFound"
+        '409':
+          $ref: "#/components/responses/Conflict"
+        '500':
+          $ref: "#/components/responses/ServerError"
+  /tasks/{taskId}/labels:
+    put:
+      tags: [Task]
+      summary: 配置任务标签与指南版本
+      operationId: task.setLabels
+      x-owner: A
+      x-uc: UC-03
+      parameters:
+      - $ref: "#/components/parameters/TaskId"
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: "#/components/schemas/LabelConfigRequest"
+      responses:
+        '200':
+          description: 成功
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/LabelConfigResponse"
+        '400':
+          $ref: "#/components/responses/BadRequest"
+        '401':
+          $ref: "#/components/responses/Unauthorized"
+        '403':
+          $ref: "#/components/responses/Forbidden"
+        '404':
+          $ref: "#/components/responses/NotFound"
+        '409':
+          $ref: "#/components/responses/Conflict"
+        '500':
+          $ref: "#/components/responses/ServerError"
+  /tasks/{taskId}/assignments:
+    post:
+      tags: [Task]
+      summary: 批量分配文书给标注员与裁定人
+      operationId: task.assign
+      x-owner: A
+      x-uc: UC-04
+      parameters:
+      - $ref: "#/components/parameters/TaskId"
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: "#/components/schemas/AssignmentBatchRequest"
+      responses:
+        '200':
+          description: 成功
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/AssignmentBatchResponse"
+        '400':
+          $ref: "#/components/responses/BadRequest"
+        '401':
+          $ref: "#/components/responses/Unauthorized"
+        '403':
+          $ref: "#/components/responses/Forbidden"
+        '404':
+          $ref: "#/components/responses/NotFound"
+        '409':
+          $ref: "#/components/responses/Conflict"
+        '500':
+          $ref: "#/components/responses/ServerError"
+  /tasks/{taskId}/assignments/{assignmentId}:
+    put:
+      tags: [Task]
+      summary: 调整单条分配
+      operationId: task.updateAssignment
+      x-owner: A
+      x-uc: UC-04
+      parameters:
+      - $ref: "#/components/parameters/TaskId"
+      - $ref: "#/components/parameters/AssignmentId"
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: "#/components/schemas/AssignmentUpdateRequest"
+      responses:
+        '200':
+          description: 成功
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/AssignmentResponse"
+        '400':
+          $ref: "#/components/responses/BadRequest"
+        '401':
+          $ref: "#/components/responses/Unauthorized"
+        '403':
+          $ref: "#/components/responses/Forbidden"
+        '404':
+          $ref: "#/components/responses/NotFound"
+        '409':
+          $ref: "#/components/responses/Conflict"
+        '500':
+          $ref: "#/components/responses/ServerError"
+  /users:
+    get:
+      tags: [User]
+      summary: 用户列表
+      operationId: user.list
+      x-owner: A
+      x-uc: UC-05
+      parameters:
+      - $ref: "#/components/parameters/Page"
+      - $ref: "#/components/parameters/Size"
+      - name: roleCode
+        in: query
+        required: false
+        schema: {type: string, enum: [ADM, ANN, ADJ, TCH, STU]}
+      - name: status
+        in: query
+        required: false
+        schema: {type: string, enum: [ACTIVE, DISABLED, LOCKED]}
+      - name: keyword
+        in: query
+        required: false
+        schema: {type: string}
+      responses:
+        '200':
+          description: 成功
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/UserPageResponse"
+        '400':
+          $ref: "#/components/responses/BadRequest"
+        '401':
+          $ref: "#/components/responses/Unauthorized"
+        '403':
+          $ref: "#/components/responses/Forbidden"
+        '404':
+          $ref: "#/components/responses/NotFound"
+        '409':
+          $ref: "#/components/responses/Conflict"
+        '500':
+          $ref: "#/components/responses/ServerError"
+    post:
+      tags: [User]
+      summary: 创建用户
+      operationId: user.create
+      x-owner: A
+      x-uc: UC-05
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: "#/components/schemas/UserCreateRequest"
+      responses:
+        '200':
+          description: 成功
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/UserResponse"
+        '400':
+          $ref: "#/components/responses/BadRequest"
+        '401':
+          $ref: "#/components/responses/Unauthorized"
+        '403':
+          $ref: "#/components/responses/Forbidden"
+        '404':
+          $ref: "#/components/responses/NotFound"
+        '409':
+          $ref: "#/components/responses/Conflict"
+        '500':
+          $ref: "#/components/responses/ServerError"
+  /users/{userId}/status:
+    patch:
+      tags: [User]
+      summary: 停用/启用用户
+      operationId: user.updateStatus
+      x-owner: A
+      x-uc: UC-05
+      parameters:
+      - $ref: "#/components/parameters/UserId"
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: "#/components/schemas/UserStatusRequest"
+      responses:
+        '200':
+          description: 成功
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/UserResponse"
+        '400':
+          $ref: "#/components/responses/BadRequest"
+        '401':
+          $ref: "#/components/responses/Unauthorized"
+        '403':
+          $ref: "#/components/responses/Forbidden"
+        '404':
+          $ref: "#/components/responses/NotFound"
+        '409':
+          $ref: "#/components/responses/Conflict"
+        '500':
+          $ref: "#/components/responses/ServerError"
+  /classes:
+    get:
+      tags: [Class]
+      summary: 班级列表
+      operationId: class.list
+      x-owner: A
+      x-uc: UC-05
+      parameters:
+      - $ref: "#/components/parameters/Page"
+      - $ref: "#/components/parameters/Size"
+      - name: teacherId
+        in: query
+        required: false
+        schema: {type: integer, format: int64}
+      - name: keyword
+        in: query
+        required: false
+        schema: {type: string}
+      responses:
+        '200':
+          description: 成功
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/ClassPageResponse"
+        '400':
+          $ref: "#/components/responses/BadRequest"
+        '401':
+          $ref: "#/components/responses/Unauthorized"
+        '403':
+          $ref: "#/components/responses/Forbidden"
+        '404':
+          $ref: "#/components/responses/NotFound"
+        '409':
+          $ref: "#/components/responses/Conflict"
+        '500':
+          $ref: "#/components/responses/ServerError"
+    post:
+      tags: [Class]
+      summary: 创建班级
+      operationId: class.create
+      x-owner: A
+      x-uc: UC-05
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: "#/components/schemas/ClassCreateRequest"
+      responses:
+        '200':
+          description: 成功
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/ClassResponse"
+        '400':
+          $ref: "#/components/responses/BadRequest"
+        '401':
+          $ref: "#/components/responses/Unauthorized"
+        '403':
+          $ref: "#/components/responses/Forbidden"
+        '404':
+          $ref: "#/components/responses/NotFound"
+        '409':
+          $ref: "#/components/responses/Conflict"
+        '500':
+          $ref: "#/components/responses/ServerError"
+  /classes/{classId}/members:
+    get:
+      tags: [Class]
+      summary: 班级成员列表
+      operationId: class.listMembers
+      x-owner: A
+      x-uc: UC-05
+      parameters:
+      - $ref: "#/components/parameters/Page"
+      - $ref: "#/components/parameters/Size"
+      - $ref: "#/components/parameters/ClassId"
+      - name: includeLeft
+        in: query
+        required: false
+        schema: {type: boolean, default: false}
+      responses:
+        '200':
+          description: 成功
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/ClassMemberListResponse"
+        '400':
+          $ref: "#/components/responses/BadRequest"
+        '401':
+          $ref: "#/components/responses/Unauthorized"
+        '403':
+          $ref: "#/components/responses/Forbidden"
+        '404':
+          $ref: "#/components/responses/NotFound"
+        '409':
+          $ref: "#/components/responses/Conflict"
+        '500':
+          $ref: "#/components/responses/ServerError"
+    post:
+      tags: [Class]
+      summary: 批量加入班级成员
+      operationId: class.addMember
+      x-owner: A
+      x-uc: UC-05
+      parameters:
+      - $ref: "#/components/parameters/ClassId"
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: "#/components/schemas/ClassMemberRequest"
+      responses:
+        '200':
+          description: 成功
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/ClassMemberListResponse"
+        '400':
+          $ref: "#/components/responses/BadRequest"
+        '401':
+          $ref: "#/components/responses/Unauthorized"
+        '403':
+          $ref: "#/components/responses/Forbidden"
+        '404':
+          $ref: "#/components/responses/NotFound"
+        '409':
+          $ref: "#/components/responses/Conflict"
+        '500':
+          $ref: "#/components/responses/ServerError"
+  /tasks/{taskId}/documents/{docId}/workbench:
+    get:
+      tags: [Annotation]
+      summary: 打开标注工作台（M0 占位）
+      operationId: annotation.getWorkbench
+      x-owner: B
+      x-uc: UC-07
+      parameters:
+      - $ref: "#/components/parameters/TaskId"
+      - $ref: "#/components/parameters/DocId"
+      responses:
+        '200':
+          description: 成功
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/ApiResponse"
+        '400':
+          $ref: "#/components/responses/BadRequest"
+        '401':
+          $ref: "#/components/responses/Unauthorized"
+        '403':
+          $ref: "#/components/responses/Forbidden"
+        '404':
+          $ref: "#/components/responses/NotFound"
+        '409':
+          $ref: "#/components/responses/Conflict"
+        '500':
+          $ref: "#/components/responses/ServerError"
+  /documents/{docId}/segments:
+    get:
+      tags: [Annotation]
+      summary: 查询切分版本（M0 占位）
+      operationId: annotation.listSegments
+      x-owner: B
+      x-uc: UC-07
+      parameters:
+      - $ref: "#/components/parameters/DocId"
+      responses:
+        '200':
+          description: 成功
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/ApiResponse"
+        '400':
+          $ref: "#/components/responses/BadRequest"
+        '401':
+          $ref: "#/components/responses/Unauthorized"
+        '403':
+          $ref: "#/components/responses/Forbidden"
+        '404':
+          $ref: "#/components/responses/NotFound"
+        '409':
+          $ref: "#/components/responses/Conflict"
+        '500':
+          $ref: "#/components/responses/ServerError"
+    put:
+      tags: [Annotation]
+      summary: 保存切分版本（M0 占位）
+      operationId: annotation.saveSegments
+      x-owner: B
+      x-uc: UC-07
+      parameters:
+      - $ref: "#/components/parameters/DocId"
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: "#/components/schemas/ObjectBody"
+      responses:
+        '200':
+          description: 成功
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/ApiResponse"
+        '400':
+          $ref: "#/components/responses/BadRequest"
+        '401':
+          $ref: "#/components/responses/Unauthorized"
+        '403':
+          $ref: "#/components/responses/Forbidden"
+        '404':
+          $ref: "#/components/responses/NotFound"
+        '409':
+          $ref: "#/components/responses/Conflict"
+        '500':
+          $ref: "#/components/responses/ServerError"
+  /documents/{docId}/propositions:
+    get:
+      tags: [Annotation]
+      summary: 查询命题标注（M0 占位）
+      operationId: annotation.listPropositions
+      x-owner: B
+      x-uc: UC-08
+      parameters:
+      - $ref: "#/components/parameters/DocId"
+      responses:
+        '200':
+          description: 成功
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/ApiResponse"
+        '400':
+          $ref: "#/components/responses/BadRequest"
+        '401':
+          $ref: "#/components/responses/Unauthorized"
+        '403':
+          $ref: "#/components/responses/Forbidden"
+        '404':
+          $ref: "#/components/responses/NotFound"
+        '409':
+          $ref: "#/components/responses/Conflict"
+        '500':
+          $ref: "#/components/responses/ServerError"
+    put:
+      tags: [Annotation]
+      summary: 保存命题标注（M0 占位）
+      operationId: annotation.savePropositions
+      x-owner: B
+      x-uc: UC-08
+      parameters:
+      - $ref: "#/components/parameters/DocId"
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: "#/components/schemas/ObjectBody"
+      responses:
+        '200':
+          description: 成功
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/ApiResponse"
+        '400':
+          $ref: "#/components/responses/BadRequest"
+        '401':
+          $ref: "#/components/responses/Unauthorized"
+        '403':
+          $ref: "#/components/responses/Forbidden"
+        '404':
+          $ref: "#/components/responses/NotFound"
+        '409':
+          $ref: "#/components/responses/Conflict"
+        '500':
+          $ref: "#/components/responses/ServerError"
+  /documents/{docId}/relations:
+    get:
+      tags: [Annotation]
+      summary: 查询关系标注（M0 占位）
+      operationId: annotation.listRelations
+      x-owner: B
+      x-uc: UC-09
+      parameters:
+      - $ref: "#/components/parameters/DocId"
+      responses:
+        '200':
+          description: 成功
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/ApiResponse"
+        '400':
+          $ref: "#/components/responses/BadRequest"
+        '401':
+          $ref: "#/components/responses/Unauthorized"
+        '403':
+          $ref: "#/components/responses/Forbidden"
+        '404':
+          $ref: "#/components/responses/NotFound"
+        '409':
+          $ref: "#/components/responses/Conflict"
+        '500':
+          $ref: "#/components/responses/ServerError"
+    put:
+      tags: [Annotation]
+      summary: 保存关系标注（M0 占位）
+      operationId: annotation.saveRelations
+      x-owner: B
+      x-uc: UC-09
+      parameters:
+      - $ref: "#/components/parameters/DocId"
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: "#/components/schemas/ObjectBody"
+      responses:
+        '200':
+          description: 成功
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/ApiResponse"
+        '400':
+          $ref: "#/components/responses/BadRequest"
+        '401':
+          $ref: "#/components/responses/Unauthorized"
+        '403':
+          $ref: "#/components/responses/Forbidden"
+        '404':
+          $ref: "#/components/responses/NotFound"
+        '409':
+          $ref: "#/components/responses/Conflict"
+        '500':
+          $ref: "#/components/responses/ServerError"
+  /documents/{docId}/submissions:
+    post:
+      tags: [Annotation]
+      summary: 提交个人标注版本（M0 占位）
+      operationId: annotation.submit
+      x-owner: B
+      x-uc: UC-11
+      parameters:
+      - $ref: "#/components/parameters/DocId"
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: "#/components/schemas/ObjectBody"
+      responses:
+        '200':
+          description: 成功
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/ApiResponse"
+        '400':
+          $ref: "#/components/responses/BadRequest"
+        '401':
+          $ref: "#/components/responses/Unauthorized"
+        '403':
+          $ref: "#/components/responses/Forbidden"
+        '404':
+          $ref: "#/components/responses/NotFound"
+        '409':
+          $ref: "#/components/responses/Conflict"
+        '500':
+          $ref: "#/components/responses/ServerError"
+  /documents/{docId}/submissions/withdraw:
+    post:
+      tags: [Annotation]
+      summary: 撤回本人未裁定提交（M0 占位）
+      operationId: annotation.withdraw
+      x-owner: B
+      x-uc: UC-11
+      parameters:
+      - $ref: "#/components/parameters/DocId"
+      responses:
+        '200':
+          description: 成功
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/ApiResponse"
+        '400':
+          $ref: "#/components/responses/BadRequest"
+        '401':
+          $ref: "#/components/responses/Unauthorized"
+        '403':
+          $ref: "#/components/responses/Forbidden"
+        '404':
+          $ref: "#/components/responses/NotFound"
+        '409':
+          $ref: "#/components/responses/Conflict"
+        '500':
+          $ref: "#/components/responses/ServerError"
+  /adjudication/queue:
+    get:
+      tags: [AdjudicationQueue]
+      summary: 待裁定清单（M0 占位）
+      operationId: adjudicationQueue.list
+      x-owner: B
+      x-uc: UC-12
+      parameters:
+      - $ref: "#/components/parameters/Page"
+      - $ref: "#/components/parameters/Size"
+      - name: taskId
+        in: query
+        required: false
+        schema: {type: integer, format: int64}
+      - name: cause
+        in: query
+        required: false
+        schema: {type: string}
+      responses:
+        '200':
+          description: 成功
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/ApiResponse"
+        '400':
+          $ref: "#/components/responses/BadRequest"
+        '401':
+          $ref: "#/components/responses/Unauthorized"
+        '403':
+          $ref: "#/components/responses/Forbidden"
+        '404':
+          $ref: "#/components/responses/NotFound"
+        '409':
+          $ref: "#/components/responses/Conflict"
+        '500':
+          $ref: "#/components/responses/ServerError"
+  /documents/{docId}/comparison:
+    get:
+      tags: [Adjudication]
+      summary: 多版本比对（M0 占位）
+      operationId: adjudication.compare
+      x-owner: C
+      x-uc: UC-13
+      parameters:
+      - $ref: "#/components/parameters/DocId"
+      responses:
+        '200':
+          description: 成功
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/ApiResponse"
+        '400':
+          $ref: "#/components/responses/BadRequest"
+        '401':
+          $ref: "#/components/responses/Unauthorized"
+        '403':
+          $ref: "#/components/responses/Forbidden"
+        '404':
+          $ref: "#/components/responses/NotFound"
+        '409':
+          $ref: "#/components/responses/Conflict"
+        '500':
+          $ref: "#/components/responses/ServerError"
+  /documents/{docId}/adjudications:
+    post:
+      tags: [Adjudication]
+      summary: 提交命题/关系裁定（M0 占位）
+      operationId: adjudication.decide
+      x-owner: C
+      x-uc: UC-14
+      parameters:
+      - $ref: "#/components/parameters/DocId"
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: "#/components/schemas/ObjectBody"
+      responses:
+        '200':
+          description: 成功
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/ApiResponse"
+        '400':
+          $ref: "#/components/responses/BadRequest"
+        '401':
+          $ref: "#/components/responses/Unauthorized"
+        '403':
+          $ref: "#/components/responses/Forbidden"
+        '404':
+          $ref: "#/components/responses/NotFound"
+        '409':
+          $ref: "#/components/responses/Conflict"
+        '500':
+          $ref: "#/components/responses/ServerError"
+  /documents/{docId}/freeze:
+    post:
+      tags: [Adjudication]
+      summary: 冻结定稿（M0 占位）
+      operationId: adjudication.freeze
+      x-owner: C
+      x-uc: UC-16
+      parameters:
+      - $ref: "#/components/parameters/DocId"
+      responses:
+        '200':
+          description: 成功
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/ApiResponse"
+        '400':
+          $ref: "#/components/responses/BadRequest"
+        '401':
+          $ref: "#/components/responses/Unauthorized"
+        '403':
+          $ref: "#/components/responses/Forbidden"
+        '404':
+          $ref: "#/components/responses/NotFound"
+        '409':
+          $ref: "#/components/responses/Conflict"
+        '500':
+          $ref: "#/components/responses/ServerError"
+  /documents/{docId}/exports:
+    post:
+      tags: [Export]
+      summary: 创建导出任务（M0 占位）
+      operationId: export.create
+      x-owner: C
+      x-uc: UC-17
+      parameters:
+      - $ref: "#/components/parameters/DocId"
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: "#/components/schemas/ObjectBody"
+      responses:
+        '200':
+          description: 成功
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/ApiResponse"
+        '400':
+          $ref: "#/components/responses/BadRequest"
+        '401':
+          $ref: "#/components/responses/Unauthorized"
+        '403':
+          $ref: "#/components/responses/Forbidden"
+        '404':
+          $ref: "#/components/responses/NotFound"
+        '409':
+          $ref: "#/components/responses/Conflict"
+        '500':
+          $ref: "#/components/responses/ServerError"
+  /exports/{exportId}:
+    get:
+      tags: [Export]
+      summary: 查询导出记录与下载地址（M0 占位）
+      operationId: export.get
+      x-owner: C
+      x-uc: UC-17
+      parameters:
+      - $ref: "#/components/parameters/ExportId"
+      responses:
+        '200':
+          description: 成功
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/ApiResponse"
+        '400':
+          $ref: "#/components/responses/BadRequest"
+        '401':
+          $ref: "#/components/responses/Unauthorized"
+        '403':
+          $ref: "#/components/responses/Forbidden"
+        '404':
+          $ref: "#/components/responses/NotFound"
+        '409':
+          $ref: "#/components/responses/Conflict"
+        '500':
+          $ref: "#/components/responses/ServerError"
+  /quality/stats:
+    get:
+      tags: [Quality]
+      summary: 质量统计（M0 占位）
+      operationId: quality.stats
+      x-owner: C
+      x-uc: UC-18
+      parameters:
+      - name: taskId
+        in: query
+        required: false
+        schema: {type: integer, format: int64}
+      - name: from
+        in: query
+        required: false
+        schema: {type: string, format: date}
+      - name: to
+        in: query
+        required: false
+        schema: {type: string, format: date}
+      responses:
+        '200':
+          description: 成功
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/ApiResponse"
+        '400':
+          $ref: "#/components/responses/BadRequest"
+        '401':
+          $ref: "#/components/responses/Unauthorized"
+        '403':
+          $ref: "#/components/responses/Forbidden"
+        '404':
+          $ref: "#/components/responses/NotFound"
+        '409':
+          $ref: "#/components/responses/Conflict"
+        '500':
+          $ref: "#/components/responses/ServerError"
+  /auth/login:
+    post:
+      tags: [Auth]
+      summary: 登录并选择本次进入角色（M0 占位）
+      operationId: auth.login
+      x-owner: D
+      x-uc: UC-24
+      security: []
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: "#/components/schemas/LoginRequest"
+      responses:
+        '200':
+          description: 成功
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/LoginResponse"
+        '400':
+          $ref: "#/components/responses/BadRequest"
+        '401':
+          $ref: "#/components/responses/Unauthorized"
+        '403':
+          $ref: "#/components/responses/Forbidden"
+        '404':
+          $ref: "#/components/responses/NotFound"
+        '409':
+          $ref: "#/components/responses/Conflict"
+        '500':
+          $ref: "#/components/responses/ServerError"
+  /auth/logout:
+    post:
+      tags: [Auth]
+      summary: 退出登录（M0 占位）
+      operationId: auth.logout
+      x-owner: D
+      x-uc: UC-24
+      responses:
+        '200':
+          description: 成功
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/ApiResponse"
+        '400':
+          $ref: "#/components/responses/BadRequest"
+        '401':
+          $ref: "#/components/responses/Unauthorized"
+        '403':
+          $ref: "#/components/responses/Forbidden"
+        '404':
+          $ref: "#/components/responses/NotFound"
+        '409':
+          $ref: "#/components/responses/Conflict"
+        '500':
+          $ref: "#/components/responses/ServerError"
+  /teach/samples:
+    get:
+      tags: [Teach]
+      summary: 标准答案样例列表（M0 占位）
+      operationId: teach.listSamples
+      x-owner: D
+      x-uc: UC-19
+      parameters:
+      - $ref: "#/components/parameters/Page"
+      - $ref: "#/components/parameters/Size"
+      responses:
+        '200':
+          description: 成功
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/ApiResponse"
+        '400':
+          $ref: "#/components/responses/BadRequest"
+        '401':
+          $ref: "#/components/responses/Unauthorized"
+        '403':
+          $ref: "#/components/responses/Forbidden"
+        '404':
+          $ref: "#/components/responses/NotFound"
+        '409':
+          $ref: "#/components/responses/Conflict"
+        '500':
+          $ref: "#/components/responses/ServerError"
+    post:
+      tags: [Teach]
+      summary: 创建标准答案样例（M0 占位）
+      operationId: teach.createSample
+      x-owner: D
+      x-uc: UC-19
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: "#/components/schemas/ObjectBody"
+      responses:
+        '200':
+          description: 成功
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/ApiResponse"
+        '400':
+          $ref: "#/components/responses/BadRequest"
+        '401':
+          $ref: "#/components/responses/Unauthorized"
+        '403':
+          $ref: "#/components/responses/Forbidden"
+        '404':
+          $ref: "#/components/responses/NotFound"
+        '409':
+          $ref: "#/components/responses/Conflict"
+        '500':
+          $ref: "#/components/responses/ServerError"
+  /teach/exercises:
+    post:
+      tags: [Teach]
+      summary: 发布练习（M0 占位）
+      operationId: teach.publishExercise
+      x-owner: D
+      x-uc: UC-20
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: "#/components/schemas/ObjectBody"
+      responses:
+        '200':
+          description: 成功
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/ApiResponse"
+        '400':
+          $ref: "#/components/responses/BadRequest"
+        '401':
+          $ref: "#/components/responses/Unauthorized"
+        '403':
+          $ref: "#/components/responses/Forbidden"
+        '404':
+          $ref: "#/components/responses/NotFound"
+        '409':
+          $ref: "#/components/responses/Conflict"
+        '500':
+          $ref: "#/components/responses/ServerError"
+    get:
+      tags: [Teach]
+      summary: 练习列表（M0 占位）
+      operationId: teach.listExercises
+      x-owner: D
+      x-uc: UC-20
+      parameters:
+      - $ref: "#/components/parameters/Page"
+      - $ref: "#/components/parameters/Size"
+      responses:
+        '200':
+          description: 成功
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/ApiResponse"
+        '400':
+          $ref: "#/components/responses/BadRequest"
+        '401':
+          $ref: "#/components/responses/Unauthorized"
+        '403':
+          $ref: "#/components/responses/Forbidden"
+        '404':
+          $ref: "#/components/responses/NotFound"
+        '409':
+          $ref: "#/components/responses/Conflict"
+        '500':
+          $ref: "#/components/responses/ServerError"
+  /teach/exercises/{exerciseId}:
+    get:
+      tags: [Teach]
+      summary: 练习详情（M0 占位）
+      operationId: teach.getExercise
+      x-owner: D
+      x-uc: UC-21
+      parameters:
+      - $ref: "#/components/parameters/ExerciseId"
+      responses:
+        '200':
+          description: 成功
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/ApiResponse"
+        '400':
+          $ref: "#/components/responses/BadRequest"
+        '401':
+          $ref: "#/components/responses/Unauthorized"
+        '403':
+          $ref: "#/components/responses/Forbidden"
+        '404':
+          $ref: "#/components/responses/NotFound"
+        '409':
+          $ref: "#/components/responses/Conflict"
+        '500':
+          $ref: "#/components/responses/ServerError"
+  /teach/exercises/{exerciseId}/answers:
+    put:
+      tags: [Teach]
+      summary: 保存作答草稿（M0 占位）
+      operationId: teach.saveAnswer
+      x-owner: D
+      x-uc: UC-21
+      parameters:
+      - $ref: "#/components/parameters/ExerciseId"
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: "#/components/schemas/ObjectBody"
+      responses:
+        '200':
+          description: 成功
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/ApiResponse"
+        '400':
+          $ref: "#/components/responses/BadRequest"
+        '401':
+          $ref: "#/components/responses/Unauthorized"
+        '403':
+          $ref: "#/components/responses/Forbidden"
+        '404':
+          $ref: "#/components/responses/NotFound"
+        '409':
+          $ref: "#/components/responses/Conflict"
+        '500':
+          $ref: "#/components/responses/ServerError"
+  /teach/exercises/{exerciseId}/answers/submit:
+    post:
+      tags: [Teach]
+      summary: 提交作答（M0 占位）
+      operationId: teach.submitAnswer
+      x-owner: D
+      x-uc: UC-21
+      parameters:
+      - $ref: "#/components/parameters/ExerciseId"
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: "#/components/schemas/ObjectBody"
+      responses:
+        '200':
+          description: 成功
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/ApiResponse"
+        '400':
+          $ref: "#/components/responses/BadRequest"
+        '401':
+          $ref: "#/components/responses/Unauthorized"
+        '403':
+          $ref: "#/components/responses/Forbidden"
+        '404':
+          $ref: "#/components/responses/NotFound"
+        '409':
+          $ref: "#/components/responses/Conflict"
+        '500':
+          $ref: "#/components/responses/ServerError"
+  /teach/exercises/{exerciseId}/comparison:
+    get:
+      tags: [Teach]
+      summary: 查看比对反馈（M0 占位）
+      operationId: teach.getComparison
+      x-owner: D
+      x-uc: UC-22
+      parameters:
+      - $ref: "#/components/parameters/ExerciseId"
+      responses:
+        '200':
+          description: 成功
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/ApiResponse"
+        '400':
+          $ref: "#/components/responses/BadRequest"
+        '401':
+          $ref: "#/components/responses/Unauthorized"
+        '403':
+          $ref: "#/components/responses/Forbidden"
+        '404':
+          $ref: "#/components/responses/NotFound"
+        '409':
+          $ref: "#/components/responses/Conflict"
+        '500':
+          $ref: "#/components/responses/ServerError"
+components:
+  securitySchemes:
+    bearerAuth:
+      type: http
+      scheme: bearer
+      bearerFormat: JWT
+  parameters:
+    Page:
+      name: page
+      in: query
+      required: false
+      schema: {type: integer, minimum: 1, default: 1}
+    Size:
+      name: size
+      in: query
+      required: false
+      schema: {type: integer, minimum: 1, maximum: 100, default: 20}
+    TaskId:
+      name: taskId
+      in: path
+      required: true
+      schema: {type: integer, format: int64}
+    DocId:
+      name: docId
+      in: path
+      required: true
+      schema: {type: integer, format: int64}
+    UserId:
+      name: userId
+      in: path
+      required: true
+      schema: {type: integer, format: int64}
+    ClassId:
+      name: classId
+      in: path
+      required: true
+      schema: {type: integer, format: int64}
+    AssignmentId:
+      name: assignmentId
+      in: path
+      required: true
+      schema: {type: integer, format: int64}
+    ExportId:
+      name: exportId
+      in: path
+      required: true
+      schema: {type: integer, format: int64}
+    ExerciseId:
+      name: exerciseId
+      in: path
+      required: true
+      schema: {type: integer, format: int64}
+  responses:
+    Ok:
+      description: 成功
+      content:
+        application/json:
+          schema:
+            $ref: "#/components/schemas/ApiResponse"
+    BadRequest:
+      description: 请求参数错误
+      content:
+        application/json:
+          schema:
+            $ref: "#/components/schemas/ApiResponse"
+    Unauthorized:
+      description: 未认证或会话过期
+      content:
+        application/json:
+          schema:
+            $ref: "#/components/schemas/ApiResponse"
+    Forbidden:
+      description: 无权限
+      content:
+        application/json:
+          schema:
+            $ref: "#/components/schemas/ApiResponse"
+    NotFound:
+      description: 资源不存在
+      content:
+        application/json:
+          schema:
+            $ref: "#/components/schemas/ApiResponse"
+    Conflict:
+      description: 状态冲突或重复
+      content:
+        application/json:
+          schema:
+            $ref: "#/components/schemas/ApiResponse"
+    ServerError:
+      description: 服务器内部错误
+      content:
+        application/json:
+          schema:
+            $ref: "#/components/schemas/ApiResponse"
+  schemas:
+    ApiResponse:
+      type: object
+      required: [code, message]
+      properties:
+        code: {type: integer, format: int32, example: 0}
+        message: {type: string, example: 成功}
+        data: {nullable: true, description: 业务数据}
+    ObjectBody:
+      type: object
+      additionalProperties: true
+      description: M0 占位请求体，M1 由域 owner 替换为具体 schema
+    LoginRequest:
+      type: object
+      required: [loginName, password]
+      properties:
+        loginName: {type: string, maxLength: 64}
+        password: {type: string, format: password, minLength: 8, maxLength: 64}
+        roleCode: {type: string, enum: [ADM, ANN, ADJ, TCH, STU], description: 多角色账号指定本次进入角色}
+    AuthUser:
+      type: object
+      properties:
+        userId: {type: integer, format: int64}
+        loginName: {type: string}
+        displayName: {type: string}
+        userType: {type: string, enum: [A, N, J, T, S]}
+        roles: {type: array, items: {type: string, enum: [ADM, ANN, ADJ, TCH, STU]}}
+    LoginResult:
+      type: object
+      required: [token, expiresAt, activeRole, user]
+      properties:
+        token: {type: string}
+        expiresAt: {type: string, format: date-time}
+        activeRole: {type: string, enum: [ADM, ANN, ADJ, TCH, STU]}
+        user: {$ref: "#/components/schemas/AuthUser"}
+    TaskCreateRequest:
+      type: object
+      required: [title, cause, guideVersion]
+      properties:
+        title: {type: string, maxLength: 200}
+        cause: {type: string, maxLength: 200}
+        description: {type: string, maxLength: 2000}
+        guideVersion: {type: string, maxLength: 32}
+        startAt: {type: string, format: date-time, nullable: true}
+        endAt: {type: string, format: date-time, nullable: true}
+    TaskUpdateRequest:
+      type: object
+      properties:
+        title: {type: string, maxLength: 200}
+        cause: {type: string, maxLength: 200}
+        description: {type: string, maxLength: 2000}
+        startAt: {type: string, format: date-time, nullable: true}
+        endAt: {type: string, format: date-time, nullable: true}
+    TaskVO:
+      type: object
+      required: [taskId, title, status, guideVersion]
+      properties:
+        taskId: {type: integer, format: int64}
+        taskNo: {type: string, nullable: true, example: TASK-20261213-01}
+        title: {type: string}
+        cause: {type: string}
+        description: {type: string}
+        status: {type: string, enum: [DRAFT, ACTIVE, FROZEN, ARCHIVED]}
+        guideVersion: {type: string}
+        documentCount: {type: integer}
+        annotatorCount: {type: integer}
+        startAt: {type: string, format: date-time, nullable: true}
+        endAt: {type: string, format: date-time, nullable: true}
+        createdAt: {type: string, format: date-time}
+        publishedAt: {type: string, format: date-time, nullable: true}
+    TaskPage:
+      type: object
+      properties:
+        items: {type: array, items: {$ref: "#/components/schemas/TaskVO"}}
+        total: {type: integer, format: int64}
+        page: {type: integer}
+        size: {type: integer}
+    DocumentImportTextRequest:
+      type: object
+      required: [text]
+      properties:
+        text: {type: string, description: 纯文本粘贴内容}
+        caseNo: {type: string, maxLength: 100}
+        cause: {type: string, maxLength: 200}
+        court: {type: string, maxLength: 200}
+        docVersion: {type: string, maxLength: 50}
+    DocumentVO:
+      type: object
+      properties:
+        docId: {type: integer, format: int64}
+        taskId: {type: integer, format: int64}
+        caseNo: {type: string}
+        cause: {type: string}
+        court: {type: string}
+        docVersion: {type: string}
+        sourceFormat: {type: string, enum: [PDF, DOCX, TXT, PASTE]}
+        rawFileName: {type: string}
+        extractStatus: {type: string, enum: [PENDING, PARSED, CONFIRMED, FAILED]}
+        charStart: {type: integer, nullable: true}
+        charEnd: {type: integer, nullable: true}
+        extractConfidence: {type: number, format: float, nullable: true}
+        createdAt: {type: string, format: date-time}
+    DocumentPage:
+      type: object
+      properties:
+        items: {type: array, items: {$ref: "#/components/schemas/DocumentVO"}}
+        total: {type: integer, format: int64}
+        page: {type: integer}
+        size: {type: integer}
+    DocumentResponse:
+      type: object
+      required: [code, message]
+      properties:
+        code: {type: integer, format: int32, example: 0}
+        message: {type: string, example: 成功}
+        data: {$ref: "#/components/schemas/DocumentVO"}
+    DocumentPageResponse:
+      type: object
+      required: [code, message]
+      properties:
+        code: {type: integer, format: int32, example: 0}
+        message: {type: string, example: 成功}
+        data: {$ref: "#/components/schemas/DocumentPage"}
+    TaskResponse:
+      type: object
+      required: [code, message]
+      properties:
+        code: {type: integer, format: int32, example: 0}
+        message: {type: string, example: 成功}
+        data: {$ref: "#/components/schemas/TaskVO"}
+    TaskPageResponse:
+      type: object
+      required: [code, message]
+      properties:
+        code: {type: integer, format: int32, example: 0}
+        message: {type: string, example: 成功}
+        data: {$ref: "#/components/schemas/TaskPage"}
+    LoginResponse:
+      type: object
+      required: [code, message]
+      properties:
+        code: {type: integer, format: int32, example: 0}
+        message: {type: string, example: 成功}
+        data: {$ref: "#/components/schemas/LoginResult"}
+    ExtractConfirmRequest:
+      type: object
+      required: [charStart, charEnd]
+      properties:
+        charStart: {type: integer, minimum: 0}
+        charEnd: {type: integer, minimum: 1}
+        note: {type: string, maxLength: 500}
+    ExtractResponse:
+      type: object
+      required: [code, message]
+      properties:
+        code: {type: integer, format: int32, example: 0}
+        message: {type: string, example: 成功}
+        data:
+          type: object
+          properties:
+            docId: {type: integer, format: int64}
+            charStart: {type: integer, nullable: true}
+            charEnd: {type: integer, nullable: true}
+            textPreview: {type: string}
+            confidence: {type: number, format: float, nullable: true}
+            extractStatus: {type: string, enum: [PENDING, PARSED, CONFIRMED, FAILED]}
+            candidates:
+              type: array
+              items:
+                type: object
+                properties:
+                  charStart: {type: integer}
+                  charEnd: {type: integer}
+                  confidence: {type: number, format: float}
+                  reason: {type: string}
+    LabelConfigItem:
+      type: object
+      required: [code, displayName, level, category]
+      properties:
+        code: {type: string, maxLength: 32}
+        displayName: {type: string, maxLength: 64}
+        level: {type: integer, enum: [1, 2]}
+        parentCode: {type: string, nullable: true, maxLength: 32}
+        category: {type: string, enum: [PROPOSITION, NON_PROPOSITION]}
+        sortNo: {type: integer}
+    LabelConfigRequest:
+      type: object
+      required: [guideVersion, labels]
+      properties:
+        guideVersion: {type: string, maxLength: 32}
+        labels:
+          type: array
+          minItems: 1
+          items: {$ref: "#/components/schemas/LabelConfigItem"}
+    LabelConfigResponse:
+      type: object
+      required: [code, message]
+      properties:
+        code: {type: integer, format: int32, example: 0}
+        message: {type: string, example: 成功}
+        data:
+          type: object
+          properties:
+            taskId: {type: integer, format: int64}
+            guideVersion: {type: string}
+            frozen: {type: boolean}
+            labels:
+              type: array
+              items: {$ref: "#/components/schemas/LabelConfigItem"}
+    AssignmentBatchRequest:
+      type: object
+      required: [assignments]
+      properties:
+        assignments:
+          type: array
+          minItems: 1
+          items:
+            type: object
+            required: [docId, annotatorIds, adjudicatorId]
+            properties:
+              docId: {type: integer, format: int64}
+              annotatorIds:
+                type: array
+                minItems: 2
+                maxItems: 5
+                items: {type: integer, format: int64}
+              adjudicatorId: {type: integer, format: int64}
+    AssignmentVO:
+      type: object
+      properties:
+        assignmentId: {type: integer, format: int64}
+        taskId: {type: integer, format: int64}
+        docId: {type: integer, format: int64}
+        assigneeId: {type: integer, format: int64}
+        assigneeName: {type: string}
+        assignmentRole: {type: string, enum: [ANNOTATOR, ADJUDICATOR]}
+        assignedAt: {type: string, format: date-time}
+    AssignmentBatchResponse:
+      type: object
+      required: [code, message]
+      properties:
+        code: {type: integer, format: int32, example: 0}
+        message: {type: string, example: 成功}
+        data:
+          type: object
+          properties:
+            createdCount: {type: integer}
+            assignments:
+              type: array
+              items: {$ref: "#/components/schemas/AssignmentVO"}
+    AssignmentUpdateRequest:
+      type: object
+      required: [assigneeId]
+      properties:
+        assigneeId: {type: integer, format: int64}
+        assignmentRole: {type: string, enum: [ANNOTATOR, ADJUDICATOR]}
+    AssignmentResponse:
+      type: object
+      required: [code, message]
+      properties:
+        code: {type: integer, format: int32, example: 0}
+        message: {type: string, example: 成功}
+        data: {$ref: "#/components/schemas/AssignmentVO"}
+    UserCreateRequest:
+      type: object
+      required: [loginName, displayName, userType, roleCodes]
+      properties:
+        loginName: {type: string, minLength: 3, maxLength: 64}
+        displayName: {type: string, maxLength: 64}
+        userType: {type: string, enum: [A, N, J, T, S]}
+        roleCodes:
+          type: array
+          minItems: 1
+          items: {type: string, enum: [ADM, ANN, ADJ, TCH, STU]}
+        initialPassword: {type: string, format: password, minLength: 8, maxLength: 64}
+    UserStatusRequest:
+      type: object
+      required: [status]
+      properties:
+        status: {type: string, enum: [ACTIVE, DISABLED]}
+        reason: {type: string, maxLength: 500}
+    UserVO:
+      type: object
+      properties:
+        userId: {type: integer, format: int64}
+        loginName: {type: string}
+        displayName: {type: string}
+        userType: {type: string, enum: [A, N, J, T, S]}
+        status: {type: string, enum: [ACTIVE, DISABLED, LOCKED]}
+        roles:
+          type: array
+          items: {type: string, enum: [ADM, ANN, ADJ, TCH, STU]}
+        lastLoginAt: {type: string, format: date-time, nullable: true}
+        createdAt: {type: string, format: date-time}
+    UserPage:
+      type: object
+      properties:
+        items: {type: array, items: {$ref: "#/components/schemas/UserVO"}}
+        total: {type: integer, format: int64}
+        page: {type: integer}
+        size: {type: integer}
+    UserResponse:
+      type: object
+      required: [code, message]
+      properties:
+        code: {type: integer, format: int32, example: 0}
+        message: {type: string, example: 成功}
+        data: {$ref: "#/components/schemas/UserVO"}
+    UserPageResponse:
+      type: object
+      required: [code, message]
+      properties:
+        code: {type: integer, format: int32, example: 0}
+        message: {type: string, example: 成功}
+        data: {$ref: "#/components/schemas/UserPage"}
+    ClassCreateRequest:
+      type: object
+      required: [className, teacherId]
+      properties:
+        className: {type: string, maxLength: 100}
+        teacherId: {type: integer, format: int64}
+        term: {type: string, maxLength: 32}
+        description: {type: string, maxLength: 500}
+    ClassVO:
+      type: object
+      properties:
+        classId: {type: integer, format: int64}
+        className: {type: string}
+        teacherId: {type: integer, format: int64}
+        teacherName: {type: string}
+        term: {type: string}
+        description: {type: string}
+        memberCount: {type: integer}
+        createdAt: {type: string, format: date-time}
+    ClassPage:
+      type: object
+      properties:
+        items: {type: array, items: {$ref: "#/components/schemas/ClassVO"}}
+        total: {type: integer, format: int64}
+        page: {type: integer}
+        size: {type: integer}
+    ClassResponse:
+      type: object
+      required: [code, message]
+      properties:
+        code: {type: integer, format: int32, example: 0}
+        message: {type: string, example: 成功}
+        data: {$ref: "#/components/schemas/ClassVO"}
+    ClassPageResponse:
+      type: object
+      required: [code, message]
+      properties:
+        code: {type: integer, format: int32, example: 0}
+        message: {type: string, example: 成功}
+        data: {$ref: "#/components/schemas/ClassPage"}
+    ClassMemberRequest:
+      type: object
+      required: [studentIds]
+      properties:
+        studentIds:
+          type: array
+          minItems: 1
+          items: {type: integer, format: int64}
+    ClassMemberVO:
+      type: object
+      properties:
+        memberId: {type: integer, format: int64}
+        classId: {type: integer, format: int64}
+        studentId: {type: integer, format: int64}
+        displayName: {type: string}
+        status: {type: string, enum: [ACTIVE, LEFT]}
+        joinedAt: {type: string, format: date-time}
+        leftAt: {type: string, format: date-time, nullable: true}
+    ClassMemberPage:
+      type: object
+      properties:
+        items: {type: array, items: {$ref: "#/components/schemas/ClassMemberVO"}}
+        total: {type: integer, format: int64}
+        page: {type: integer}
+        size: {type: integer}
+    ClassMemberListResponse:
+      type: object
+      required: [code, message]
+      properties:
+        code: {type: integer, format: int32, example: 0}
+        message: {type: string, example: 成功}
+        data: {$ref: "#/components/schemas/ClassMemberPage"}

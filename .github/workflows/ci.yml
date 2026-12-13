@@ -1,0 +1,75 @@
+name: CI
+
+on:
+  push:
+    branches: [main, develop, "feature/**"]
+  pull_request:
+    branches: [main, develop]
+
+permissions:
+  contents: read
+
+jobs:
+  contract:
+    name: Contract
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-python@v5
+        with:
+          python-version: "3.12"
+      - name: Install PyYAML
+        run: python -m pip install --quiet pyyaml
+      - name: Validate OpenAPI contract
+        run: python tests/contract/check_openapi.py
+
+  backend:
+    name: Backend
+    runs-on: ubuntu-latest
+    services:
+      mysql:
+        image: mysql:8.0
+        env:
+          MYSQL_ROOT_PASSWORD: root
+          MYSQL_DATABASE: xilitai
+        ports:
+          - 3306:3306
+        options: >-
+          --health-cmd="mysqladmin ping -h 127.0.0.1 -uroot -proot"
+          --health-interval=5s
+          --health-timeout=5s
+          --health-retries=20
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-java@v4
+        with:
+          distribution: temurin
+          java-version: "25"
+          cache: maven
+      - name: Initialize schema and seed
+        run: |
+          mysql --protocol=TCP -h 127.0.0.1 -P 3306 -uroot -proot --default-character-set=utf8mb4 xilitai < backend/src/main/resources/db/schema.sql
+          mysql --protocol=TCP -h 127.0.0.1 -P 3306 -uroot -proot --default-character-set=utf8mb4 xilitai < backend/src/main/resources/db/seed.sql
+      - name: Run tests
+        working-directory: backend
+        run: mvn -B test
+
+  frontend:
+    name: Frontend
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with:
+          node-version: "24"
+          cache: npm
+          cache-dependency-path: frontend/package-lock.json
+      - name: Install dependencies
+        working-directory: frontend
+        run: npm ci
+      - name: Generate API client
+        working-directory: frontend
+        run: npm run api:generate
+      - name: Type-check and build
+        working-directory: frontend
+        run: npm run build

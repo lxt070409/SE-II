@@ -1,0 +1,77 @@
+package com.xilitai.common.web;
+
+import org.springframework.http.HttpStatus;
+
+/**
+ * 全局错误码。
+ * 分段：10xx 认证 / 20xx 任务与资源 / 30xx 标注 / 40xx 裁定 / 50xx 教学 / 90xx 通用。
+ * 具体业务码在 M1 契约评审时冻结；此处先给 M0 所需最小集合。
+ */
+public enum ErrorCode {
+
+    SUCCESS(0, HttpStatus.OK, "成功"),
+
+    // 10xx 认证与权限
+    UNAUTHORIZED(1001, HttpStatus.UNAUTHORIZED, "未认证或会话已过期"),
+    FORBIDDEN(1002, HttpStatus.FORBIDDEN, "无权限执行该操作"),
+    TOKEN_EXPIRED(1003, HttpStatus.UNAUTHORIZED, "登录已过期，请重新登录"),
+    LOGIN_FAILED(1004, HttpStatus.UNAUTHORIZED, "登录失败"),
+    ACCOUNT_LOCKED(1005, HttpStatus.LOCKED, "账号已锁定，请稍后再试"),
+
+    // 20xx 任务与资源（A 域）
+    TASK_NOT_FOUND(2001, HttpStatus.NOT_FOUND, "任务不存在"),
+    TASK_STATUS_INVALID(2002, HttpStatus.CONFLICT, "任务状态不允许该操作"),
+    TASK_CONFIG_INCOMPLETE(2003, HttpStatus.BAD_REQUEST, "任务配置不完整"),
+    DOCUMENT_NOT_FOUND(2004, HttpStatus.NOT_FOUND, "文书不存在"),
+    EXTRACT_NOT_CONFIRMED(2005, HttpStatus.CONFLICT, "文书提取尚未确认"),
+    EXTRACT_RANGE_INVALID(2006, HttpStatus.BAD_REQUEST, "提取范围无效"),
+    LABEL_CONFIG_INVALID(2007, HttpStatus.BAD_REQUEST, "标签配置无效"),
+    ASSIGNMENT_INVALID(2008, HttpStatus.BAD_REQUEST, "分配无效"),
+    USER_NOT_FOUND(2009, HttpStatus.NOT_FOUND, "用户不存在"),
+    CLASS_NOT_FOUND(2010, HttpStatus.NOT_FOUND, "班级不存在"),
+    DUPLICATE_LOGIN_NAME(2011, HttpStatus.CONFLICT, "登录名已存在"),
+    DOCUMENT_PARSE_FAILED(2012, HttpStatus.UNPROCESSABLE_ENTITY, "文书解析失败"),
+    TASK_NO_GENERATE_FAILED(2013, HttpStatus.INTERNAL_SERVER_ERROR, "任务号生成失败"),
+
+    // 30xx 标注（B 域占位）
+    ANNOTATION_NOT_FOUND(3001, HttpStatus.NOT_FOUND, "标注不存在"),
+    ANNOTATION_STATUS_INVALID(3002, HttpStatus.CONFLICT, "标注状态不允许该操作"),
+
+    // 40xx 裁定（C 域占位）
+    ADJUDICATION_NOT_FOUND(4001, HttpStatus.NOT_FOUND, "裁定不存在"),
+    ADJUDICATION_STATUS_INVALID(4002, HttpStatus.CONFLICT, "裁定状态不允许该操作"),
+
+    // 50xx 教学（D 域占位）
+    TEACH_NOT_FOUND(5001, HttpStatus.NOT_FOUND, "教学资源不存在"),
+    TEACH_STATUS_INVALID(5002, HttpStatus.CONFLICT, "教学资源状态不允许该操作"),
+
+    // 90xx 通用
+    INTERNAL_ERROR(9001, HttpStatus.INTERNAL_SERVER_ERROR, "服务器内部错误"),
+    VALIDATION_ERROR(9002, HttpStatus.BAD_REQUEST, "请求参数校验失败"),
+    NOT_FOUND(9003, HttpStatus.NOT_FOUND, "请求的资源不存在"),
+    METHOD_NOT_ALLOWED(9004, HttpStatus.METHOD_NOT_ALLOWED, "请求方法不支持"),
+    UNSUPPORTED_MEDIA_TYPE(9005, HttpStatus.UNSUPPORTED_MEDIA_TYPE, "不支持的 Content-Type"),
+    DATABASE_ERROR(9006, HttpStatus.INTERNAL_SERVER_ERROR, "数据库操作失败");
+
+    private final int code;
+    private final HttpStatus httpStatus;
+    private final String message;
+
+    ErrorCode(int code, HttpStatus httpStatus, String message) {
+        this.code = code;
+        this.httpStatus = httpStatus;
+        this.message = message;
+    }
+
+    public int getCode() {
+        return code;
+    }
+
+    public HttpStatus getHttpStatus() {
+        return httpStatus;
+    }
+
+    public String getMessage() {
+        return message;
+    }
+}
