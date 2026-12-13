@@ -1,0 +1,20 @@
+# Node
+web/node_modules/
+web/dist/
+npm-debug.log*
+
+# Java / Maven
+server/target/
+*.class
+
+# H2 数据库文件
+data/
+*.mv.db
+*.trace.db
+
+# IDE / OS
+.idea/
+*.iml
+.vscode/
+.DS_Store
+Thumbs.db
