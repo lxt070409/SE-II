@@ -48,10 +48,8 @@ jobs:
           cache: maven
       - name: Initialize schema and seed
         run: |
-          sudo apt-get update
-          sudo apt-get install -y mysql-client
-          mysql -h 127.0.0.1 -uroot -proot xilitai < backend/src/main/resources/db/schema.sql
-          mysql -h 127.0.0.1 -uroot -proot xilitai < backend/src/main/resources/db/seed.sql
+          mysql --protocol=TCP -h 127.0.0.1 -P 3306 -uroot -proot --default-character-set=utf8mb4 xilitai < backend/src/main/resources/db/schema.sql
+          mysql --protocol=TCP -h 127.0.0.1 -P 3306 -uroot -proot --default-character-set=utf8mb4 xilitai < backend/src/main/resources/db/seed.sql
       - name: Run tests
         working-directory: backend
         run: mvn -B test
