@@ -1,16 +1,17 @@
-# Node
-web/node_modules/
-web/dist/
+# Node / frontend
+frontend/node_modules/
+frontend/dist/
+frontend/.vite/
 npm-debug.log*
 
-# Java / Maven
-server/target/
+# Java / backend
+backend/target/
 *.class
 
-# H2 数据库文件
-data/
-*.mv.db
-*.trace.db
+# 本地数据库与导出
+*.sql.gz
+*.dump
+*.log
 
 # IDE / OS
 .idea/

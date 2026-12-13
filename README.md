@@ -1,160 +1,162 @@
-# SE-II · 法律论证标注与教学支持系统
+# 法律论证标注与教学支持系统 · 析理台
 
-软件工程与计算 II 课程项目 · 四人小组 · Vue 3 + Spring Boot 3
+软件工程与计算 II · 项目分工与对接说明 v1.4（2026-12-08）
 
-把法律论证的标注、裁定与教学练习从 Word 批注搬到一个可追溯、可比对、可导出的 Web 系统：教师建任务并指派，标注员切分文本、标注命题与关系，裁定员并排比对多份标注并冻结定稿，教学侧用标准答案组织练习、自动比对、给出一致率与班级学情。
+面向法学论证教学与研究的标注平台：管理员创建任务、导入文书并确认提取结果；标注员把文书切分为片段、标注命题与关系、绘制论证图示并提交；裁定者对多轮标注做比对、逐条裁定并冻结定稿；成果侧导出数据与质量统计。教学侧用标准答案组织练习、自动比对并给出一致率与班级学情，教学数据与科研标注库相互隔离。
 
-> **当前状态**：设计与分工已完成，目录已按下方结构建好（空目录用 `.gitkeep` 占位），代码待填。快速开始中的命令是骨架完成后的目标形态。
+> **当前状态**：仓库目录已按《项目分工与对接说明》第 12 章建好（空目录用 `.gitkeep` 占位），代码从 M0 起按里程碑落地。快速开始中的命令是 M0 的目标形态。
 
-## 功能范围
+## 用例与分工
 
-| 业务线 | 使用角色 | 主要内容 |
+| 成员 | 用例包 | 用例 | 业务域 | 主责交付 |
+| --- | --- | --- | --- | --- |
+| A | P1 用户与任务管理 | UC-01～06 | 任务创建、文书导入与提取确认、标签体系、分配、用户与班级、领取工作台 | 任务域 API + 管理端前端 + 解析模块 |
+| B | P2 正式标注 | UC-07～12 | 切分、命题标注、关系标注、论证图示、提交、待裁定清单 | 标注工作台前端 + 标注域 API + 图示组件 |
+| C | P3 冲突裁定 + P4 成果与质量 | UC-13～18 | 多版本比对、命题/关系裁定、冻结定稿、导出、质量统计 | 裁定域 API + 导出引擎 + 统计服务（裁定页面由 B 实现） |
+| D | P5 教学练习 + 登录 | UC-19～24 | 标准答案、练习发布、学生作答、比对反馈、班级学情、登录 | 教学域全栈 + 认证服务 + 测试体系 |
+
+科研侧流程不可逆，按 A→B→C 交接：创建 → 标注 → 裁定 → 冻结 → 导出。教学侧（D）数据独立，不进入科研标注库。
+
+横向职责与备份：A 项目负责人（契约 owner、CI、里程碑），备份 C；B 前端负责人（组件库、视觉规范），备份 D；C 数据负责人（数据模型、导出格式、持久化规范），备份 A；D 质量负责人（测试计划、188 项回归基线、验收），备份 B。每个 UC 的 PR 由备份成员评审。
+
+## 技术选型
+
+| 层 | 选型 | 说明 |
 | --- | --- | --- |
-| 任务与分配 | 教师 | 建任务、录入材料（纯文本粘贴或 txt）、指派标注员与裁定员、查看进度 |
-| 标注执行 | 标注员 | 文本切分为片段、标注命题、打两级标签、拖拽连 S/A/J/M 关系、提交前校验 |
-| 裁定与导出 | 裁定员 | 多版本并排、跨版本命题聚类、逐条采纳、冻结定稿、导出 JSON / CSV / Markdown |
-| 教学支持 | 教师、学生 | 建标准答案、发布练习、学生作答、自动比对、一致率与班级学情 |
+| 前端 | Vue 3 + Vite + Pinia + Vue Router，TypeScript，SVG 自绘图示 | 组件化与状态管理；视觉 token 与组件样式继承原型 `DESIGN.md`（天青浅蓝玻璃版） |
+| 后端 | Spring Boot 3 + MyBatis + MySQL 8 | Controller / Service / Mapper 三层；统一响应、全局异常、参数校验、事务与权限拦截 |
+| 文件解析 | 独立 `parse` 模块：TXT / DOCX / PDF | PDF 尽力提取，不完整时返回可读原文供管理员人工修正，不阻塞任务创建 |
+| 认证 | JWT Bearer + `role` claim | 角色 `ADMIN` / `ANNOTATOR` / `ADJUDICATOR` / `TEACHER` / `STUDENT`；同一账号可兼任，授权以任务/班级为范围 |
+| 契约 | `contracts/openapi.yaml` | 契约先行，唯一事实源；前端未冻结前用 msw mock |
+| 测试 | JUnit 5 · Vitest · CDP 回归 | 白盒覆盖 ≥70%，黑盒 24 用例，原型 188 项交互基线 |
 
-**本期不做**：PDF / Word 解析与 OCR、自动语义标注与模型推荐、学术级自动布局、Word / PDF 排版导出、成绩管理与排名、统一身份认证 / 短信 / 找回密码、Redis / 消息队列 / 集群与性能压测。
+## 仓库结构
 
-## 技术栈
-
-| 层次 | 选型 | 说明 |
-| --- | --- | --- |
-| 前端 | Vue 3.4 · Vite 5 · Element Plus · Pinia · Axios · ECharts | 单页应用，hash 路由，打包后由后端托管 |
-| 后端 | Java 17 · Spring Boot 3.3 · MyBatis-Plus · JWT | 按业务域分包，Controller / Service / Mapper 分层 |
-| 数据库 | H2 文件库（默认）· MySQL 8（可选 profile） | H2 随包走，答辩机不用装数据库 |
-| 构建 | Maven 3.9 · Node 20 | 依赖版本锁在 `pom.xml` 与 `package-lock.json` |
-| 交付 | 前端 `dist` 打进 jar 的 `static/` | 目标机只需 JDK 17，`java -jar` 一条命令起 8080 |
-
-## 系统架构
-
-![系统分层与模块负责人](docs/architecture.png)
-
-- 四层单向依赖：Vue 视图层 → Spring MVC 接口层 → Service 业务与算法层 → MyBatis-Plus 数据层。
-- 开发期两个进程：Vite 5173 把 `/api` 代理到 8080，前后端各自热更新；交付期合成一个 jar。
-- 前后端只通过 JSON 通信，谁都不 import 对方的代码；接口契约以 `docs/api.md` 为唯一依据。
-- 切分、表达式、聚类、比对四类算法只用 JDK 集合，不依赖 Spring，可单独跑 `main` 验证。
-
-## 目录结构
+第 12 章的 `xilitai/` 即本仓库根目录；方括号内为目录 Owner，路径同时作为 CODEOWNERS 条目。
 
 ```text
 SE-II/
-├─ web/                          Vue 3 前端（dev 5173）
-│  ├─ src/
-│  │  ├─ api/                    axios 实例与按域封装的接口（auth/task/annotate/adjudicate/teaching）
-│  │  ├─ components/             表达式输入、版本切换、空态等公共组件
-│  │  ├─ router/                 路由表与登录/角色守卫
-│  │  ├─ stores/                 Pinia：token、当前用户
-│  │  ├─ views/                  login / task / annotate / adjudicate / teaching
-│  │  └─ mock/                   接口未就绪时的 JSON 夹具
-│  └─ vite.config.js             /api 代理到 8080
-├─ server/                       Spring Boot 后端（dev 8080）
-│  ├─ src/main/java/com/legal/annot/
-│  │  ├─ common/                 Result、全局异常、JWT 拦截器、鉴权注解
-│  │  ├─ task/                   controller / service / mapper / entity
-│  │  ├─ annotate/
-│  │  ├─ adjudicate/
-│  │  └─ teaching/
-│  ├─ src/main/resources/
-│  │  ├─ application.yml         开发档（H2）
-│  │  ├─ application-mysql.yml   MySQL 8 可选档
-│  │  ├─ db/                     schema.sql、demo-data.sql
-│  │  ├─ mapper/                 跨表查询 XML，按域分目录
-│  │  └─ static/                 前端 dist 拷入位置
-│  └─ pom.xml
-├─ docs/                         接口契约与设计文档
-├─ scripts/smoke.mjs             冒烟脚本：23 个接口跑一遍
-├─ build.bat                     前端 build → 拷 static → mvn package
-├─ start.bat                     开发拉起前后端 / 交付 java -jar
+├─ frontend/                      Vue 3 + Vite
+│  ├─ src/api/                    [各域] auth/task/annotation/adjudication/export/teach.ts
+│  ├─ src/styles/                 [B] tokens.css
+│  ├─ src/components/             [B] GlassCard / Drawer / Modal / Toast / SegTools
+│  │  └─ diagram/                 [B] SVG 论证图示组件
+│  ├─ src/stores/                 [各域] Pinia：auth=D，其余=域 Owner
+│  ├─ src/router/                 [B] 路由与角色守卫（消费 D 认证）
+│  └─ src/views/
+│     ├─ admin/                   [A] UC-01～06、17
+│     ├─ workbench/               [B] UC-07～12
+│     ├─ adjudication/            [B] UC-13～16 页面（API 由 C 提供）
+│     └─ teach/                   [D] UC-19～23
+├─ backend/                       Spring Boot 3，包根 com.xilitai
+│  └─ src/main/
+│     ├─ java/com/xilitai/
+│     │  ├─ common/web/           [A] 统一响应 / 全局异常 / ErrorCode
+│     │  ├─ common/security/      [D] JWT 解析 / role 拦截器
+│     │  ├─ auth/                 [D] 登录 UC-24
+│     │  ├─ task/                 [A] 任务域 UC-01～06
+│     │  ├─ parse/                [A] ParserFactory + Txt/Docx/PdfParser
+│     │  ├─ annotation/           [B] 标注域 UC-07～12
+│     │  ├─ adjudication/         [C] 裁定域 UC-13～16 + AdjudicationFlow
+│     │  ├─ export/               [C] 导出引擎 + 质量统计 UC-17、18
+│     │  └─ teach/                [D] 教学域 UC-19～23 + CompareStrategy
+│     └─ resources/
+│        ├─ mapper/               [各域] MyBatis XML，按域分子目录
+│        └─ db/                   [C] schema.sql + 迁移脚本
+├─ contracts/
+│  ├─ openapi.yaml                [A] 契约唯一事实源（第 11 章清单）
+│  └─ generated/                  [CI] TS 类型 / DTO 接口，禁止手改
+├─ docs/                          [A] 需求 / 用例 / 本说明 / 里程碑报告
+│  ├─ DESIGN.md                   [B] 视觉规范
+│  └─ data-dictionary.md          [C] 数据字典
+├─ tests/
+│  ├─ unit/                       [各成员] 本域白盒单测 ≥70%
+│  ├─ integration/                [D 牵头] B+C / A+D / C+A 结对脚本
+│  └─ e2e/                        [D] 黑盒 24 用例 + CDP 188 项基线
+├─ .github/workflows/             [A] lint → 单测 → 契约校验 → 集成 → e2e
+├─ .gitignore
 └─ README.md
 ```
 
-## 快速开始
+## 快速开始（M0 目标）
 
-**环境要求**：开发机 JDK 17、Maven 3.9、Node 20；演示机只需 JDK 17。
-
-后端（8080）：
+环境：JDK 17、Maven 3.9、Node 20、MySQL 8。
 
 ```bash
-cd server
+# 1. 初始化数据库（schema 由 C 维护，seed 脚本随 M0 提供）
+mysql -u root -p < backend/src/main/resources/db/schema.sql
+
+# 2. 后端：http://localhost:8080/api/v1
+cd backend
 mvn spring-boot:run
-# 健康检查：http://localhost:8080/api/health
-```
 
-前端（5173，`/api` 已代理到 8080）：
-
-```bash
-cd web
+# 3. 前端：http://localhost:5173，/api 代理到 8080
+cd frontend
 npm install
 npm run dev
-# 打开 http://localhost:5173
 ```
 
-交付打包与启动：
+契约冻结（M1）前，前端在 `frontend/src/api/` 用 msw mock 开发；契约冻结后逐个域切真实接口。
 
-```bat
-build.bat   :: 前端 build + 拷入 static + mvn package，产出 legal-annot.jar
-start.bat   :: java -jar legal-annot.jar（默认 H2 demo 档），浏览器访问 8080
-```
+## 接口契约
 
-演示数据：教师 1 个、标注员 3 个、裁定员 2 个、学生 2 个，密码统一 `demo1234`；账号清单与种子数据将由 D0 的 `server/src/main/resources/db/demo-data.sql` 提供。
+- 统一前缀 `/api/v1`；响应体 `{code, message, data}`，分页 `data` 为 `PageVO`。
+- 错误码分段：`10xx` 认证、`20xx` 任务、`30xx` 标注、`40xx` 裁定、`50xx` 教学、`90xx` 通用；常量集中在 `ErrorCode` 枚举。
+- 认证：`Authorization: Bearer <token>`，JWT 携带 `role` claim；授权按任务/班级范围判断。
+- 分页 `page` / `size`；时间统一 ISO 8601。
+- 命名：`operationId` 为「域.动词」（如 `task.create`、`annotation.submit`），CI 据此生成前端函数名与后端 Controller 方法名；请求体 `XxxRequest`，响应 `XxxVO`，枚举全大写、类型 PascalCase。
+- 契约变更只改 `contracts/openapi.yaml`，由 A 评审合入并周知全员；`contracts/generated/` 只允许 CI 写入。
 
-## 接口约定
+## 数据归属
 
-| 前缀 | 归属 | 内容 |
+| 聚合 / 表 | Owner | 说明 |
 | --- | --- | --- |
-| `/api/auth/**`、`/api/tasks/**`、`/api/meta` | A | 登录、当前用户、任务 CRUD、指派、标签树 |
-| `/api/annotate/**` | B | 版本片段、命题、关系、提交校验 |
-| `/api/adjudicate/**` | C | 裁定台数据、冻结、三格式导出 |
-| `/api/teaching/**` | D | 标准答案、练习、作答、比对与学情 |
+| task、document、label_config、assignment、user、class | A | 任务与资源；标签体系绑定指南版本 |
+| segment_version、proposition、relation、submission_round | B | 切分版本与标注轮次；提交后进入待裁定 |
+| adjudication_decision、freeze_snapshot、export_record、quality_stat | C | 裁定与冻结不可变快照；导出记录保留指南版本 |
+| teach_answer、exercise、student_submission、compare_report | D | 教学独立库表，不与科研表互写 |
 
-- 统一响应：`{"code":0,"msg":"ok","data":...}`；`code` 非 0 表示业务失败，`data` 为 `null`。
-- HTTP 状态码只表达传输与权限（401 / 403 / 404 / 409 / 500），业务错误一律 200 + `code`。
-- 分页：请求 `page`（从 1 开始）、`size`（默认 20，最大 100）；响应 `data: {list, total}`。
-- 时间格式 `yyyy-MM-dd HH:mm:ss`；数据库 `BIGINT` 主键在 JSON 中序列化为字符串。
-- 鉴权：除登录外都带 `Authorization: Bearer <token>`，8 小时过期，401 由前端拦截器统一跳登录。
+跨聚合只引用 ID，不做跨 owner 联表；统计类跨域读取由 C 提供视图或读接口。`schema.sql` 由 C 维护，各域提交本域 DDL 变更 PR。
 
-完整字段、示例与错误码将写入 `docs/api.md`（23 个接口，D0 冻结）。
+## 里程碑
 
-## 分工
-
-| 成员 | 业务线 | 模块（人时） | 交付 |
+| 里程碑 | 周 | 内容 | 出口条件 |
 | --- | --- | --- | --- |
-| A | 任务与分配 | M1 工程骨架与公共层（6h）<br>M2 认证·任务·分配（6h） | 两个工程能启动、登录与路由守卫、任务 CRUD 与指派 |
-| B | 标注执行 | M3 标注工作台（8h）<br>M4 标注接口与算法（4h） | 切分、两级标签、关系拖拽、提交校验 |
-| C | 裁定与导出 | M5 裁定台与导出（8h）<br>M6 聚类与比对（4h） | 并排比对、逐条采纳、冻结、三格式导出 |
-| D | 教学与交付 | M7 教学模块（8h）<br>M8 测试与交付（4h） | 标准答案、练习、作答、比对、打包与冒烟 |
+| M0 | W1 | 仓库骨架、schema v1、openapi v0、登录 mock、CI | 四人本地跑通前后端空壳，CI 绿 |
+| M1 | W2 | 契约冻结 v1；UC-24 真实登录；UC-01～06 任务域 | 契约冻结；任务可建、文书可导入并完成提取确认 |
+| M2 | W3–4 | UC-07～12 标注闭环 | 两人独立标注同一文书可提交并进入待裁定；B+C 结对演示通过 |
+| M3 | W5 | UC-13～16 比对、两轮裁定、冻结 | 冻结后命题集不可变，统计可读，全流程演示通过 |
+| M4 | W6 | UC-17～18 导出与统计；UC-19～23 教学闭环 | 导出含指南版本；科研/教学隔离验证；24 用例全部可演示 |
+| M5 | W7 | 全量回归与验收 | 黑盒 24 用例逐条过、单测 ≥70%、188 项基线回归、演示录屏 |
 
-每人 12 人时、合计 48 人时；姓名以课程提交版为准。
+单个 UC 的完成定义：代码合入 `develop` + 单测绿 + 黑盒用例脚本留档 + openapi 与文档同步 + 备份成员评审通过。
 
-## 开发节奏
+## 协作约定
 
-六个开发日，每天 18:00 合一次主干；合入标准不是“写完了”，而是“主干还能启动、当天的动作能演一遍”。
+- 分支：`main`（验收）/ `develop`（集成）/ `feat-成员-UC号`（如 `feat-b-uc08`）。
+- 提交：`feat(UC-08): 命题标注保存`；PR 评审人固定为该 UC 的备份成员。
+- 节奏：每日 15 分钟站会；周三、周日晚集成窗合 `develop`，跑集成测试与冒烟；每个里程碑打 tag `M0`～`M5`。
+- 跟踪：每个 UC 一个 issue，状态为待开发/开发中/待评审/待验收/完成；阻塞超过一天升级给 A。
+- 环境：`docs`/`backend` 的 schema 与 seed 统一初始化；前端 dev 代理 `/api` → 8080；CI 跑单测 + openapi 校验。
 
-| 日 | 目标 | 当天结束能跑通 |
-| --- | --- | --- |
-| D0 | 契约日：两个工程、`Result<T>`、错误码、表结构、`docs/api.md`、种子数据 | 8080 健康检查；5173 登录并看到空任务台 |
-| D1 | 骨架日：任务创建/指派/任务台；切分与命题列表；教学页骨架 | 建任务 → 指派 → 标注员看到 → 切出 6 个片段 |
-| D2 | 标注日：标签、关系表达式与拖拽、提交校验；标准答案表单 | 标 6 条命题、4 条关系，提交通过 |
-| D3 | 裁定日：并排、聚类、逐条采纳；练习发布 | 两版并排 → 采纳一条 → 差异清单更新 |
-| D4 | 定稿日：冻结、三格式导出；学生作答、比对、学情 | 冻结 → 导出三份 → 学生提交 → 一致率 |
-| D5 | 交付日：全链路联调、演示档、jar 打包、README 与演示脚本 | 陌生目录一键起 8080，六步主流程 + 五步教学走通 |
+## 测试与验收
 
-## 开发约定
+- 白盒：各成员本域单测，覆盖 ≥70%；重点边界为切分引号保护、关系循环检测、一致率取整、冻结不可变、导出文件名保留。
+- 黑盒：按 UC 主流程与分支写等价类/边界/判定表用例，随 PR 提交，共 24 条。
+- 集成：B+C 标注→裁定交接、A+D 权限矩阵与科研/教学隔离、C+A 导出携带指南版本，结对脚本放 `tests/integration/`。
+- 回归：D 维护 CDP 回归跑器，按需求附录 C 反向索引逐 REQ 核对，M5 出验收报告与演示录屏。
 
-- 分支：`main` 保持可启动；功能在 `feat/<域>` 上做，每天 18:00 合入。
-- 提交信息：`feat|fix|docs(<域>): 一句话`，一次提交只做一件事。
-- 按域建包、按域建目录，不建全局 `controllers/`、`services/`、`api.js`。
-- 公共件（`common/`、`router/`、`stores/`、`api/request.js`、`components/`）由 A 单人维护。
-- 依赖锁版本，新增依赖先报备；单文件上限 Java 400 行、Vue 300 行。
-- 契约先改文档：路径、字段、错误码先改 `docs/api.md`，前后端当天一起改完。
+## 目录归属规则
+
+目录树路径即 CODEOWNERS 条目；跨域修改他人目录必须经该目录 Owner 评审。`contracts/generated/` 只由 CI 写入；`schema` 变更由各域 Owner 提 DDL PR、C 合入 `schema.sql`；前端新增页面先落对应 `views/` 子目录，公共组件下沉 `components/` 并由 B 评审。
 
 ## 文档
 
-- `docs/api.md`：接口契约（字段、示例、错误码），D0 冻结。
-- 《代码系统层任务分工与接口设计（Vue + Spring Boot 版）》v2.0：模块划分、六处接缝、里程碑、验收与降级预案，随课程提交。
+- `contracts/openapi.yaml`：接口契约唯一事实源（第 11 章端点清单）。
+- `docs/DESIGN.md`：视觉规范（天青浅蓝玻璃版）。
+- `docs/data-dictionary.md`：数据字典。
+- 本 README：仓库结构、分工、里程碑与协作口径。
 
 ## 说明
 
-课程项目，仅用于教学与学习；第三方素材与数据以课程提供为准。
+课程项目，仅用于教学与学习。
