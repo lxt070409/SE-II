@@ -1,0 +1,11 @@
+openapi: 3.0.3
+info:
+  title: 法律论证标注与教学支持系统 API
+  version: 0.1.0
+  description: >-
+    M0 骨架：路径统一前缀 /api/v1，响应体 {code, message, data}。
+    端点由各域在 M1 契约冻结前补全，operationId、DTO 与错误码命名见
+    《项目分工与对接说明》第 11 章。
+servers:
+  - url: /api/v1
+paths: {}

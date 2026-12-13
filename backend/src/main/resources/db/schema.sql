@@ -1,0 +1,3 @@
+-- schema v1
+-- Owner: C；各域 Owner 提交本域 DDL 变更 PR，由 C 合入本文件。
+-- 表清单与字段说明见 docs/data-dictionary.md；seed 脚本随 M0 提供。
