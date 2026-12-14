@@ -1988,10 +1988,10 @@ components:
       type: object
       required: [code, displayName, level, category]
       properties:
-        code: {type: string, maxLength: 32}
-        displayName: {type: string, maxLength: 64}
+        code: {type: string, maxLength: 20}
+        displayName: {type: string, maxLength: 100}
         level: {type: integer, enum: [1, 2]}
-        parentCode: {type: string, nullable: true, maxLength: 32}
+        parentCode: {type: string, nullable: true, maxLength: 20}
         category: {type: string, enum: [PROPOSITION, NON_PROPOSITION]}
         sortNo: {type: integer}
     LabelConfigRequest:
@@ -2269,10 +2269,10 @@ components:
         versionId: {type: integer, format: int64}
         present: {type: boolean}
         text: {type: string, nullable: true, description: 命题文本，仅命题轮}
-        labelCode: {type: string, nullable: true, description: 要素类型编码，仅命题轮}
+        labelCode: {type: string, nullable: true, maxLength: 8, description: 要素类型编码，仅命题轮}
         relationType: {type: string, enum: [S, A, J, M, I], nullable: true, description: 关系类型，仅关系轮}
-        subjectKey: {type: string, nullable: true, description: 起点命题键，仅关系轮}
-        objectKey: {type: string, nullable: true, description: 终点命题键，仅关系轮}
+        subjectKey: {type: string, nullable: true, maxLength: 32, description: 起点命题键，仅关系轮}
+        objectKey: {type: string, nullable: true, maxLength: 32, description: 终点命题键，仅关系轮}
     ComparisonSummaryVO:
       type: object
       properties:
@@ -2299,10 +2299,10 @@ components:
         decision: {type: string, enum: [SELECT_VERSION, MERGE, CREATE_NEW, EXCLUDE], description: 选某版本 / 合并 / 新建 / 剔除}
         sourceVersionId: {type: integer, format: int64, nullable: true, description: SELECT_VERSION 时必填}
         mergedText: {type: string, maxLength: 500, nullable: true, description: MERGE 时必填，合并后的命题文本}
-        labelCode: {type: string, maxLength: 32, nullable: true, description: 命题的要素类型编码，含 GM 子类型}
+        labelCode: {type: string, maxLength: 8, nullable: true, description: 命题的要素类型编码，含 GM 子类型}
         relationType: {type: string, enum: [S, A, J, M, I], nullable: true, description: 关系轮必填}
-        subjectKey: {type: string, maxLength: 64, nullable: true, description: 关系轮必填}
-        objectKey: {type: string, maxLength: 64, nullable: true, description: 关系轮必填}
+        subjectKey: {type: string, maxLength: 32, nullable: true, description: 关系轮必填}
+        objectKey: {type: string, maxLength: 32, nullable: true, description: 关系轮必填}
         comment: {type: string, maxLength: 500, nullable: true}
     AdjudicationResponse:
       type: object
@@ -2353,8 +2353,8 @@ components:
           minItems: 1
           maxItems: 6
           description: 可多选；ZIP 为打包全量
-          items: {type: string, enum: [JSON, XLSX, SVG, PNG, TXT, ZIP]}
-        scope: {type: string, enum: [STANDARD_ANSWER, ANNOTATION], default: STANDARD_ANSWER}
+          items: {type: string, enum: [JSON, XLSX, SVG, PNG, JPG, ZIP]}
+        scope: {type: string, enum: [DOCUMENT, TASK, STAT], default: DOCUMENT, description: 导出留痕范围，对应 res_export_log.scope；DOCUMENT 单文书 / TASK 任务批量 / STAT 统计报表}
         fileName: {type: string, maxLength: 200, nullable: true, description: 缺省取原文书名，重名自动加序号}
         includeRelationDiagram: {type: boolean, default: true}
         guideVersion: {type: string, maxLength: 32, nullable: true, description: 缺省取任务绑定的指南版本}
@@ -2371,7 +2371,7 @@ components:
         exportId: {type: integer, format: int64}
         docId: {type: integer, format: int64}
         status: {type: string, enum: [PENDING, RUNNING, DONE, FAILED]}
-        formats: {type: array, items: {type: string, enum: [JSON, XLSX, SVG, PNG, TXT, ZIP]}}
+        formats: {type: array, items: {type: string, enum: [JSON, XLSX, SVG, PNG, JPG, ZIP]}}
         fileName: {type: string}
         requestedAt: {type: string, format: date-time}
     ExportRecordResponse:
@@ -2387,7 +2387,7 @@ components:
         exportId: {type: integer, format: int64}
         docId: {type: integer, format: int64}
         status: {type: string, enum: [PENDING, RUNNING, DONE, FAILED]}
-        formats: {type: array, items: {type: string, enum: [JSON, XLSX, SVG, PNG, TXT, ZIP]}}
+        formats: {type: array, items: {type: string, enum: [JSON, XLSX, SVG, PNG, JPG, ZIP]}}
         fileName: {type: string}
         fileUrl: {type: string, nullable: true, description: DONE 时返回的下载地址}
         fileSize: {type: integer, format: int64, nullable: true}

@@ -521,22 +521,22 @@ public class TaskService {
 
     private void insertDefaultLabels(Long taskId) {
         List<LabelConfig> items = new ArrayList<>();
-        addDefaultLabel(items, taskId, "SF", "事实命题", 1, null, "PROPOSITION", 10);
-        addDefaultLabel(items, taskId, "GF", "规范命题", 1, null, "PROPOSITION", 20);
-        addDefaultLabel(items, taskId, "SM", "法律命题", 1, null, "PROPOSITION", 30);
-        addDefaultLabel(items, taskId, "SM-C", "合同解释", 2, "SM", "PROPOSITION", 31);
-        addDefaultLabel(items, taskId, "GM", "法律方法命题", 1, null, "PROPOSITION", 40);
-        addDefaultLabel(items, taskId, "GM-L", "文义解释", 2, "GM", "PROPOSITION", 41);
-        addDefaultLabel(items, taskId, "GM-I", "体系解释", 2, "GM", "PROPOSITION", 42);
-        addDefaultLabel(items, taskId, "GM-U", "目的解释", 2, "GM", "PROPOSITION", 43);
-        addDefaultLabel(items, taskId, "GM-M", "历史解释", 2, "GM", "PROPOSITION", 44);
-        addDefaultLabel(items, taskId, "GM-O", "其他方法", 2, "GM", "PROPOSITION", 45);
-        addDefaultLabel(items, taskId, "IS", "非命题-IS", 1, null, "NON_PROPOSITION", 50);
-        addDefaultLabel(items, taskId, "AS", "非命题-AS", 1, null, "NON_PROPOSITION", 51);
-        addDefaultLabel(items, taskId, "SS", "非命题-SS", 1, null, "NON_PROPOSITION", 52);
-        addDefaultLabel(items, taskId, "JG", "非命题-JG", 1, null, "NON_PROPOSITION", 53);
-        addDefaultLabel(items, taskId, "JD", "非命题-JD", 1, null, "NON_PROPOSITION", 54);
-        addDefaultLabel(items, taskId, "Non-O", "非命题-其他", 1, null, "NON_PROPOSITION", 55);
+        addDefaultLabel(items, taskId, "SF", "个别事实判断", 1, null, "PROPOSITION", 10);
+        addDefaultLabel(items, taskId, "GF", "一般事实判断", 1, null, "PROPOSITION", 20);
+        addDefaultLabel(items, taskId, "SM", "实质理由", 1, null, "PROPOSITION", 30);
+        addDefaultLabel(items, taskId, "SM-C", "合同及合同解释", 2, "SM", "PROPOSITION", 31);
+        addDefaultLabel(items, taskId, "GM", "形式理由", 1, null, "PROPOSITION", 40);
+        addDefaultLabel(items, taskId, "GM-L", "法律条文", 2, "GM", "PROPOSITION", 41);
+        addDefaultLabel(items, taskId, "GM-I", "法律解释", 2, "GM", "PROPOSITION", 42);
+        addDefaultLabel(items, taskId, "GM-U", "习惯与行业惯例", 2, "GM", "PROPOSITION", 43);
+        addDefaultLabel(items, taskId, "GM-M", "道德与价值观念", 2, "GM", "PROPOSITION", 44);
+        addDefaultLabel(items, taskId, "GM-O", "其他", 2, "GM", "PROPOSITION", 45);
+        addDefaultLabel(items, taskId, "IS", "争议焦点", 1, null, "NON_PROPOSITION", 50);
+        addDefaultLabel(items, taskId, "AS", "主张", 1, null, "NON_PROPOSITION", 51);
+        addDefaultLabel(items, taskId, "SS", "支持性陈述", 1, null, "NON_PROPOSITION", 52);
+        addDefaultLabel(items, taskId, "JG", "裁判结论", 1, null, "NON_PROPOSITION", 53);
+        addDefaultLabel(items, taskId, "JD", "裁判理由说明", 1, null, "NON_PROPOSITION", 54);
+        addDefaultLabel(items, taskId, "Non-O", "其他非论证单元", 1, null, "NON_PROPOSITION", 55);
         labelConfigMapper.batchInsert(items);
     }
 

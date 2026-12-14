@@ -1,4 +1,4 @@
--- schema v1 · 全库 33 张表（sys_ 3 / res_ 17 / tch_ 13）
+-- schema v1 · 全库 34 张表（sys_ 4 / res_ 17 / tch_ 13）
 -- Owner: C（汇总与维护）
 -- 约定：MySQL 8、utf8mb4、DATETIME(3)、BIGINT 主键；不建跨 owner 外键；不物理删除业务数据。
 -- 字符范围 char_start/char_end 以 res_document.text_snapshot 为基准，0 基、左闭右开。
@@ -7,7 +7,7 @@ SET NAMES utf8mb4;
 SET FOREIGN_KEY_CHECKS = 0;
 
 
--- 1. 用户（不含凭证；D 在 M1 补 sys_user_credential 或口令列）
+-- 1. 用户（不含凭证；凭证与登录锁定见表 34 sys_user_credential，避免列表/详情查询触碰哈希）
 CREATE TABLE IF NOT EXISTS sys_user (
   user_id BIGINT NOT NULL AUTO_INCREMENT COMMENT '用户ID',
   login_name VARCHAR(64) NOT NULL COMMENT '登录名，全局唯一',
@@ -88,7 +88,7 @@ CREATE TABLE IF NOT EXISTS res_task (
 ) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4 COLLATE=utf8mb4_0900_ai_ci COMMENT='任务';
 
 
--- 5. 任务级标签配置（两级；GM 必选二级；SM-C 为合同解释）
+-- 5. 任务级标签配置（两级；GM 必选二级；SM-C 为合同及合同解释）
 CREATE TABLE IF NOT EXISTS res_label_config (
   label_config_id BIGINT NOT NULL AUTO_INCREMENT,
   task_id BIGINT NOT NULL,
@@ -96,7 +96,7 @@ CREATE TABLE IF NOT EXISTS res_label_config (
   display_name VARCHAR(100) NOT NULL,
   level TINYINT NOT NULL COMMENT '1 一级，2 二级',
   parent_code VARCHAR(20) NULL COMMENT '二级标签的父级 code',
-  category VARCHAR(20) NOT NULL COMMENT 'PROPOSITION/NON_PROPOSITION/RELATION',
+  category VARCHAR(20) NOT NULL COMMENT 'PROPOSITION/NON_PROPOSITION（关系类型固定五类，不进入标签配置）',
   sort_no INT NOT NULL DEFAULT 0,
   active TINYINT(1) NOT NULL DEFAULT 1,
   frozen_at DATETIME(3) NULL COMMENT '任务开始后标签快照冻结时间',
@@ -106,7 +106,7 @@ CREATE TABLE IF NOT EXISTS res_label_config (
   UNIQUE KEY uk_res_label_config (task_id, code),
   KEY idx_res_label_config_parent (task_id, parent_code),
   CONSTRAINT ck_res_label_config_level CHECK (level IN (1, 2)),
-  CONSTRAINT ck_res_label_config_category CHECK (category IN ('PROPOSITION','NON_PROPOSITION','RELATION'))
+  CONSTRAINT ck_res_label_config_category CHECK (category IN ('PROPOSITION','NON_PROPOSITION'))
 ) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4 COLLATE=utf8mb4_0900_ai_ci COMMENT='任务标签配置';
 
 
@@ -114,6 +114,7 @@ CREATE TABLE IF NOT EXISTS res_label_config (
 CREATE TABLE IF NOT EXISTS res_document (
   doc_id BIGINT NOT NULL AUTO_INCREMENT,
   task_id BIGINT NOT NULL,
+  source_doc_id BIGINT NULL COMMENT '校正副本指向原 res_document.doc_id；原件为空',
   case_no VARCHAR(100) NULL COMMENT '案号',
   cause VARCHAR(200) NULL COMMENT '案由',
   court VARCHAR(200) NULL COMMENT '法院',
@@ -137,6 +138,7 @@ CREATE TABLE IF NOT EXISTS res_document (
   UNIQUE KEY uk_res_document_case (task_id, case_no, doc_version),
   KEY idx_res_document_task (task_id),
   KEY idx_res_document_extract (task_id, extract_status),
+  KEY idx_res_document_source (source_doc_id),
   CONSTRAINT ck_res_document_source CHECK (source_format IN ('PDF','DOCX','TXT','PASTE')),
   CONSTRAINT ck_res_document_extract CHECK (extract_status IN ('PENDING','PARSED','CONFIRMED','FAILED')),
   CONSTRAINT ck_res_document_range CHECK (char_start IS NULL OR char_end IS NULL OR char_end > char_start)
@@ -188,9 +190,12 @@ CREATE TABLE IF NOT EXISTS res_guide (
 CREATE TABLE IF NOT EXISTS res_segment_version (
   segment_version_id BIGINT NOT NULL AUTO_INCREMENT,
   doc_id BIGINT NOT NULL,
+  annotator_id BIGINT NULL COMMENT '所属标注员 user_id；个人切分版本必填，统一切分版本为空',
   guide_version VARCHAR(32) NOT NULL,
   version_no INT NOT NULL DEFAULT 1,
   is_published TINYINT(1) NOT NULL DEFAULT 0,
+  status VARCHAR(20) NOT NULL DEFAULT 'DRAFT' COMMENT 'DRAFT/SUBMITTED/WITHDRAWN（个人切分）；PUBLISHED（统一切分）',
+  submitted_at DATETIME(3) NULL COMMENT '个人切分版本提交时间',
   published_at DATETIME(3) NULL,
   published_by BIGINT NULL,
   consistency DECIMAL(5,2) NULL COMMENT '统一切分一致率(%)，0-100',
@@ -198,11 +203,14 @@ CREATE TABLE IF NOT EXISTS res_segment_version (
   created_at DATETIME(3) NOT NULL DEFAULT CURRENT_TIMESTAMP(3),
   updated_at DATETIME(3) NOT NULL DEFAULT CURRENT_TIMESTAMP(3) ON UPDATE CURRENT_TIMESTAMP(3),
   PRIMARY KEY (segment_version_id),
-  UNIQUE KEY uk_res_segment_version (doc_id, version_no),
+  UNIQUE KEY uk_res_segment_version (doc_id, annotator_id, version_no),
   UNIQUE KEY uk_res_segment_published ((CASE WHEN is_published = 1 THEN doc_id ELSE NULL END)),
   KEY idx_res_segment_version_doc (doc_id),
-  CONSTRAINT ck_res_segment_published CHECK (is_published IN (0, 1))
-) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4 COLLATE=utf8mb4_0900_ai_ci COMMENT='统一切分版本';
+  KEY idx_res_segment_version_annotator (doc_id, annotator_id, status),
+  CONSTRAINT ck_res_segment_published CHECK (is_published IN (0, 1)),
+  CONSTRAINT ck_res_segment_status CHECK (status IN ('DRAFT','SUBMITTED','WITHDRAWN','PUBLISHED')),
+  CONSTRAINT ck_res_segment_status_published CHECK ((is_published = 1 AND status = 'PUBLISHED') OR (is_published = 0 AND status IN ('DRAFT','SUBMITTED','WITHDRAWN')))
+) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4 COLLATE=utf8mb4_0900_ai_ci COMMENT='统一切分版本（含个人切分版本与统一切分版本）';
 
 
 -- 10. 切分片段（0 基左闭右开，覆盖全文）
@@ -364,7 +372,7 @@ CREATE TABLE IF NOT EXISTS res_export_log (
   scope VARCHAR(20) NOT NULL COMMENT 'DOCUMENT/TASK/STAT',
   task_id BIGINT NULL,
   doc_id BIGINT NULL,
-  formats VARCHAR(64) NOT NULL COMMENT '导出格式列表，逗号分隔',
+  formats VARCHAR(64) NOT NULL COMMENT '导出格式列表，逗号分隔：JSON/XLSX/SVG/PNG/JPG/ZIP',
   guide_version VARCHAR(32) NULL,
   file_name VARCHAR(255) NULL,
   file_path VARCHAR(500) NULL,
@@ -380,6 +388,7 @@ CREATE TABLE IF NOT EXISTS res_export_log (
   PRIMARY KEY (export_id),
   KEY idx_res_export_task_time (task_id, exported_at),
   KEY idx_res_export_doc (doc_id),
+  CONSTRAINT ck_res_export_scope CHECK (scope IN ('DOCUMENT','TASK','STAT')),
   CONSTRAINT ck_res_export_status CHECK (status IN ('PENDING','RUNNING','DONE','FAILED'))
 ) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4 COLLATE=utf8mb4_0900_ai_ci COMMENT='导出留痕';
 
@@ -432,7 +441,7 @@ CREATE TABLE IF NOT EXISTS tch_class (
   KEY idx_tch_class_teacher (teacher_id),
   KEY idx_tch_class_status (status),
   CONSTRAINT ck_tch_class_status CHECK (status IN ('ACTIVE','ARCHIVED'))
-) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4 COLLATE=utf8mb4_0900_ai_ci COMMENT='班级';
+) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4 COLLATE=utf8mb4_0900_ai_ci COMMENT='班级（Owner A：用户/班级域；教学域只读引用）';
 
 
 -- 22. 班级成员（left_at 表达退出，不删除历史）
@@ -444,10 +453,10 @@ CREATE TABLE IF NOT EXISTS tch_class_member (
   left_at DATETIME(3) NULL COMMENT '退出时间，空表示在班',
   created_at DATETIME(3) NOT NULL DEFAULT CURRENT_TIMESTAMP(3),
   updated_at DATETIME(3) NOT NULL DEFAULT CURRENT_TIMESTAMP(3) ON UPDATE CURRENT_TIMESTAMP(3),
-  PRIMARY KEY (member_id),
-  UNIQUE KEY uk_tch_class_member (class_id, student_id),
+  PRIMARY KEY (class_id, student_id),
+  UNIQUE KEY uk_tch_class_member_id (member_id),
   KEY idx_tch_class_member_student (student_id)
-) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4 COLLATE=utf8mb4_0900_ai_ci COMMENT='班级成员';
+) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4 COLLATE=utf8mb4_0900_ai_ci COMMENT='班级成员（Owner A；member_id 仅作稳定返回标识）';
 
 
 -- 23. 教学样例外壳（已固化后仅允许另存新版本）
@@ -496,8 +505,8 @@ CREATE TABLE IF NOT EXISTS tch_sample_item (
   label_l1 VARCHAR(8) NULL,
   label_l2 VARCHAR(8) NULL,
   rel_type VARCHAR(2) NULL,
-  from_seq INT NULL,
-  to_seq INT NULL,
+  from_seq VARCHAR(32) NULL COMMENT '关系起点序号或集合/嵌套表达式，如 1、{1,2}、J(4,5)',
+  to_seq VARCHAR(32) NULL COMMENT '关系终点序号或集合/嵌套表达式',
   explanation TEXT NULL COMMENT '教师解释说明',
   created_at DATETIME(3) NOT NULL DEFAULT CURRENT_TIMESTAMP(3),
   updated_at DATETIME(3) NOT NULL DEFAULT CURRENT_TIMESTAMP(3) ON UPDATE CURRENT_TIMESTAMP(3),
@@ -511,18 +520,25 @@ CREATE TABLE IF NOT EXISTS tch_sample_item (
 CREATE TABLE IF NOT EXISTS tch_exercise (
   exercise_id BIGINT NOT NULL AUTO_INCREMENT,
   sample_version_id BIGINT NOT NULL,
-  open_at DATETIME(3) NULL,
-  close_at DATETIME(3) NULL,
-  max_attempts INT NOT NULL DEFAULT 1,
-  feedback_policy VARCHAR(8) NOT NULL DEFAULT 'N1' COMMENT 'N1/N2/S1/S2/F1/F2',
-  status VARCHAR(20) NOT NULL DEFAULT 'DRAFT' COMMENT 'DRAFT/PUBLISHED/CLOSED/ARCHIVED',
+  title VARCHAR(128) NOT NULL COMMENT '练习标题',
+  open_at DATETIME(3) NOT NULL COMMENT '开放时间',
+  close_at DATETIME(3) NOT NULL COMMENT '截止时间，须晚于 open_at',
+  max_attempts TINYINT NOT NULL DEFAULT 1 COMMENT '可重作次数上限，1 表示只允许一次',
+  feedback_policy CHAR(2) NOT NULL DEFAULT 'N1' COMMENT '第1位 N不开放/S仅统计/F完整；第2位 1提交后/2截止后',
+  published_by BIGINT NULL COMMENT '发布人 user_id；草稿为空',
+  published_at DATETIME(3) NULL COMMENT '发布时间；为空表示尚未发布',
+  status VARCHAR(20) NOT NULL DEFAULT 'DRAFT' COMMENT 'DRAFT草稿(0)/PUBLISHED已发布(1)/WITHDRAWN已撤回(2)/CLOSED已结束(3)',
+  source_exercise_id BIGINT NULL COMMENT '针对性练习的来源练习',
   created_by BIGINT NULL,
   created_at DATETIME(3) NOT NULL DEFAULT CURRENT_TIMESTAMP(3),
   updated_at DATETIME(3) NOT NULL DEFAULT CURRENT_TIMESTAMP(3) ON UPDATE CURRENT_TIMESTAMP(3),
   PRIMARY KEY (exercise_id),
   KEY idx_tch_exercise_sample (sample_version_id),
+  KEY idx_tch_exercise_source (source_exercise_id),
   CONSTRAINT ck_tch_exercise_policy CHECK (feedback_policy IN ('N1','N2','S1','S2','F1','F2')),
-  CONSTRAINT ck_tch_exercise_status CHECK (status IN ('DRAFT','PUBLISHED','CLOSED','ARCHIVED'))
+  CONSTRAINT ck_tch_exercise_status CHECK (status IN ('DRAFT','PUBLISHED','WITHDRAWN','CLOSED')),
+  CONSTRAINT ck_tch_exercise_time CHECK (close_at > open_at),
+  CONSTRAINT ck_tch_exercise_attempts CHECK (max_attempts >= 1)
 ) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4 COLLATE=utf8mb4_0900_ai_ci COMMENT='练习发布记录';
 
 
@@ -551,9 +567,11 @@ CREATE TABLE IF NOT EXISTS tch_answer (
   exercise_id BIGINT NOT NULL,
   student_id BIGINT NOT NULL,
   attempt_no INT NOT NULL DEFAULT 1,
-  status VARCHAR(20) NOT NULL DEFAULT 'DRAFT' COMMENT 'DRAFT/SUBMITTED/TIMEOUT/LOCKED',
+  status VARCHAR(20) NOT NULL DEFAULT 'DRAFT' COMMENT 'DRAFT草稿(0)/SUBMITTED已提交(1)/TIMEOUT超时(2)/LOCKED已锁定(3)',
   completeness DECIMAL(5,2) NULL COMMENT '完整度(%)，0-100',
   submitted_at DATETIME(3) NULL,
+  view_count INT NOT NULL DEFAULT 0 COMMENT '查看比对结果次数',
+  last_viewed_at DATETIME(3) NULL COMMENT '最近一次查看比对结果时间',
   created_at DATETIME(3) NOT NULL DEFAULT CURRENT_TIMESTAMP(3),
   updated_at DATETIME(3) NOT NULL DEFAULT CURRENT_TIMESTAMP(3) ON UPDATE CURRENT_TIMESTAMP(3),
   PRIMARY KEY (answer_id),
@@ -566,18 +584,20 @@ CREATE TABLE IF NOT EXISTS tch_answer (
 CREATE TABLE IF NOT EXISTS tch_answer_item (
   answer_item_id BIGINT NOT NULL AUTO_INCREMENT,
   answer_id BIGINT NOT NULL,
-  item_seq INT NOT NULL,
+  item_type CHAR(1) NOT NULL COMMENT 'P 命题 / R 关系',
+  seq_no INT NOT NULL COMMENT '学生自编序号，同一轮内唯一',
   char_start INT NULL,
   char_end INT NULL,
   label_l1 VARCHAR(8) NULL,
   label_l2 VARCHAR(8) NULL,
-  rel_type VARCHAR(2) NULL,
-  from_seq INT NULL,
-  to_seq INT NULL,
+  rel_type CHAR(1) NULL COMMENT 'S/A/J/M/I',
+  from_seq VARCHAR(32) NULL COMMENT '关系起点序号或集合/嵌套表达式',
+  to_seq VARCHAR(32) NULL COMMENT '关系终点序号或集合/嵌套表达式',
   created_at DATETIME(3) NOT NULL DEFAULT CURRENT_TIMESTAMP(3),
   updated_at DATETIME(3) NOT NULL DEFAULT CURRENT_TIMESTAMP(3) ON UPDATE CURRENT_TIMESTAMP(3),
   PRIMARY KEY (answer_item_id),
-  KEY idx_tch_answer_item (answer_id, item_seq)
+  UNIQUE KEY uk_tch_answer_item (answer_id, seq_no),
+  CONSTRAINT ck_tch_answer_item_type CHECK (item_type IN ('P','R'))
 ) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4 COLLATE=utf8mb4_0900_ai_ci COMMENT='作答条目';
 
 
@@ -618,16 +638,17 @@ CREATE TABLE IF NOT EXISTS tch_comparison_item (
 CREATE TABLE IF NOT EXISTS tch_followup (
   followup_id BIGINT NOT NULL AUTO_INCREMENT,
   source_exercise_id BIGINT NOT NULL,
-  weak_point_code VARCHAR(32) NOT NULL COMMENT '薄弱点标签/关系类型代码',
-  target_class_id BIGINT NULL,
-  target_student_id BIGINT NULL,
-  status VARCHAR(20) NOT NULL DEFAULT 'OPEN' COMMENT 'OPEN/CLOSED',
+  new_exercise_id BIGINT NOT NULL COMMENT '由此派生的针对性练习 exercise_id',
+  weak_point_type CHAR(1) NOT NULL COMMENT 'L 标签 / R 关系类型',
+  weak_point_code VARCHAR(16) NOT NULL COMMENT '薄弱点代码，如 SM-C 或 M',
+  target_scope VARCHAR(256) NULL COMMENT '目标对象摘要，便于列表显示',
   created_by BIGINT NULL,
   created_at DATETIME(3) NOT NULL DEFAULT CURRENT_TIMESTAMP(3),
   updated_at DATETIME(3) NOT NULL DEFAULT CURRENT_TIMESTAMP(3) ON UPDATE CURRENT_TIMESTAMP(3),
   PRIMARY KEY (followup_id),
   KEY idx_tch_followup_source (source_exercise_id),
-  CONSTRAINT ck_tch_followup_status CHECK (status IN ('OPEN','CLOSED'))
+  KEY idx_tch_followup_new (new_exercise_id),
+  CONSTRAINT ck_tch_followup_weak_type CHECK (weak_point_type IN ('L','R'))
 ) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4 COLLATE=utf8mb4_0900_ai_ci COMMENT='跟进练习与薄弱点';
 
 
@@ -643,6 +664,23 @@ CREATE TABLE IF NOT EXISTS tch_report (
   PRIMARY KEY (report_id),
   KEY idx_tch_report_class (class_id, stat_time)
 ) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4 COLLATE=utf8mb4_0900_ai_ci COMMENT='班级学情报表快照';
+
+
+-- 34. 用户凭证与登录锁定（认证域 Owner: D；与 sys_user 1:1，不进入用户列表查询）
+CREATE TABLE IF NOT EXISTS sys_user_credential (
+  user_id BIGINT NOT NULL COMMENT '用户ID，对应 sys_user.user_id',
+  password_hash VARCHAR(255) NOT NULL COMMENT '口令不可逆哈希',
+  hash_algorithm VARCHAR(20) NOT NULL DEFAULT 'BCrypt' COMMENT '哈希算法标识',
+  failed_login_attempts INT NOT NULL DEFAULT 0 COMMENT '连续登录失败次数',
+  locked_until DATETIME(3) NULL COMMENT '锁定截止时间，空表示未锁定',
+  must_change_password TINYINT(1) NOT NULL DEFAULT 0 COMMENT '是否要求首次登录改密',
+  password_changed_at DATETIME(3) NULL COMMENT '最近改密时间',
+  created_at DATETIME(3) NOT NULL DEFAULT CURRENT_TIMESTAMP(3),
+  updated_at DATETIME(3) NOT NULL DEFAULT CURRENT_TIMESTAMP(3) ON UPDATE CURRENT_TIMESTAMP(3),
+  PRIMARY KEY (user_id),
+  CONSTRAINT ck_sys_user_credential_attempts CHECK (failed_login_attempts >= 0),
+  CONSTRAINT ck_sys_user_credential_change CHECK (must_change_password IN (0,1))
+) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4 COLLATE=utf8mb4_0900_ai_ci COMMENT='用户凭证';
 
 
 SET FOREIGN_KEY_CHECKS = 1;
