@@ -60,7 +60,7 @@
         UPDATE tch_exercise
         SET published_by = #{publishedBy},
             published_at = #{publishedAt},
-            status = 1
+            status = 'PUBLISHED'
         WHERE exercise_id = #{exerciseId}
     </update>
 

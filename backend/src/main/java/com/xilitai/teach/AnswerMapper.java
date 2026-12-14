@@ -33,7 +33,7 @@ public interface AnswerMapper {
 
     /** 提交作答（写状态、完成度、提交时间）。 */
     int submitAnswer(@Param("answerId") long answerId,
-                     @Param("status") int status,
+                     @Param("status") String status,
                      @Param("completeness") BigDecimal completeness,
                      @Param("submittedAt") OffsetDateTime submittedAt);
 
@@ -73,7 +73,7 @@ public interface AnswerMapper {
             long exerciseId,
             long studentId,
             int attemptNo,
-            int status,
+            String status,
             BigDecimal completeness,
             OffsetDateTime submittedAt,
             int viewCount,
@@ -120,7 +120,7 @@ public interface AnswerMapper {
         private long exerciseId;
         private long studentId;
         private int attemptNo;
-        private int status;
+        private String status;
         private BigDecimal completeness;
         private OffsetDateTime submittedAt;
         private int viewCount;
@@ -134,8 +134,8 @@ public interface AnswerMapper {
         public void setStudentId(long studentId) { this.studentId = studentId; }
         public int getAttemptNo() { return attemptNo; }
         public void setAttemptNo(int attemptNo) { this.attemptNo = attemptNo; }
-        public int getStatus() { return status; }
-        public void setStatus(int status) { this.status = status; }
+        public String getStatus() { return status; }
+        public void setStatus(String status) { this.status = status; }
         public BigDecimal getCompleteness() { return completeness; }
         public void setCompleteness(BigDecimal completeness) { this.completeness = completeness; }
         public OffsetDateTime getSubmittedAt() { return submittedAt; }

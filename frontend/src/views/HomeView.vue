@@ -33,6 +33,7 @@ const roleShortcuts = computed(() => {
       { to: '/admin/classes', label: '班级与成员', tag: 'UC-05' },
     ],
     ANNOTATOR: [
+      { to: '/my-tasks', label: '我的任务与领取', tag: 'UC-06' },
       { to: '/workbench', label: '进入标注工作台', tag: 'UC-07～11' },
       { to: '/workbench/documents/demo-01', label: '示例文书工作台', tag: '组件联调' },
     ],
@@ -62,13 +63,13 @@ const deliverables = [
   {
     index: '02',
     title: '接口契约基线',
-    detail: '46 个 operation、34 个 path；A 域 20 个已写全，B/C/D 将在 M1 补齐并冻结。',
+    detail: '51 个 operation、37 个 path；A 域 25 个已写全，M1 契约冻结 v1，B/C/D 同步补齐。',
     state: 'A 已落地',
   },
   {
     index: '03',
     title: '后端运行骨架',
-    detail: 'Spring Boot 3.5 / Java 17 + MyBatis；统一响应体、错误码与健康检查就位。',
+    detail: 'Spring Boot 3.5 / Java 17 + MyBatis；A 域任务、文书解析、标签、分配、用户与班级接口就位。',
     state: 'A 已落地',
   },
   {

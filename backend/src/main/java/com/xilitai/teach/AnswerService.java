@@ -41,13 +41,13 @@ public class AnswerService {
         var exercise = requirePublished(exerciseId);
         var answer = answerMapper.findLatestAnswer(exerciseId, studentId);
         long answerId;
-        if (answer == null || answer.status() == 1) {
+        if (answer == null || TeachStatus.ANSWER_SUBMITTED.equals(answer.status())) {
             int attemptNo = answer == null ? 1 : answer.attemptNo() + 1;
             AnswerMapper.AnswerEntity newAnswer = new AnswerMapper.AnswerEntity();
             newAnswer.setExerciseId(exerciseId);
             newAnswer.setStudentId(studentId);
             newAnswer.setAttemptNo(attemptNo);
-            newAnswer.setStatus(0);
+            newAnswer.setStatus(TeachStatus.ANSWER_DRAFT);
             newAnswer.setViewCount(0);
             answerMapper.insertAnswer(newAnswer);
             answerId = newAnswer.getAnswerId();
@@ -85,7 +85,7 @@ public class AnswerService {
                 ? BigDecimal.ZERO
                 : BigDecimal.valueOf(propCount * 100.0 / ansPropCount).setScale(2, java.math.RoundingMode.HALF_UP);
 
-        answerMapper.submitAnswer(answerId, 1, completeness, OffsetDateTime.now());
+        answerMapper.submitAnswer(answerId, TeachStatus.ANSWER_SUBMITTED, completeness, OffsetDateTime.now());
 
         // 生成比对结果
         generateComparison(answerId, exercise);
@@ -96,7 +96,7 @@ public class AnswerService {
     /** 查看比对结果：校验已提交与反馈策略，返回逐条结论。 */
     public AnswerVO.ComparisonDetail getComparison(long studentId, long exerciseId) {
         var answer = answerMapper.findLatestAnswer(exerciseId, studentId);
-        if (answer == null || answer.status() != 1) {
+        if (answer == null || !TeachStatus.ANSWER_SUBMITTED.equals(answer.status())) {
             throw new BusinessException(ErrorCode.COMPARISON_NOT_READY, "提交后可查看比对结果");
         }
         var exercise = exerciseMapper.findExercise(exerciseId);
@@ -135,7 +135,7 @@ public class AnswerService {
         if (exercise == null) {
             throw new BusinessException(ErrorCode.EXERCISE_NOT_FOUND, "练习不存在");
         }
-        if (exercise.status() != 1) {
+        if (!TeachStatus.EXERCISE_PUBLISHED.equals(exercise.status())) {
             throw new BusinessException(ErrorCode.EXERCISE_NOT_PUBLISHED, "练习未发布");
         }
         return exercise;

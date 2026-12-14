@@ -15,12 +15,14 @@ const total = ref(0);
 const page = ref(1);
 const size = 20;
 
-const STATUS_LABELS: Record<number, string> = {
-  0: '草稿',
-  1: '已固化',
+const STATUS_LABELS: Record<string, string> = {
+  DRAFT: '草稿',
+  PENDING_SOLIDIFY: '待固化',
+  SOLIDIFIED: '已固化',
+  ARCHIVED: '已归档',
 };
 
-function statusLabel(status: number): string {
+function statusLabel(status: string): string {
   return STATUS_LABELS[status] ?? '未知';
 }
 
@@ -74,18 +76,16 @@ onMounted(load);
           <th>来源</th>
           <th>版本</th>
           <th>状态</th>
-          <th>来源时间</th>
         </tr>
       </thead>
       <tbody>
         <tr v-for="s in samples" :key="s.sampleId" @click="openSample(s.sampleId)">
-          <td class="strong">{{ s.sampleName }}</td>
+          <td class="strong">{{ s.title }}</td>
           <td>{{ s.sourceType }}</td>
           <td class="mono">v{{ s.latestVersionNo }}</td>
           <td>
-            <span class="badge" :class="{ frozen: s.status === 1 }">{{ statusLabel(s.status) }}</span>
+            <span class="badge" :class="{ frozen: s.status === 'SOLIDIFIED' }">{{ statusLabel(s.status) }}</span>
           </td>
-          <td class="mono">{{ s.sourceCopiedAt ? new Date(s.sourceCopiedAt).toLocaleString() : '—' }}</td>
         </tr>
       </tbody>
     </table>

@@ -22,7 +22,7 @@ public final class AnswerVO {
     public record AnswerSummary(
             long answerId,
             int attemptNo,
-            int status,
+            String status,
             String completeness,
             OffsetDateTime submittedAt,
             int viewCount) {

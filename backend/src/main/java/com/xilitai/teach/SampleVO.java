@@ -14,19 +14,18 @@ public final class SampleVO {
     /** 样例摘要（列表用）。 */
     public record SampleSummary(
             long sampleId,
-            String sampleName,
+            String title,
             String sourceType,
-            int status,
-            int latestVersionNo,
-            OffsetDateTime sourceCopiedAt) {
+            String status,
+            int latestVersionNo) {
     }
 
     /** 样例详情（含最新版本与条目）。 */
     public record SampleDetail(
             long sampleId,
-            String sampleName,
+            String title,
             String sourceType,
-            int status,
+            String status,
             SampleVersionDetail version) {
     }
 

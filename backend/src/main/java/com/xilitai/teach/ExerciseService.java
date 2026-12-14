@@ -47,7 +47,7 @@ public class ExerciseService {
         exercise.setCloseAt(req.closeAt());
         exercise.setMaxAttempts(req.maxAttempts() == null ? 1 : req.maxAttempts());
         exercise.setFeedbackPolicy(policy);
-        exercise.setStatus(0);
+        exercise.setStatus(TeachStatus.EXERCISE_DRAFT);
         exerciseMapper.insertExercise(exercise);
 
         List<ExerciseVO.TargetResult> results = new ArrayList<>();
@@ -66,7 +66,7 @@ public class ExerciseService {
             target.setTargetType(t.targetType());
             target.setClassId(t.classId());
             target.setStudentId(t.studentId());
-            target.setStatus(success ? 0 : 3);
+            target.setStatus(success ? TeachStatus.TARGET_PENDING : TeachStatus.TARGET_FAILED);
             target.setFailReason(failReason);
             exerciseMapper.insertTarget(target);
             results.add(new ExerciseVO.TargetResult(
@@ -117,7 +117,7 @@ public class ExerciseService {
         if (exercise == null) {
             throw new BusinessException(ErrorCode.EXERCISE_NOT_FOUND, "练习不存在");
         }
-        exerciseMapper.updateExerciseStatus(exerciseId, 2);
+        exerciseMapper.updateExerciseStatus(exerciseId, TeachStatus.EXERCISE_WITHDRAWN);
     }
 
     private ExerciseVO.ExerciseSummary toSummary(ExerciseMapper.ExerciseRow r) {

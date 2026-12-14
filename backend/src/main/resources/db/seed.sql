@@ -1,5 +1,5 @@
 -- seed v1 · 本地联调与 CI 初始化
--- 仅用于开发/演示；不包含口令，登录由前端 MSW mock（M0）或 D 的真实认证（M1）提供。
+-- 仅用于开发/演示；不包含口令，登录由前端 MSW mock（M0）或 D 的真实认证（M1，写 sys_user_credential）提供。
 -- 幂等：全部使用 INSERT IGNORE，可重复执行。
 
 SET NAMES utf8mb4;
@@ -23,13 +23,13 @@ INSERT IGNORE INTO sys_user_role (user_role_id, user_id, role_code, granted_by, 
   (6, 6, 'ANNOTATOR', 1, '标注员');
 
 -- 凭证（BCrypt 散列；口令与决策记录 D6 一致，便于真实登录与 mock 切换）
-INSERT IGNORE INTO sys_user_credential (credential_id, user_id, password_hash) VALUES
-  (1, 1, '$2a$10$82agWg5tz6H8ijqcZWx7kujcoquoP/NEKrCjxvogEVAdst4CaDF0G'), -- admin / admin123
-  (2, 2, '$2a$10$dsQIimMptnQgS/lOn2zMguaNt0gXdETWOTZKPTuDdbVEEYgWK7zYG'), -- annotator / anno123
-  (3, 3, '$2a$10$hPJYX3JP.CB7oiMJCQi5rOWGEIYiF.38ToHnuGGO3GfWSH7nDJ8PG'), -- adjudicator / adj123
-  (4, 4, '$2a$10$WwhDMwS/a/1wnKbZcRSie.IWvq/ANPMTMYZUjw2g/6FogZdhvHBxq'), -- teacher / teacher123
-  (5, 5, '$2a$10$2K993HhbGciw1dwpDlkjJehzkKbr89yP/N/CVPO.Gl5nQGa/EEcIq'), -- student / student123
-  (6, 6, '$2a$10$A5ZxtfWNRzIsLrfB9OoyDuzq.ar2IGq3TH/7.EJDkRE.i7KTsv5dy'); -- annotator2 / annotator2pass
+INSERT IGNORE INTO sys_user_credential (user_id, password_hash) VALUES
+  (1, '$2a$10$82agWg5tz6H8ijqcZWx7kujcoquoP/NEKrCjxvogEVAdst4CaDF0G'), -- admin / admin123
+  (2, '$2a$10$dsQIimMptnQgS/lOn2zMguaNt0gXdETWOTZKPTuDdbVEEYgWK7zYG'), -- annotator / anno123
+  (3, '$2a$10$hPJYX3JP.CB7oiMJCQi5rOWGEIYiF.38ToHnuGGO3GfWSH7nDJ8PG'), -- adjudicator / adj123
+  (4, '$2a$10$WwhDMwS/a/1wnKbZcRSie.IWvq/ANPMTMYZUjw2g/6FogZdhvHBxq'), -- teacher / teacher123
+  (5, '$2a$10$2K993HhbGciw1dwpDlkjJehzkKbr89yP/N/CVPO.Gl5nQGa/EEcIq'), -- student / student123
+  (6, '$2a$10$A5ZxtfWNRzIsLrfB9OoyDuzq.ar2IGq3TH/7.EJDkRE.i7KTsv5dy'); -- annotator2 / annotator2pass
 
 -- 班级与成员
 INSERT IGNORE INTO tch_class (class_id, class_name, teacher_id, term, description) VALUES
@@ -52,24 +52,24 @@ INSERT IGNORE INTO res_document (doc_id, task_id, case_no, cause, court, doc_ver
    '本院认为，双方签订的技术服务合同合法有效。原告已履行主要义务，被告以资金困难为由拒绝支付服务费，缺乏法律依据。',
    'CONFIRMED', 0, 55, 0.9500, '2026-12-02 10:05:00.000', 1);
 
--- 标签配置（两级；GM 二级必选；SM-C 为合同解释）
+-- 标签配置（两级；GM 二级必选；SM-C 为合同及合同解释；显示名口径见 SRS 表 93 与 BR-B06）
 INSERT IGNORE INTO res_label_config (label_config_id, task_id, code, display_name, level, parent_code, category, sort_no) VALUES
-  (1, 1, 'SF', '事实命题', 1, NULL, 'PROPOSITION', 10),
-  (2, 1, 'GF', '规范命题', 1, NULL, 'PROPOSITION', 20),
-  (3, 1, 'SM', '法律命题', 1, NULL, 'PROPOSITION', 30),
-  (4, 1, 'SM-C', '合同解释', 2, 'SM', 'PROPOSITION', 31),
-  (5, 1, 'GM', '法律方法命题', 1, NULL, 'PROPOSITION', 40),
-  (6, 1, 'GM-L', '文义解释', 2, 'GM', 'PROPOSITION', 41),
-  (7, 1, 'GM-I', '体系解释', 2, 'GM', 'PROPOSITION', 42),
-  (8, 1, 'GM-U', '目的解释', 2, 'GM', 'PROPOSITION', 43),
-  (9, 1, 'GM-M', '历史解释', 2, 'GM', 'PROPOSITION', 44),
-  (10, 1, 'GM-O', '其他方法', 2, 'GM', 'PROPOSITION', 45),
-  (11, 1, 'IS', '非命题-IS', 1, NULL, 'NON_PROPOSITION', 50),
-  (12, 1, 'AS', '非命题-AS', 1, NULL, 'NON_PROPOSITION', 51),
-  (13, 1, 'SS', '非命题-SS', 1, NULL, 'NON_PROPOSITION', 52),
-  (14, 1, 'JG', '非命题-JG', 1, NULL, 'NON_PROPOSITION', 53),
-  (15, 1, 'JD', '非命题-JD', 1, NULL, 'NON_PROPOSITION', 54),
-  (16, 1, 'Non-O', '非命题-其他', 1, NULL, 'NON_PROPOSITION', 55);
+  (1, 1, 'SF', '个别事实判断', 1, NULL, 'PROPOSITION', 10),
+  (2, 1, 'GF', '一般事实判断', 1, NULL, 'PROPOSITION', 20),
+  (3, 1, 'SM', '实质理由', 1, NULL, 'PROPOSITION', 30),
+  (4, 1, 'SM-C', '合同及合同解释', 2, 'SM', 'PROPOSITION', 31),
+  (5, 1, 'GM', '形式理由', 1, NULL, 'PROPOSITION', 40),
+  (6, 1, 'GM-L', '法律条文', 2, 'GM', 'PROPOSITION', 41),
+  (7, 1, 'GM-I', '法律解释', 2, 'GM', 'PROPOSITION', 42),
+  (8, 1, 'GM-U', '习惯与行业惯例', 2, 'GM', 'PROPOSITION', 43),
+  (9, 1, 'GM-M', '道德与价值观念', 2, 'GM', 'PROPOSITION', 44),
+  (10, 1, 'GM-O', '其他', 2, 'GM', 'PROPOSITION', 45),
+  (11, 1, 'IS', '争议焦点', 1, NULL, 'NON_PROPOSITION', 50),
+  (12, 1, 'AS', '主张', 1, NULL, 'NON_PROPOSITION', 51),
+  (13, 1, 'SS', '支持性陈述', 1, NULL, 'NON_PROPOSITION', 52),
+  (14, 1, 'JG', '裁判结论', 1, NULL, 'NON_PROPOSITION', 53),
+  (15, 1, 'JD', '裁判理由说明', 1, NULL, 'NON_PROPOSITION', 54),
+  (16, 1, 'Non-O', '其他非论证单元', 1, NULL, 'NON_PROPOSITION', 55);
 
 -- 分配（每份文书 2 名标注员 + 1 名裁定责任人）
 INSERT IGNORE INTO res_assignment (assignment_id, task_id, doc_id, assignee_id, assignment_role, assigned_by, assigned_at) VALUES
@@ -86,8 +86,8 @@ INSERT IGNORE INTO res_assignment (assignment_id, task_id, doc_id, assignee_id, 
 -- ============================================================
 
 -- 样例（已固化，来源自编 A）
-INSERT IGNORE INTO tch_sample (sample_id, sample_name, owner_id, source_type, source_doc_id, status, latest_version_no) VALUES
-  (1, '合同解除权行使示例', 4, 'A', NULL, 2, 1);
+INSERT IGNORE INTO tch_sample (sample_id, title, source_type, source_doc_id, status, latest_version_no, created_by) VALUES
+  (1, '合同解除权行使示例', 'A', NULL, 'SOLIDIFIED', 1, 4);
 
 -- 样例版本（已固化，指南 v1.2）
 INSERT IGNORE INTO tch_sample_version (sample_version_id, sample_id, version_no, guide_version, text_snapshot, frozen_by, frozen_at, ref_count) VALUES
@@ -104,16 +104,16 @@ INSERT IGNORE INTO tch_sample_item (item_id, sample_version_id, item_type, seq_n
 
 -- 练习（已发布，反馈策略 F1：提交后完整展示）
 INSERT IGNORE INTO tch_exercise (exercise_id, sample_version_id, title, open_at, close_at, max_attempts, feedback_policy, published_by, published_at, status) VALUES
-  (1, 1, '合同解除权练习', '2026-12-10 08:00:00.000', '2026-12-20 23:59:59.000', 3, 'F1', 4, '2026-12-10 09:00:00.000', 1);
+  (1, 1, '合同解除权练习', '2026-12-10 08:00:00.000', '2026-12-20 23:59:59.000', 3, 'F1', 4, '2026-12-10 09:00:00.000', 'PUBLISHED');
 
 -- 练习对象（班级 1 全体 + 学生 5）
 INSERT IGNORE INTO tch_exercise_target (target_id, exercise_id, target_type, class_id, student_id, status) VALUES
-  (1, 1, 'C', 1, NULL, 1),
-  (2, 1, 'S', NULL, 5, 1);
+  (1, 1, 'C', 1, NULL, 'PENDING'),
+  (2, 1, 'S', NULL, 5, 'PENDING');
 
 -- 作答（学生 5 已提交，第 1 轮）
 INSERT IGNORE INTO tch_answer (answer_id, exercise_id, student_id, attempt_no, status, completeness, submitted_at, view_count, last_viewed_at) VALUES
-  (1, 1, 5, 1, 1, 100.00, '2026-12-11 14:30:00.000', 1, '2026-12-11 14:35:00.000');
+  (1, 1, 5, 1, 'SUBMITTED', 100.00, '2026-12-11 14:30:00.000', 1, '2026-12-11 14:35:00.000');
 
 -- 作答明细（学生切分 3 命题 + 1 关系，其中漏了命题4、关系2，标签1 误标）
 INSERT IGNORE INTO tch_answer_item (answer_item_id, answer_id, item_type, seq_no, char_start, char_end, label_l1, label_l2, rel_type, from_seq, to_seq) VALUES

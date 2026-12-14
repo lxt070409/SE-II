@@ -32,7 +32,7 @@ public interface ExerciseMapper {
 
     /** 更新练习状态（发布/撤回/结束）。 */
     int updateExerciseStatus(@Param("exerciseId") long exerciseId,
-                             @Param("status") int status);
+                             @Param("status") String status);
 
     /** 标记发布时间与发布人。 */
     int markPublished(@Param("exerciseId") long exerciseId,
@@ -51,7 +51,7 @@ public interface ExerciseMapper {
     int insertTarget(TargetEntity target);
 
     /** 更新对象状态。 */
-    int updateTargetStatus(@Param("targetId") long targetId, @Param("status") int status);
+    int updateTargetStatus(@Param("targetId") long targetId, @Param("status") String status);
 
     // ---- 行映射 ----
 
@@ -65,7 +65,7 @@ public interface ExerciseMapper {
             String feedbackPolicy,
             Long publishedBy,
             OffsetDateTime publishedAt,
-            int status,
+            String status,
             Long sourceExerciseId) {
     }
 
@@ -75,7 +75,7 @@ public interface ExerciseMapper {
             String targetType,
             Long classId,
             Long studentId,
-            int status,
+            String status,
             String failReason) {
     }
 
@@ -91,7 +91,7 @@ public interface ExerciseMapper {
         private String feedbackPolicy;
         private Long publishedBy;
         private OffsetDateTime publishedAt;
-        private int status;
+        private String status;
         private Long sourceExerciseId;
 
         public long getExerciseId() { return exerciseId; }
@@ -112,8 +112,8 @@ public interface ExerciseMapper {
         public void setPublishedBy(Long publishedBy) { this.publishedBy = publishedBy; }
         public OffsetDateTime getPublishedAt() { return publishedAt; }
         public void setPublishedAt(OffsetDateTime publishedAt) { this.publishedAt = publishedAt; }
-        public int getStatus() { return status; }
-        public void setStatus(int status) { this.status = status; }
+        public String getStatus() { return status; }
+        public void setStatus(String status) { this.status = status; }
         public Long getSourceExerciseId() { return sourceExerciseId; }
         public void setSourceExerciseId(Long sourceExerciseId) { this.sourceExerciseId = sourceExerciseId; }
     }
@@ -124,7 +124,7 @@ public interface ExerciseMapper {
         private String targetType;
         private Long classId;
         private Long studentId;
-        private int status;
+        private String status;
         private String failReason;
 
         public long getTargetId() { return targetId; }
@@ -137,8 +137,8 @@ public interface ExerciseMapper {
         public void setClassId(Long classId) { this.classId = classId; }
         public Long getStudentId() { return studentId; }
         public void setStudentId(Long studentId) { this.studentId = studentId; }
-        public int getStatus() { return status; }
-        public void setStatus(int status) { this.status = status; }
+        public String getStatus() { return status; }
+        public void setStatus(String status) { this.status = status; }
         public String getFailReason() { return failReason; }
         public void setFailReason(String failReason) { this.failReason = failReason; }
     }

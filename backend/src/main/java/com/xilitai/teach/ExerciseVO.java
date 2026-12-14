@@ -19,7 +19,7 @@ public final class ExerciseVO {
             OffsetDateTime closeAt,
             int maxAttempts,
             String feedbackPolicy,
-            int status) {
+            String status) {
     }
 
     /** 练习详情（学生作答视角）。 */
@@ -32,7 +32,7 @@ public final class ExerciseVO {
             OffsetDateTime closeAt,
             int maxAttempts,
             String feedbackPolicy,
-            int status,
+            String status,
             List<SampleVO.SampleItemVO> answerItems) {
     }
 

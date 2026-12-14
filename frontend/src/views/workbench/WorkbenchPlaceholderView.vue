@@ -121,7 +121,7 @@ function confirmSubmit(): void {
       >
         <div class="wb-tags">
           <span class="pill pill--sf">SF 个别事实</span>
-          <span class="pill pill--sm">SM-C 合同解释</span>
+          <span class="pill pill--sm">SM-C 合同及合同解释</span>
           <span class="pill pill--gm">GM-L 法条规范</span>
           <span class="pill pill--non">IS 争议焦点（置灰）</span>
         </div>

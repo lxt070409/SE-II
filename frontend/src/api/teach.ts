@@ -21,7 +21,7 @@ export interface PageVO<T> {
 
 /* ------------------------------ UC-19 样例 ------------------------------ */
 
-export type SampleStatus = number; // 0 草稿 / 1 已固化（置只读）
+export type SampleStatus = 'DRAFT' | 'PENDING_SOLIDIFY' | 'SOLIDIFIED' | 'ARCHIVED';
 
 export interface SampleItem {
   itemId: number;
@@ -39,11 +39,10 @@ export interface SampleItem {
 
 export interface SampleSummary {
   sampleId: number;
-  sampleName: string;
+  title: string;
   sourceType: string;
   status: SampleStatus;
   latestVersionNo: number;
-  sourceCopiedAt: string | null;
 }
 
 export interface SampleVersionDetail {
@@ -59,7 +58,7 @@ export interface SampleVersionDetail {
 
 export interface SampleDetail {
   sampleId: number;
-  sampleName: string;
+  title: string;
   sourceType: string;
   status: SampleStatus;
   version: SampleVersionDetail;
@@ -115,7 +114,7 @@ export function freezeSample(sampleId: number, payload: FreezeRequest): Promise<
 
 /* ------------------------------ UC-20 练习 ------------------------------ */
 
-export type ExerciseStatus = number; // 0 未发布 / 1 已发布 / 2 已撤回
+export type ExerciseStatus = 'DRAFT' | 'PUBLISHED' | 'WITHDRAWN' | 'CLOSED';
 
 export interface ExerciseSummary {
   exerciseId: number;

@@ -1,11 +1,11 @@
 openapi: 3.0.3
 info:
   title: 法律论证标注与教学支持系统 API
-  version: 0.1.0
+  version: 0.2.0
   description: |
-    M0 契约 v0。M1 契约冻结前，B/C/D 的端点仅占位，请求/响应由各 owner 补全。
+    M1 阶段契约：A 任务/用户/班级域 25 个与 B 标注域 10 个已补全，其余域随 M1 评审冻结后合并为 v1.0.0。
     统一前缀 /api/v1；成功 code=0；错误码分段 10xx 认证、20xx 任务、30xx 标注、40xx 裁定、50xx 教学、90xx 通用。
-    端点总数 46，其中 A 的 20 个写全。契约唯一事实源为本文件，generated 目录只由生成命令写入。
+    端点总数 51。契约唯一事实源为本文件，generated 目录只由生成命令写入。
 servers:
   - url: /api/v1
 tags:
@@ -125,6 +125,39 @@ paths:
             application/json:
               schema:
                 $ref: "#/components/schemas/TaskPageResponse"
+        '400':
+          $ref: "#/components/responses/BadRequest"
+        '401':
+          $ref: "#/components/responses/Unauthorized"
+        '403':
+          $ref: "#/components/responses/Forbidden"
+        '404':
+          $ref: "#/components/responses/NotFound"
+        '409':
+          $ref: "#/components/responses/Conflict"
+        '500':
+          $ref: "#/components/responses/ServerError"
+  /tasks/mine/documents:
+    get:
+      tags: [Task]
+      summary: 查看本人已分配的文书
+      operationId: task.listMyDocuments
+      x-owner: A
+      x-uc: UC-06
+      parameters:
+      - $ref: "#/components/parameters/Page"
+      - $ref: "#/components/parameters/Size"
+      - name: taskId
+        in: query
+        required: false
+        schema: {type: integer, format: int64}
+      responses:
+        '200':
+          description: 成功
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/DocumentPageResponse"
         '400':
           $ref: "#/components/responses/BadRequest"
         '401':
@@ -371,7 +404,62 @@ paths:
           $ref: "#/components/responses/Conflict"
         '500':
           $ref: "#/components/responses/ServerError"
+  /tasks/{taskId}/publish:
+    post:
+      tags: [Task]
+      summary: 发布任务（校验四类配置并生成任务号）
+      operationId: task.publish
+      x-owner: A
+      x-uc: UC-01
+      parameters:
+      - $ref: "#/components/parameters/TaskId"
+      responses:
+        '200':
+          description: 成功
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/TaskResponse"
+        '400':
+          $ref: "#/components/responses/BadRequest"
+        '401':
+          $ref: "#/components/responses/Unauthorized"
+        '403':
+          $ref: "#/components/responses/Forbidden"
+        '404':
+          $ref: "#/components/responses/NotFound"
+        '409':
+          $ref: "#/components/responses/Conflict"
+        '500':
+          $ref: "#/components/responses/ServerError"
   /tasks/{taskId}/labels:
+    get:
+      tags: [Task]
+      summary: 查看任务标签配置
+      operationId: task.getLabels
+      x-owner: A
+      x-uc: UC-03
+      parameters:
+      - $ref: "#/components/parameters/TaskId"
+      responses:
+        '200':
+          description: 成功
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/LabelConfigResponse"
+        '400':
+          $ref: "#/components/responses/BadRequest"
+        '401':
+          $ref: "#/components/responses/Unauthorized"
+        '403':
+          $ref: "#/components/responses/Forbidden"
+        '404':
+          $ref: "#/components/responses/NotFound"
+        '409':
+          $ref: "#/components/responses/Conflict"
+        '500':
+          $ref: "#/components/responses/ServerError"
     put:
       tags: [Task]
       summary: 配置任务标签与指南版本
@@ -406,6 +494,37 @@ paths:
         '500':
           $ref: "#/components/responses/ServerError"
   /tasks/{taskId}/assignments:
+    get:
+      tags: [Task]
+      summary: 查看任务分配
+      operationId: task.listAssignments
+      x-owner: A
+      x-uc: UC-04
+      parameters:
+      - $ref: "#/components/parameters/TaskId"
+      - name: docId
+        in: query
+        required: false
+        schema: {type: integer, format: int64}
+      responses:
+        '200':
+          description: 成功
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/AssignmentListResponse"
+        '400':
+          $ref: "#/components/responses/BadRequest"
+        '401':
+          $ref: "#/components/responses/Unauthorized"
+        '403':
+          $ref: "#/components/responses/Forbidden"
+        '404':
+          $ref: "#/components/responses/NotFound"
+        '409':
+          $ref: "#/components/responses/Conflict"
+        '500':
+          $ref: "#/components/responses/ServerError"
     post:
       tags: [Task]
       summary: 批量分配文书给标注员与裁定人
@@ -753,287 +872,237 @@ paths:
   /tasks/{taskId}/documents/{docId}/workbench:
     get:
       tags: [Annotation]
-      summary: 打开标注工作台（M0 占位）
+      summary: 打开标注工作台
       operationId: annotation.getWorkbench
       x-owner: B
       x-uc: UC-07
       parameters:
-      - $ref: "#/components/parameters/TaskId"
-      - $ref: "#/components/parameters/DocId"
+      - {$ref: '#/components/parameters/TaskId'}
+      - {$ref: '#/components/parameters/DocId'}
       responses:
         '200':
           description: 成功
           content:
             application/json:
-              schema:
-                $ref: "#/components/schemas/ApiResponse"
-        '400':
-          $ref: "#/components/responses/BadRequest"
-        '401':
-          $ref: "#/components/responses/Unauthorized"
-        '403':
-          $ref: "#/components/responses/Forbidden"
-        '404':
-          $ref: "#/components/responses/NotFound"
-        '409':
-          $ref: "#/components/responses/Conflict"
-        '500':
-          $ref: "#/components/responses/ServerError"
+              schema: {$ref: '#/components/schemas/AnnotationWorkbenchResponse'}
+        '400': {$ref: '#/components/responses/AnnotationInput'}
+        '401': {$ref: '#/components/responses/AnnotationUnauthenticated'}
+        '403': {$ref: '#/components/responses/AnnotationForbidden'}
+        '404': {$ref: '#/components/responses/AnnotationMissing'}
+        '409': {$ref: '#/components/responses/AnnotationState'}
+        '500': {$ref: '#/components/responses/AnnotationFailure'}
+        '501': {$ref: '#/components/responses/AnnotationUnavailable'}
+      description: 原文、命题与关系来自本人同一文书版本，前端据此绘图。
   /documents/{docId}/segments:
     get:
       tags: [Annotation]
-      summary: 查询切分版本（M0 占位）
+      summary: 查询切分版本
       operationId: annotation.listSegments
       x-owner: B
       x-uc: UC-07
       parameters:
-      - $ref: "#/components/parameters/DocId"
+      - {$ref: '#/components/parameters/DocId'}
       responses:
         '200':
           description: 成功
           content:
             application/json:
-              schema:
-                $ref: "#/components/schemas/ApiResponse"
-        '400':
-          $ref: "#/components/responses/BadRequest"
-        '401':
-          $ref: "#/components/responses/Unauthorized"
-        '403':
-          $ref: "#/components/responses/Forbidden"
-        '404':
-          $ref: "#/components/responses/NotFound"
-        '409':
-          $ref: "#/components/responses/Conflict"
-        '500':
-          $ref: "#/components/responses/ServerError"
+              schema: {$ref: '#/components/schemas/SegmentsResponse'}
+        '400': {$ref: '#/components/responses/AnnotationInput'}
+        '401': {$ref: '#/components/responses/AnnotationUnauthenticated'}
+        '403': {$ref: '#/components/responses/AnnotationForbidden'}
+        '404': {$ref: '#/components/responses/AnnotationMissing'}
+        '409': {$ref: '#/components/responses/AnnotationState'}
+        '500': {$ref: '#/components/responses/AnnotationFailure'}
+        '501': {$ref: '#/components/responses/AnnotationUnavailable'}
     put:
       tags: [Annotation]
-      summary: 保存切分版本（M0 占位）
+      summary: 保存切分版本
       operationId: annotation.saveSegments
       x-owner: B
       x-uc: UC-07
       parameters:
-      - $ref: "#/components/parameters/DocId"
+      - {$ref: '#/components/parameters/DocId'}
       requestBody:
         required: true
         content:
           application/json:
-            schema:
-              $ref: "#/components/schemas/ObjectBody"
+            schema: {$ref: '#/components/schemas/SaveSegmentsRequest'}
       responses:
         '200':
           description: 成功
           content:
             application/json:
-              schema:
-                $ref: "#/components/schemas/ApiResponse"
-        '400':
-          $ref: "#/components/responses/BadRequest"
-        '401':
-          $ref: "#/components/responses/Unauthorized"
-        '403':
-          $ref: "#/components/responses/Forbidden"
-        '404':
-          $ref: "#/components/responses/NotFound"
-        '409':
-          $ref: "#/components/responses/Conflict"
-        '500':
-          $ref: "#/components/responses/ServerError"
+              schema: {$ref: '#/components/schemas/SegmentsResponse'}
+        '400': {$ref: '#/components/responses/AnnotationGeometry'}
+        '401': {$ref: '#/components/responses/AnnotationUnauthenticated'}
+        '403': {$ref: '#/components/responses/AnnotationForbidden'}
+        '404': {$ref: '#/components/responses/AnnotationMissing'}
+        '409': {$ref: '#/components/responses/AnnotationWriteConflict'}
+        '500': {$ref: '#/components/responses/AnnotationFailure'}
+        '501': {$ref: '#/components/responses/AnnotationUnavailable'}
   /documents/{docId}/propositions:
     get:
       tags: [Annotation]
-      summary: 查询命题标注（M0 占位）
+      summary: 查询命题标注
       operationId: annotation.listPropositions
       x-owner: B
       x-uc: UC-08
       parameters:
-      - $ref: "#/components/parameters/DocId"
+      - {$ref: '#/components/parameters/DocId'}
       responses:
         '200':
           description: 成功
           content:
             application/json:
-              schema:
-                $ref: "#/components/schemas/ApiResponse"
-        '400':
-          $ref: "#/components/responses/BadRequest"
-        '401':
-          $ref: "#/components/responses/Unauthorized"
-        '403':
-          $ref: "#/components/responses/Forbidden"
-        '404':
-          $ref: "#/components/responses/NotFound"
-        '409':
-          $ref: "#/components/responses/Conflict"
-        '500':
-          $ref: "#/components/responses/ServerError"
+              schema: {$ref: '#/components/schemas/PropositionsResponse'}
+        '400': {$ref: '#/components/responses/AnnotationInput'}
+        '401': {$ref: '#/components/responses/AnnotationUnauthenticated'}
+        '403': {$ref: '#/components/responses/AnnotationForbidden'}
+        '404': {$ref: '#/components/responses/AnnotationMissing'}
+        '409': {$ref: '#/components/responses/AnnotationState'}
+        '500': {$ref: '#/components/responses/AnnotationFailure'}
+        '501': {$ref: '#/components/responses/AnnotationUnavailable'}
     put:
       tags: [Annotation]
-      summary: 保存命题标注（M0 占位）
+      summary: 保存命题标注
       operationId: annotation.savePropositions
       x-owner: B
       x-uc: UC-08
       parameters:
-      - $ref: "#/components/parameters/DocId"
+      - {$ref: '#/components/parameters/DocId'}
       requestBody:
         required: true
         content:
           application/json:
-            schema:
-              $ref: "#/components/schemas/ObjectBody"
+            schema: {$ref: '#/components/schemas/SavePropositionsRequest'}
       responses:
         '200':
           description: 成功
           content:
             application/json:
-              schema:
-                $ref: "#/components/schemas/ApiResponse"
-        '400':
-          $ref: "#/components/responses/BadRequest"
-        '401':
-          $ref: "#/components/responses/Unauthorized"
-        '403':
-          $ref: "#/components/responses/Forbidden"
-        '404':
-          $ref: "#/components/responses/NotFound"
-        '409':
-          $ref: "#/components/responses/Conflict"
-        '500':
-          $ref: "#/components/responses/ServerError"
+              schema: {$ref: '#/components/schemas/PropositionsResponse'}
+        '400': {$ref: '#/components/responses/AnnotationInput'}
+        '401': {$ref: '#/components/responses/AnnotationUnauthenticated'}
+        '403': {$ref: '#/components/responses/AnnotationForbidden'}
+        '404': {$ref: '#/components/responses/AnnotationMissing'}
+        '409': {$ref: '#/components/responses/AnnotationWriteConflict'}
+        '500': {$ref: '#/components/responses/AnnotationFailure'}
+        '501': {$ref: '#/components/responses/AnnotationUnavailable'}
   /documents/{docId}/relations:
     get:
       tags: [Annotation]
-      summary: 查询关系标注（M0 占位）
+      summary: 查询关系标注
       operationId: annotation.listRelations
       x-owner: B
       x-uc: UC-09
       parameters:
-      - $ref: "#/components/parameters/DocId"
+      - {$ref: '#/components/parameters/DocId'}
       responses:
         '200':
           description: 成功
           content:
             application/json:
-              schema:
-                $ref: "#/components/schemas/ApiResponse"
-        '400':
-          $ref: "#/components/responses/BadRequest"
-        '401':
-          $ref: "#/components/responses/Unauthorized"
-        '403':
-          $ref: "#/components/responses/Forbidden"
-        '404':
-          $ref: "#/components/responses/NotFound"
-        '409':
-          $ref: "#/components/responses/Conflict"
-        '500':
-          $ref: "#/components/responses/ServerError"
+              schema: {$ref: '#/components/schemas/RelationsResponse'}
+        '400': {$ref: '#/components/responses/AnnotationInput'}
+        '401': {$ref: '#/components/responses/AnnotationUnauthenticated'}
+        '403': {$ref: '#/components/responses/AnnotationForbidden'}
+        '404': {$ref: '#/components/responses/AnnotationMissing'}
+        '409': {$ref: '#/components/responses/AnnotationState'}
+        '500': {$ref: '#/components/responses/AnnotationFailure'}
+        '501': {$ref: '#/components/responses/AnnotationUnavailable'}
     put:
       tags: [Annotation]
-      summary: 保存关系标注（M0 占位）
+      summary: 保存关系标注
       operationId: annotation.saveRelations
       x-owner: B
       x-uc: UC-09
       parameters:
-      - $ref: "#/components/parameters/DocId"
+      - {$ref: '#/components/parameters/DocId'}
       requestBody:
         required: true
         content:
           application/json:
-            schema:
-              $ref: "#/components/schemas/ObjectBody"
+            schema: {$ref: '#/components/schemas/SaveRelationsRequest'}
       responses:
         '200':
           description: 成功
           content:
             application/json:
-              schema:
-                $ref: "#/components/schemas/ApiResponse"
-        '400':
-          $ref: "#/components/responses/BadRequest"
-        '401':
-          $ref: "#/components/responses/Unauthorized"
-        '403':
-          $ref: "#/components/responses/Forbidden"
-        '404':
-          $ref: "#/components/responses/NotFound"
-        '409':
-          $ref: "#/components/responses/Conflict"
-        '500':
-          $ref: "#/components/responses/ServerError"
+              schema: {$ref: '#/components/schemas/RelationsResponse'}
+        '400': {$ref: '#/components/responses/AnnotationGraph'}
+        '401': {$ref: '#/components/responses/AnnotationUnauthenticated'}
+        '403': {$ref: '#/components/responses/AnnotationForbidden'}
+        '404': {$ref: '#/components/responses/AnnotationMissing'}
+        '409': {$ref: '#/components/responses/AnnotationWriteConflict'}
+        '500': {$ref: '#/components/responses/AnnotationFailure'}
+        '501': {$ref: '#/components/responses/AnnotationUnavailable'}
   /documents/{docId}/submissions:
     post:
       tags: [Annotation]
-      summary: 提交个人标注版本（M0 占位）
+      summary: 提交个人标注版本
       operationId: annotation.submit
       x-owner: B
       x-uc: UC-11
       parameters:
-      - $ref: "#/components/parameters/DocId"
+      - {$ref: '#/components/parameters/DocId'}
       requestBody:
         required: true
         content:
           application/json:
-            schema:
-              $ref: "#/components/schemas/ObjectBody"
+            schema: {$ref: '#/components/schemas/SubmitAnnotationRequest'}
       responses:
         '200':
           description: 成功
           content:
             application/json:
-              schema:
-                $ref: "#/components/schemas/ApiResponse"
-        '400':
-          $ref: "#/components/responses/BadRequest"
-        '401':
-          $ref: "#/components/responses/Unauthorized"
-        '403':
-          $ref: "#/components/responses/Forbidden"
-        '404':
-          $ref: "#/components/responses/NotFound"
-        '409':
-          $ref: "#/components/responses/Conflict"
-        '500':
-          $ref: "#/components/responses/ServerError"
+              schema: {$ref: '#/components/schemas/AnnotationSubmissionResponse'}
+        '400': {$ref: '#/components/responses/AnnotationSubmitInvalid'}
+        '401': {$ref: '#/components/responses/AnnotationUnauthenticated'}
+        '403': {$ref: '#/components/responses/AnnotationForbidden'}
+        '404': {$ref: '#/components/responses/AnnotationMissing'}
+        '409': {$ref: '#/components/responses/AnnotationWriteConflict'}
+        '500': {$ref: '#/components/responses/AnnotationFailure'}
+        '501': {$ref: '#/components/responses/AnnotationUnavailable'}
+      description: 原子校验并提交当前轮次，保存不可变快照，草稿转为只读。
   /documents/{docId}/submissions/withdraw:
     post:
       tags: [Annotation]
-      summary: 撤回本人未裁定提交（M0 占位）
+      summary: 撤回本人未裁定提交
       operationId: annotation.withdraw
       x-owner: B
       x-uc: UC-11
       parameters:
-      - $ref: "#/components/parameters/DocId"
+      - {$ref: '#/components/parameters/DocId'}
       responses:
         '200':
           description: 成功
           content:
             application/json:
-              schema:
-                $ref: "#/components/schemas/ApiResponse"
-        '400':
-          $ref: "#/components/responses/BadRequest"
-        '401':
-          $ref: "#/components/responses/Unauthorized"
-        '403':
-          $ref: "#/components/responses/Forbidden"
-        '404':
-          $ref: "#/components/responses/NotFound"
-        '409':
-          $ref: "#/components/responses/Conflict"
-        '500':
-          $ref: "#/components/responses/ServerError"
+              schema: {$ref: '#/components/schemas/AnnotationSubmissionResponse'}
+        '400': {$ref: '#/components/responses/AnnotationInput'}
+        '401': {$ref: '#/components/responses/AnnotationUnauthenticated'}
+        '403': {$ref: '#/components/responses/AnnotationForbidden'}
+        '404': {$ref: '#/components/responses/AnnotationMissing'}
+        '409': {$ref: '#/components/responses/AnnotationWriteConflict'}
+        '500': {$ref: '#/components/responses/AnnotationFailure'}
+        '501': {$ref: '#/components/responses/AnnotationUnavailable'}
+      description: 仅撤回本人尚未进入裁定的指定提交，恢复编辑并保留提交历史。
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema: {$ref: '#/components/schemas/WithdrawAnnotationRequest'}
   /adjudication/queue:
     get:
       tags: [AdjudicationQueue]
-      summary: 待裁定清单（M0 占位）
+      summary: 待裁定清单
       operationId: adjudicationQueue.list
       x-owner: B
       x-uc: UC-12
       parameters:
-      - $ref: "#/components/parameters/Page"
-      - $ref: "#/components/parameters/Size"
+      - {$ref: '#/components/parameters/Page'}
+      - {$ref: '#/components/parameters/Size'}
       - name: taskId
         in: query
         required: false
@@ -1047,20 +1116,15 @@ paths:
           description: 成功
           content:
             application/json:
-              schema:
-                $ref: "#/components/schemas/ApiResponse"
-        '400':
-          $ref: "#/components/responses/BadRequest"
-        '401':
-          $ref: "#/components/responses/Unauthorized"
-        '403':
-          $ref: "#/components/responses/Forbidden"
-        '404':
-          $ref: "#/components/responses/NotFound"
-        '409':
-          $ref: "#/components/responses/Conflict"
-        '500':
-          $ref: "#/components/responses/ServerError"
+              schema: {$ref: '#/components/schemas/AdjudicationQueueResponse'}
+        '400': {$ref: '#/components/responses/AnnotationInput'}
+        '401': {$ref: '#/components/responses/AnnotationUnauthenticated'}
+        '403': {$ref: '#/components/responses/AnnotationForbidden'}
+        '404': {$ref: '#/components/responses/AnnotationMissing'}
+        '409': {$ref: '#/components/responses/AnnotationState'}
+        '500': {$ref: '#/components/responses/AnnotationFailure'}
+        '501': {$ref: '#/components/responses/AnnotationUnavailable'}
+      description: 仅列出当前裁定者在任务分配范围内的待裁定轮次。
   /documents/{docId}/comparison:
     get:
       tags: [Adjudication]
@@ -1835,7 +1899,472 @@ components:
         application/json:
           schema:
             $ref: "#/components/schemas/ApiResponse"
+    AnnotationInput:
+      description: 请求参数、标识或引用无效
+      content:
+        application/json:
+          schema: {$ref: '#/components/schemas/AnnotationInputError'}
+    AnnotationGeometry:
+      description: 参数无效或切点越界、重叠、遗漏、破坏引号
+      content:
+        application/json:
+          schema: {$ref: '#/components/schemas/AnnotationGeometryError'}
+    AnnotationGraph:
+      description: 参数或引用无效，图中有自环或依赖环
+      content:
+        application/json:
+          schema: {$ref: '#/components/schemas/AnnotationGraphError'}
+    AnnotationUnauthenticated:
+      description: 会话无效或已过期
+      content:
+        application/json:
+          schema: {$ref: '#/components/schemas/AnnotationUnauthenticatedError'}
+    AnnotationForbidden:
+      description: 账号没有本任务的分配或裁定权限
+      content:
+        application/json:
+          schema: {$ref: '#/components/schemas/AnnotationForbiddenError'}
+    AnnotationMissing:
+      description: 任务、文书或请求的提交不存在
+      content:
+        application/json:
+          schema: {$ref: '#/components/schemas/AnnotationMissingError'}
+    AnnotationState:
+      description: 任务、轮次或冻结状态禁止操作
+      content:
+        application/json:
+          schema: {$ref: '#/components/schemas/AnnotationStateError'}
+    AnnotationFailure:
+      description: 服务内部或数据库错误
+      content:
+        application/json:
+          schema: {$ref: '#/components/schemas/AnnotationFailureError'}
+    AnnotationUnavailable:
+      description: M1 空壳尚未接通持久化与权限；前端可使用 MSW
+      content:
+        application/json:
+          schema: {$ref: '#/components/schemas/AnnotationUnavailableError'}
+    AnnotationWriteConflict:
+      description: 3001 版本冲突时保留草稿并返回最近修改信息；状态冲突返回相应状态码。
+      content:
+        application/json:
+          schema:
+            oneOf:
+            - {$ref: '#/components/schemas/AnnotationVersionConflict'}
+            - {$ref: '#/components/schemas/AnnotationStateError'}
+    AnnotationSubmitInvalid:
+      description: 3004 提交校验逐项定位；9002 表示请求参数无效。
+      content:
+        application/json:
+          schema:
+            oneOf:
+            - {$ref: '#/components/schemas/AnnotationSubmissionInvalid'}
+            - {$ref: '#/components/schemas/AnnotationInputError'}
   schemas:
+    AnnotationRound:
+      type: string
+      enum: [PROPOSITION, RELATION]
+    SubmissionStatus:
+      type: string
+      enum: [SUBMITTED, WITHDRAWN, IN_REVIEW, ADJUDICATED, SUPERSEDED]
+    AnnotationSegment:
+      type: object
+      properties:
+        id: {type: string, minLength: 1, maxLength: 64, pattern: '^[A-Za-z0-9_-]+$'}
+        charStart: {type: integer, minimum: 0}
+        charEnd: {type: integer, minimum: 1}
+      required: [id, charStart, charEnd]
+      description: 按原文顺序，基于 textSnapshot 的 UTF-16 零基左闭右开区间；切点不得截断代理对、引号或括号。
+    AnnotationProposition:
+      type: object
+      properties:
+        id: {type: string, minLength: 1, maxLength: 64, pattern: '^[A-Za-z0-9_-]+$'}
+        code: {type: string, minLength: 1, maxLength: 32}
+        segmentId: {type: string, minLength: 1, maxLength: 64, pattern: '^[A-Za-z0-9_-]+$'}
+        text: {type: string}
+        labelCode: {type: string, nullable: true, maxLength: 8}
+        subLabelCode: {type: string, nullable: true, maxLength: 8}
+      required: [id, code, segmentId, text, labelCode, subLabelCode]
+      description: id 为版本内稳定引用，code 为展示编号；草稿允许标签为空。标签从任务快照获取。
+    AnnotationRef:
+      type: object
+      properties:
+        kind:
+          type: string
+          enum: [PROPOSITION, RELATION]
+        id: {type: string, minLength: 1, maxLength: 64, pattern: '^[A-Za-z0-9_-]+$'}
+      required: [kind, id]
+      additionalProperties: false
+    DirectedAnnotationRelation:
+      type: object
+      properties:
+        id: {type: string, minLength: 1, maxLength: 64, pattern: '^[A-Za-z0-9_-]+$'}
+        code: {type: string, minLength: 1, maxLength: 32}
+        type:
+          type: string
+          enum: [S, A, J, M]
+        fromRef: {$ref: '#/components/schemas/AnnotationRef'}
+        toRef: {$ref: '#/components/schemas/AnnotationRef'}
+      required: [id, code, type, fromRef, toRef]
+      additionalProperties: false
+    IdentityAnnotationRelation:
+      type: object
+      properties:
+        id: {type: string, minLength: 1, maxLength: 64, pattern: '^[A-Za-z0-9_-]+$'}
+        code: {type: string, minLength: 1, maxLength: 32}
+        type:
+          type: string
+          enum: [I]
+        memberRefs:
+          type: array
+          items: {$ref: '#/components/schemas/AnnotationRef'}
+          minItems: 2
+          uniqueItems: true
+      required: [id, code, type, memberRefs]
+      additionalProperties: false
+    AnnotationRelation:
+      oneOf:
+      - {$ref: '#/components/schemas/DirectedAnnotationRelation'}
+      - {$ref: '#/components/schemas/IdentityAnnotationRelation'}
+      description: 引用同一草稿中的命题或关系；禁止自环、依赖环及有向关系形成的环。
+    SaveSegmentsRequest:
+      type: object
+      properties:
+        expectedVersion: {type: integer, format: int32, minimum: 0}
+        segments:
+          type: array
+          items: {$ref: '#/components/schemas/AnnotationSegment'}
+      required: [expectedVersion, segments]
+      description: 整体替换当前标注员该文书草稿的此集合；三个集合共享 version，成功写入递增一次。
+    SegmentsResponse:
+      type: object
+      properties:
+        code:
+          type: integer
+          enum: [0]
+        message: {type: string}
+        data:
+          type: object
+          properties:
+            version: {type: integer, format: int32, minimum: 0}
+            segments:
+              type: array
+              items: {$ref: '#/components/schemas/AnnotationSegment'}
+          required: [version, segments]
+      required: [code, message, data]
+    SavePropositionsRequest:
+      type: object
+      properties:
+        expectedVersion: {type: integer, format: int32, minimum: 0}
+        propositions:
+          type: array
+          items: {$ref: '#/components/schemas/AnnotationProposition'}
+      required: [expectedVersion, propositions]
+      description: 整体替换当前标注员该文书草稿的此集合；三个集合共享 version，成功写入递增一次。
+    PropositionsResponse:
+      type: object
+      properties:
+        code:
+          type: integer
+          enum: [0]
+        message: {type: string}
+        data:
+          type: object
+          properties:
+            version: {type: integer, format: int32, minimum: 0}
+            propositions:
+              type: array
+              items: {$ref: '#/components/schemas/AnnotationProposition'}
+          required: [version, propositions]
+      required: [code, message, data]
+    SaveRelationsRequest:
+      type: object
+      properties:
+        expectedVersion: {type: integer, format: int32, minimum: 0}
+        relations:
+          type: array
+          items: {$ref: '#/components/schemas/AnnotationRelation'}
+      required: [expectedVersion, relations]
+      description: 整体替换当前标注员该文书草稿的此集合；三个集合共享 version，成功写入递增一次。
+    RelationsResponse:
+      type: object
+      properties:
+        code:
+          type: integer
+          enum: [0]
+        message: {type: string}
+        data:
+          type: object
+          properties:
+            version: {type: integer, format: int32, minimum: 0}
+            relations:
+              type: array
+              items: {$ref: '#/components/schemas/AnnotationRelation'}
+          required: [version, relations]
+      required: [code, message, data]
+    AnnotationSubmission:
+      type: object
+      properties:
+        submissionId: {type: integer, format: int64, minimum: 1}
+        docId: {type: integer, format: int64, minimum: 1}
+        round: {$ref: '#/components/schemas/AnnotationRound'}
+        version: {type: integer, format: int32, minimum: 0}
+        status: {$ref: '#/components/schemas/SubmissionStatus'}
+        submittedBy: {type: integer, format: int64, minimum: 1}
+        submittedAt: {type: string, format: date-time}
+      required: [submissionId, docId, round, version, status, submittedBy, submittedAt]
+      description: version 为提交时快照版本；撤回仍保留原提交记录。
+    AnnotationSubmissionResponse:
+      type: object
+      properties:
+        code:
+          type: integer
+          enum: [0]
+        message: {type: string}
+        data:
+          type: object
+          properties:
+            submission: {$ref: '#/components/schemas/AnnotationSubmission'}
+            version: {type: integer, format: int32, minimum: 0}
+          required: [submission, version]
+          description: 外层 version 为状态变更后的当前草稿版本。
+      required: [code, message, data]
+    SubmitAnnotationRequest:
+      type: object
+      properties:
+        expectedVersion: {type: integer, format: int32, minimum: 0}
+        round: {$ref: '#/components/schemas/AnnotationRound'}
+      required: [expectedVersion, round]
+    WithdrawAnnotationRequest:
+      type: object
+      properties:
+        submissionId: {type: integer, format: int64, minimum: 1}
+        expectedVersion: {type: integer, format: int32, minimum: 0}
+      required: [submissionId, expectedVersion]
+    AnnotationWorkbenchResponse:
+      type: object
+      properties:
+        code:
+          type: integer
+          enum: [0]
+        message: {type: string}
+        data:
+          type: object
+          properties:
+            taskId: {type: integer, format: int64, minimum: 1}
+            docId: {type: integer, format: int64, minimum: 1}
+            assignmentId: {type: integer, format: int64, minimum: 1}
+            guideVersion: {type: string}
+            docVersion: {type: string, nullable: true}
+            uniformTextVersion: {type: string, nullable: true}
+            textSnapshot: {type: string}
+            charStart: {type: integer, minimum: 0}
+            charEnd: {type: integer, minimum: 1}
+            round: {$ref: '#/components/schemas/AnnotationRound'}
+            version: {type: integer, format: int32, minimum: 0}
+            readOnly: {type: boolean}
+            activeSubmissionId:
+              type: integer
+              format: int64
+              minimum: 1
+              nullable: true
+              description: 本人当前文书、当前轮次仍可撤回的 SUBMITTED 记录 ID。编辑中、已撤回、已进入裁定或冻结时为 null。撤回时以此值作为 submissionId，并以工作台 version 作为 expectedVersion，服务端再次校验权限、状态和版本。
+            relationsEditable: {type: boolean}
+            labels:
+              type: array
+              items: {$ref: '#/components/schemas/LabelConfigItem'}
+            segments:
+              type: array
+              items: {$ref: '#/components/schemas/AnnotationSegment'}
+            propositions:
+              type: array
+              items: {$ref: '#/components/schemas/AnnotationProposition'}
+            relations:
+              type: array
+              items: {$ref: '#/components/schemas/AnnotationRelation'}
+          required: [taskId, docId, assignmentId, guideVersion, docVersion, uniformTextVersion, textSnapshot, charStart,
+            charEnd, round, version, readOnly, activeSubmissionId, relationsEditable, labels, segments, propositions, relations]
+          description: 仅载入当前账号获分配的草稿；关系入口以命题集合冻结为前提。图示使用返回的命题和关系。
+      required: [code, message, data]
+    AdjudicationQueueItem:
+      type: object
+      properties:
+        taskId: {type: integer, format: int64, minimum: 1}
+        docId: {type: integer, format: int64, minimum: 1}
+        caseNo: {type: string, nullable: true}
+        cause: {type: string}
+        round: {$ref: '#/components/schemas/AnnotationRound'}
+        uniformTextVersion: {type: string, nullable: true}
+        submittedCount: {type: integer, minimum: 0}
+        assignedCount: {type: integer, minimum: 1}
+        latestSubmittedAt: {type: string, format: date-time}
+      required: [taskId, docId, caseNo, cause, round, uniformTextVersion, submittedCount, assignedCount, latestSubmittedAt]
+    AdjudicationQueueResponse:
+      type: object
+      properties:
+        code:
+          type: integer
+          enum: [0]
+        message: {type: string}
+        data:
+          type: object
+          properties:
+            items:
+              type: array
+              items: {$ref: '#/components/schemas/AdjudicationQueueItem'}
+            total: {type: integer, format: int64, minimum: 0}
+            page: {type: integer, minimum: 1}
+            size: {type: integer, minimum: 1, maximum: 100}
+          required: [items, total, page, size]
+      required: [code, message, data]
+    AnnotationVersionConflict:
+      type: object
+      properties:
+        code:
+          type: integer
+          enum: [3001]
+        message: {type: string, example: 版本已更新，请刷新}
+        data:
+          type: object
+          properties:
+            currentVersion: {type: integer, format: int32, minimum: 0}
+            updatedBy: {type: integer, format: int64, minimum: 1}
+            updatedAt: {type: string, format: date-time}
+          required: [currentVersion, updatedBy, updatedAt]
+      required: [code, message, data]
+    AnnotationInputError:
+      type: object
+      properties:
+        code:
+          type: integer
+          enum: [9002]
+        message: {type: string}
+        data:
+          type: string
+          nullable: true
+          enum: [null]
+      required: [code, message, data]
+    AnnotationGeometryError:
+      type: object
+      properties:
+        code:
+          type: integer
+          enum: [9002, 3003]
+        message: {type: string}
+        data:
+          type: string
+          nullable: true
+          enum: [null]
+      required: [code, message, data]
+    AnnotationGraphError:
+      type: object
+      properties:
+        code:
+          type: integer
+          enum: [9002, 3002]
+        message: {type: string}
+        data:
+          type: string
+          nullable: true
+          enum: [null]
+      required: [code, message, data]
+    AnnotationUnauthenticatedError:
+      type: object
+      properties:
+        code:
+          type: integer
+          enum: [1001, 1003]
+        message: {type: string}
+        data:
+          type: string
+          nullable: true
+          enum: [null]
+      required: [code, message, data]
+    AnnotationForbiddenError:
+      type: object
+      properties:
+        code:
+          type: integer
+          enum: [1002]
+        message: {type: string}
+        data:
+          type: string
+          nullable: true
+          enum: [null]
+      required: [code, message, data]
+    AnnotationMissingError:
+      type: object
+      properties:
+        code:
+          type: integer
+          enum: [2001, 2004, 9003]
+        message: {type: string}
+        data:
+          type: string
+          nullable: true
+          enum: [null]
+      required: [code, message, data]
+    AnnotationStateError:
+      type: object
+      properties:
+        code:
+          type: integer
+          enum: [2002, 2005, 4002]
+        message: {type: string}
+        data:
+          type: string
+          nullable: true
+          enum: [null]
+      required: [code, message, data]
+    AnnotationFailureError:
+      type: object
+      properties:
+        code:
+          type: integer
+          enum: [9001, 9006]
+        message: {type: string}
+        data:
+          type: string
+          nullable: true
+          enum: [null]
+      required: [code, message, data]
+    AnnotationUnavailableError:
+      type: object
+      properties:
+        code:
+          type: integer
+          enum: [3005]
+        message: {type: string}
+        data:
+          type: string
+          nullable: true
+          enum: [null]
+      required: [code, message, data]
+    AnnotationSubmissionIssue:
+      type: object
+      properties:
+        kind:
+          type: string
+          enum: [SEGMENT, PROPOSITION, RELATION, DOCUMENT]
+        id: {type: string, nullable: true}
+        message: {type: string}
+      required: [kind, id, message]
+    AnnotationSubmissionInvalid:
+      type: object
+      properties:
+        code:
+          type: integer
+          enum: [3004]
+        message: {type: string}
+        data:
+          type: object
+          properties:
+            issues:
+              type: array
+              items: {$ref: '#/components/schemas/AnnotationSubmissionIssue'}
+              minItems: 1
+          required: [issues]
+      required: [code, message, data]
     ApiResponse:
       type: object
       required: [code, message]
@@ -1900,6 +2429,7 @@ components:
         status: {type: string, enum: [DRAFT, ACTIVE, FROZEN, ARCHIVED]}
         guideVersion: {type: string}
         documentCount: {type: integer}
+        confirmedDocumentCount: {type: integer}
         annotatorCount: {type: integer}
         startAt: {type: string, format: date-time, nullable: true}
         endAt: {type: string, format: date-time, nullable: true}
@@ -1936,6 +2466,7 @@ components:
         charStart: {type: integer, nullable: true}
         charEnd: {type: integer, nullable: true}
         extractConfidence: {type: number, format: float, nullable: true}
+        extractMessage: {type: string, nullable: true}
         createdAt: {type: string, format: date-time}
     DocumentPage:
       type: object
@@ -1992,6 +2523,9 @@ components:
       properties:
         charStart: {type: integer, minimum: 0}
         charEnd: {type: integer, minimum: 1}
+        text:
+          type: string
+          description: 人工校正后的全文（可选，留空沿用解析文本）；仅写入文书副本，不修改原始文件
         note: {type: string, maxLength: 500}
     ExtractResponse:
       type: object
@@ -2008,6 +2542,9 @@ components:
             textPreview: {type: string}
             confidence: {type: number, format: float, nullable: true}
             extractStatus: {type: string, enum: [PENDING, PARSED, CONFIRMED, FAILED]}
+            text: {type: string, description: 文书全文（字符索引起点），供管理员确认或校正提取范围}
+            textFingerprint: {type: string, nullable: true}
+            extractMessage: {type: string, nullable: true}
             candidates:
               type: array
               items:
@@ -2021,10 +2558,10 @@ components:
       type: object
       required: [code, displayName, level, category]
       properties:
-        code: {type: string, maxLength: 32}
-        displayName: {type: string, maxLength: 64}
+        code: {type: string, maxLength: 20}
+        displayName: {type: string, maxLength: 100}
         level: {type: integer, enum: [1, 2]}
-        parentCode: {type: string, nullable: true, maxLength: 32}
+        parentCode: {type: string, nullable: true, maxLength: 20}
         category: {type: string, enum: [PROPOSITION, NON_PROPOSITION]}
         sortNo: {type: integer}
     LabelConfigRequest:
@@ -2105,6 +2642,18 @@ components:
         code: {type: integer, format: int32, example: 0}
         message: {type: string, example: 成功}
         data: {$ref: "#/components/schemas/AssignmentVO"}
+    AssignmentListResponse:
+      type: object
+      required: [code, message]
+      properties:
+        code: {type: integer, format: int32, example: 0}
+        message: {type: string, example: 成功}
+        data:
+          type: object
+          properties:
+            items:
+              type: array
+              items: {$ref: "#/components/schemas/AssignmentVO"}
     UserCreateRequest:
       type: object
       required: [loginName, displayName, userType, roleCodes]
@@ -2290,10 +2839,10 @@ components:
         versionId: {type: integer, format: int64}
         present: {type: boolean}
         text: {type: string, nullable: true, description: 命题文本，仅命题轮}
-        labelCode: {type: string, nullable: true, description: 要素类型编码，仅命题轮}
+        labelCode: {type: string, nullable: true, maxLength: 8, description: 要素类型编码，仅命题轮}
         relationType: {type: string, enum: [S, A, J, M, I], nullable: true, description: 关系类型，仅关系轮}
-        subjectKey: {type: string, nullable: true, description: 起点命题键，仅关系轮}
-        objectKey: {type: string, nullable: true, description: 终点命题键，仅关系轮}
+        subjectKey: {type: string, nullable: true, maxLength: 32, description: 起点命题键，仅关系轮}
+        objectKey: {type: string, nullable: true, maxLength: 32, description: 终点命题键，仅关系轮}
     ComparisonSummaryVO:
       type: object
       properties:
@@ -2320,10 +2869,10 @@ components:
         decision: {type: string, enum: [SELECT_VERSION, MERGE, CREATE_NEW, EXCLUDE], description: 选某版本 / 合并 / 新建 / 剔除}
         sourceVersionId: {type: integer, format: int64, nullable: true, description: SELECT_VERSION 时必填}
         mergedText: {type: string, maxLength: 500, nullable: true, description: MERGE 时必填，合并后的命题文本}
-        labelCode: {type: string, maxLength: 32, nullable: true, description: 命题的要素类型编码，含 GM 子类型}
+        labelCode: {type: string, maxLength: 8, nullable: true, description: 命题的要素类型编码，含 GM 子类型}
         relationType: {type: string, enum: [S, A, J, M, I], nullable: true, description: 关系轮必填}
-        subjectKey: {type: string, maxLength: 64, nullable: true, description: 关系轮必填}
-        objectKey: {type: string, maxLength: 64, nullable: true, description: 关系轮必填}
+        subjectKey: {type: string, maxLength: 32, nullable: true, description: 关系轮必填}
+        objectKey: {type: string, maxLength: 32, nullable: true, description: 关系轮必填}
         comment: {type: string, maxLength: 500, nullable: true}
     AdjudicationResponse:
       type: object
@@ -2374,8 +2923,8 @@ components:
           minItems: 1
           maxItems: 6
           description: 可多选；ZIP 为打包全量
-          items: {type: string, enum: [JSON, XLSX, SVG, PNG, TXT, ZIP]}
-        scope: {type: string, enum: [STANDARD_ANSWER, ANNOTATION], default: STANDARD_ANSWER}
+          items: {type: string, enum: [JSON, XLSX, SVG, PNG, JPG, ZIP]}
+        scope: {type: string, enum: [DOCUMENT, TASK, STAT], default: DOCUMENT, description: 导出留痕范围，对应 res_export_log.scope；DOCUMENT 单文书 / TASK 任务批量 / STAT 统计报表}
         fileName: {type: string, maxLength: 200, nullable: true, description: 缺省取原文书名，重名自动加序号}
         includeRelationDiagram: {type: boolean, default: true}
         guideVersion: {type: string, maxLength: 32, nullable: true, description: 缺省取任务绑定的指南版本}
@@ -2392,7 +2941,7 @@ components:
         exportId: {type: integer, format: int64}
         docId: {type: integer, format: int64}
         status: {type: string, enum: [PENDING, RUNNING, DONE, FAILED]}
-        formats: {type: array, items: {type: string, enum: [JSON, XLSX, SVG, PNG, TXT, ZIP]}}
+        formats: {type: array, items: {type: string, enum: [JSON, XLSX, SVG, PNG, JPG, ZIP]}}
         fileName: {type: string}
         requestedAt: {type: string, format: date-time}
     ExportRecordResponse:
@@ -2408,7 +2957,7 @@ components:
         exportId: {type: integer, format: int64}
         docId: {type: integer, format: int64}
         status: {type: string, enum: [PENDING, RUNNING, DONE, FAILED]}
-        formats: {type: array, items: {type: string, enum: [JSON, XLSX, SVG, PNG, TXT, ZIP]}}
+        formats: {type: array, items: {type: string, enum: [JSON, XLSX, SVG, PNG, JPG, ZIP]}}
         fileName: {type: string}
         fileUrl: {type: string, nullable: true, description: DONE 时返回的下载地址}
         fileSize: {type: integer, format: int64, nullable: true}
@@ -2448,7 +2997,7 @@ components:
       required: [sampleName, sourceType, guideVersion, textSnapshot]
       properties:
         sampleName: {type: string, maxLength: 200}
-        sourceType: {type: string, enum: [MANUAL, DOC]}
+        sourceType: {type: string, enum: [F, A]}
         sourceDocId: {type: integer, format: int64, nullable: true}
         guideVersion: {type: string, maxLength: 32}
         textSnapshot: {type: string}
@@ -2487,11 +3036,10 @@ components:
       type: object
       properties:
         sampleId: {type: integer, format: int64}
-        sampleName: {type: string}
+        title: {type: string}
         sourceType: {type: string}
-        status: {type: integer}
+        status: {type: string, enum: [DRAFT, PENDING_SOLIDIFY, SOLIDIFIED, ARCHIVED]}
         latestVersionNo: {type: integer}
-        sourceCopiedAt: {type: string, format: date-time, nullable: true}
     SampleVersionVO:
       type: object
       properties:
@@ -2507,9 +3055,9 @@ components:
       type: object
       properties:
         sampleId: {type: integer, format: int64}
-        sampleName: {type: string}
+        title: {type: string}
         sourceType: {type: string}
-        status: {type: integer}
+        status: {type: string, enum: [DRAFT, PENDING_SOLIDIFY, SOLIDIFIED, ARCHIVED]}
         version: {$ref: "#/components/schemas/SampleVersionVO"}
     SampleFreezeRequest:
       type: object
@@ -2546,7 +3094,7 @@ components:
         closeAt: {type: string, format: date-time, nullable: true}
         maxAttempts: {type: integer}
         feedbackPolicy: {type: string, nullable: true}
-        status: {type: integer}
+        status: {type: string, enum: [DRAFT, PUBLISHED, WITHDRAWN, CLOSED]}
     ExerciseDetailVO:
       type: object
       properties:
@@ -2558,7 +3106,7 @@ components:
         closeAt: {type: string, format: date-time, nullable: true}
         maxAttempts: {type: integer}
         feedbackPolicy: {type: string, nullable: true}
-        status: {type: integer}
+        status: {type: string, enum: [DRAFT, PUBLISHED, WITHDRAWN, CLOSED]}
         answerItems: {type: array, items: {$ref: "#/components/schemas/SampleItemVO"}}
     AnswerSubmitRequest:
       type: object

@@ -81,7 +81,7 @@ onMounted(load);
     <p v-else-if="error" class="hint danger">{{ error }}</p>
 
     <template v-else-if="detail">
-      <h1>{{ detail.sampleName }}</h1>
+      <h1>{{ detail.title }}</h1>
       <p class="sub">来源 {{ detail.sourceType }} · 指南 {{ detail.version.guideVersion }}</p>
 
       <div class="card">

@@ -9,7 +9,7 @@ import {
 const router = useRouter();
 
 const sampleName = ref('');
-const sourceType = ref('MANUAL');
+const sourceType = ref('A');
 const guideVersion = ref('v1');
 const textSnapshot = ref('');
 
@@ -134,8 +134,8 @@ async function submit(): Promise<void> {
       <div class="field">
         <label for="sourceType">来源类型</label>
         <select id="sourceType" v-model="sourceType" class="input">
-          <option value="MANUAL">手工录入</option>
-          <option value="DOC">文书导入</option>
+          <option value="A">自编案例</option>
+          <option value="F">定稿复制</option>
         </select>
       </div>
     </div>

@@ -25,7 +25,7 @@
         FROM tch_answer
         WHERE exercise_id = #{exerciseId}
           AND student_id = #{studentId}
-          AND status = 1
+          AND status = 'SUBMITTED'
     </select>
 
     <select id="findAnswer" resultType="com.xilitai.teach.AnswerMapper$AnswerRow">

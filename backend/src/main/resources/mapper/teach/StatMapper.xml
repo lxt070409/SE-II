@@ -14,14 +14,14 @@
         SELECT COUNT(DISTINCT student_id)
         FROM tch_answer
         WHERE exercise_id = #{exerciseId}
-          AND status = 1
+          AND status = 'SUBMITTED'
     </select>
 
     <select id="listSubmittedStudentIds" resultType="long">
         SELECT DISTINCT student_id
         FROM tch_answer
         WHERE exercise_id = #{exerciseId}
-          AND status = 1
+          AND status = 'SUBMITTED'
     </select>
 
     <select id="countConclusions" resultType="com.xilitai.teach.StatMapper$ConclusionCountRow">
@@ -31,7 +31,7 @@
         JOIN tch_comparison c ON ci.comparison_id = c.comparison_id
         JOIN tch_answer a ON c.answer_id = a.answer_id
         WHERE a.exercise_id = #{exerciseId}
-          AND a.status = 1
+          AND a.status = 'SUBMITTED'
         GROUP BY ci.conclusion
     </select>
 
@@ -48,7 +48,7 @@
               AND ci.item_type = 'P'
               AND CAST(ci.answer_ref AS UNSIGNED) = ai.seq_no
         WHERE a.exercise_id = #{exerciseId}
-          AND a.status = 1
+          AND a.status = 'SUBMITTED'
           AND ci.conclusion IN ('LD','RD','MI')
         GROUP BY ai.label_l1, ai.label_l2, ai.rel_type
         ORDER BY errorCount DESC

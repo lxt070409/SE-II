@@ -26,11 +26,11 @@ public class SampleService {
     @Transactional
     public long createSample(long teacherId, SampleRequest.CreateSample req) {
         SampleMapper.SampleEntity sample = new SampleMapper.SampleEntity();
-        sample.setSampleName(req.sampleName());
-        sample.setOwnerId(teacherId);
+        sample.setTitle(req.sampleName());
+        sample.setCreatedBy(teacherId);
         sample.setSourceType(req.sourceType());
         sample.setSourceDocId(req.sourceDocId());
-        sample.setStatus(0);
+        sample.setStatus(TeachStatus.SAMPLE_DRAFT);
         sample.setLatestVersionNo(1);
         sampleMapper.insertSample(sample);
 
@@ -55,8 +55,8 @@ public class SampleService {
         int offset = Math.max(0, (page - 1)) * size;
         return sampleMapper.listSamples(teacherId, offset, size).stream()
                 .map(r -> new SampleVO.SampleSummary(
-                        r.sampleId(), r.sampleName(), r.sourceType(),
-                        r.status(), r.latestVersionNo(), r.sourceCopiedAt()))
+                        r.sampleId(), r.title(), r.sourceType(),
+                        r.status(), r.latestVersionNo()))
                 .toList();
     }
 
@@ -82,7 +82,7 @@ public class SampleService {
                 version.textSnapshot(), version.frozenAt() != null, version.frozenAt(),
                 version.refCount(), items);
         return new SampleVO.SampleDetail(
-                sample.sampleId(), sample.sampleName(), sample.sourceType(),
+                sample.sampleId(), sample.title(), sample.sourceType(),
                 sample.status(), versionDetail);
     }
 
@@ -93,7 +93,7 @@ public class SampleService {
         if (sample == null) {
             throw new BusinessException(ErrorCode.SAMPLE_NOT_FOUND, "样例不存在");
         }
-        if (sample.ownerId() != teacherId) {
+        if (sample.createdBy() != teacherId) {
             throw new BusinessException(ErrorCode.FORBIDDEN, "只能固化本人创建的样例");
         }
         var version = sampleMapper.findLatestVersion(sampleId);
@@ -112,7 +112,7 @@ public class SampleService {
                     "样例固化须具备原文、命题、关系、解释说明与指南版本五项内容");
         }
         sampleMapper.freezeVersion(version.sampleVersionId(), teacherId, java.time.OffsetDateTime.now());
-        sampleMapper.updateSampleStatus(sampleId, 2);
+        sampleMapper.updateSampleStatus(sampleId, TeachStatus.SAMPLE_SOLIDIFIED);
     }
 
     private SampleMapper.SampleItemEntity toEntity(long versionId, SampleRequest.SampleItem it) {

@@ -5,15 +5,14 @@
 
     <select id="listSamples" resultType="com.xilitai.teach.SampleMapper$SampleRow">
         SELECT sample_id        AS sampleId,
-               sample_name      AS sampleName,
-               owner_id         AS ownerId,
+               title            AS title,
+               created_by       AS createdBy,
                source_type      AS sourceType,
                source_doc_id    AS sourceDocId,
                status           AS status,
-               latest_version_no AS latestVersionNo,
-               source_copied_at AS sourceCopiedAt
+               latest_version_no AS latestVersionNo
         FROM tch_sample
-        WHERE owner_id = #{ownerId}
+        WHERE created_by = #{createdBy}
         ORDER BY updated_at DESC
         LIMIT #{size} OFFSET #{offset}
     </select>
@@ -21,25 +20,24 @@
     <select id="countSamples" resultType="long">
         SELECT COUNT(*)
         FROM tch_sample
-        WHERE owner_id = #{ownerId}
+        WHERE created_by = #{createdBy}
     </select>
 
     <select id="findSample" resultType="com.xilitai.teach.SampleMapper$SampleRow">
         SELECT sample_id        AS sampleId,
-               sample_name      AS sampleName,
-               owner_id         AS ownerId,
+               title            AS title,
+               created_by       AS createdBy,
                source_type      AS sourceType,
                source_doc_id    AS sourceDocId,
                status           AS status,
-               latest_version_no AS latestVersionNo,
-               source_copied_at AS sourceCopiedAt
+               latest_version_no AS latestVersionNo
         FROM tch_sample
         WHERE sample_id = #{sampleId}
     </select>
 
     <insert id="insertSample" useGeneratedKeys="true" keyProperty="sampleId" parameterType="com.xilitai.teach.SampleMapper$SampleEntity">
-        INSERT INTO tch_sample (sample_name, owner_id, source_type, source_doc_id, status, latest_version_no, source_copied_at)
-        VALUES (#{sampleName}, #{ownerId}, #{sourceType}, #{sourceDocId}, #{status}, #{latestVersionNo}, #{sourceCopiedAt})
+        INSERT INTO tch_sample (title, created_by, source_type, source_doc_id, status, latest_version_no)
+        VALUES (#{title}, #{createdBy}, #{sourceType}, #{sourceDocId}, #{status}, #{latestVersionNo})
     </insert>
 
     <update id="updateSampleStatus">

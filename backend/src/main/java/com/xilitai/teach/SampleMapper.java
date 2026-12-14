@@ -17,17 +17,17 @@ public interface SampleMapper {
 
     // ---- 样例 ----
 
-    List<SampleRow> listSamples(@Param("ownerId") long ownerId,
+    List<SampleRow> listSamples(@Param("createdBy") long createdBy,
                                 @Param("offset") int offset,
                                 @Param("size") int size);
 
-    long countSamples(@Param("ownerId") long ownerId);
+    long countSamples(@Param("createdBy") long createdBy);
 
     SampleRow findSample(@Param("sampleId") long sampleId);
 
     int insertSample(SampleEntity sample);
 
-    int updateSampleStatus(@Param("sampleId") long sampleId, @Param("status") int status);
+    int updateSampleStatus(@Param("sampleId") long sampleId, @Param("status") String status);
 
     // ---- 版本 ----
 
@@ -53,13 +53,12 @@ public interface SampleMapper {
 
     record SampleRow(
             long sampleId,
-            String sampleName,
-            long ownerId,
+            String title,
+            long createdBy,
             String sourceType,
             Long sourceDocId,
-            int status,
-            int latestVersionNo,
-            OffsetDateTime sourceCopiedAt) {
+            String status,
+            int latestVersionNo) {
     }
 
     record SampleVersionRow(
@@ -92,30 +91,27 @@ public interface SampleMapper {
 
     class SampleEntity {
         private long sampleId;
-        private String sampleName;
-        private long ownerId;
+        private String title;
+        private long createdBy;
         private String sourceType;
         private Long sourceDocId;
-        private int status;
+        private String status;
         private int latestVersionNo;
-        private OffsetDateTime sourceCopiedAt;
 
         public long getSampleId() { return sampleId; }
         public void setSampleId(long sampleId) { this.sampleId = sampleId; }
-        public String getSampleName() { return sampleName; }
-        public void setSampleName(String sampleName) { this.sampleName = sampleName; }
-        public long getOwnerId() { return ownerId; }
-        public void setOwnerId(long ownerId) { this.ownerId = ownerId; }
+        public String getTitle() { return title; }
+        public void setTitle(String title) { this.title = title; }
+        public long getCreatedBy() { return createdBy; }
+        public void setCreatedBy(long createdBy) { this.createdBy = createdBy; }
         public String getSourceType() { return sourceType; }
         public void setSourceType(String sourceType) { this.sourceType = sourceType; }
         public Long getSourceDocId() { return sourceDocId; }
         public void setSourceDocId(Long sourceDocId) { this.sourceDocId = sourceDocId; }
-        public int getStatus() { return status; }
-        public void setStatus(int status) { this.status = status; }
+        public String getStatus() { return status; }
+        public void setStatus(String status) { this.status = status; }
         public int getLatestVersionNo() { return latestVersionNo; }
         public void setLatestVersionNo(int latestVersionNo) { this.latestVersionNo = latestVersionNo; }
-        public OffsetDateTime getSourceCopiedAt() { return sourceCopiedAt; }
-        public void setSourceCopiedAt(OffsetDateTime sourceCopiedAt) { this.sourceCopiedAt = sourceCopiedAt; }
     }
 
     class SampleVersionEntity {

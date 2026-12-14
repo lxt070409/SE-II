@@ -40,14 +40,14 @@ class AnswerServiceTest {
     private ExerciseMapper.ExerciseRow publishedExercise() {
         return new ExerciseMapper.ExerciseRow(
                 1, 1, "练习", OffsetDateTime.now().minusDays(1), OffsetDateTime.now().plusDays(1),
-                3, "F1", 4L, OffsetDateTime.now(), 1, null);
+                3, "F1", 4L, OffsetDateTime.now(), "PUBLISHED", null);
     }
 
     @Test
     void 练习未发布时提交返回5001() {
         var unpublished = new ExerciseMapper.ExerciseRow(
                 1, 1, "练习", OffsetDateTime.now().minusDays(1), OffsetDateTime.now().plusDays(1),
-                3, "F1", null, null, 0, null);
+                3, "F1", null, null, "DRAFT", null);
         when(exerciseMapper.findExercise(1)).thenReturn(unpublished);
 
         assertThatThrownBy(() -> answerService.submitAnswer(5, 1, new AnswerRequest.SubmitAnswer(List.of())))
@@ -88,7 +88,7 @@ class AnswerServiceTest {
             return 1;
         });
         when(answerMapper.findAnswer(1)).thenReturn(
-                new AnswerMapper.AnswerRow(1, 1, 5, 1, 1, null, null, 0, null));
+                new AnswerMapper.AnswerRow(1, 1, 5, 1, "SUBMITTED", null, null, 0, null));
         // 学生作答条目：2 命题 + 1 关系（全部正确）
         when(answerMapper.listAnswerItems(1)).thenReturn(List.of(
                 new AnswerMapper.AnswerItemRow(1, 1, "P", 1, 0, 10, "AS", null, null, null, null),

@@ -23,9 +23,14 @@ const total = ref(0);
 const page = ref(1);
 const size = 20;
 
-const STATUS_LABELS: Record<number, string> = { 0: '未发布', 1: '已发布', 2: '已撤回' };
+const STATUS_LABELS: Record<string, string> = {
+  DRAFT: '未发布',
+  PUBLISHED: '已发布',
+  WITHDRAWN: '已撤回',
+  CLOSED: '已结束',
+};
 
-function statusLabel(status: number): string {
+function statusLabel(status: string): string {
   return STATUS_LABELS[status] ?? '未知';
 }
 
@@ -187,11 +192,11 @@ onMounted(load);
           <td class="mono">{{ e.closeAt ? new Date(e.closeAt).toLocaleString() : '—' }}</td>
           <td class="mono">{{ e.maxAttempts }} 次</td>
           <td>
-            <span class="badge" :class="{ live: e.status === 1 }">{{ statusLabel(e.status) }}</span>
+            <span class="badge" :class="{ live: e.status === 'PUBLISHED' }">{{ statusLabel(e.status) }}</span>
           </td>
           <td v-if="isTeacher">
             <button
-              v-if="e.status === 1"
+              v-if="e.status === 'PUBLISHED'"
               class="ghost danger-text"
               @click="doWithdraw(e.exerciseId)"
             >
