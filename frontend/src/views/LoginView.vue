@@ -2,6 +2,8 @@
 import { computed, ref } from 'vue';
 import { useRoute, useRouter } from 'vue-router';
 import { ApiError } from '@/api/http';
+import { getErrorMessage } from '@/api/errorMessages';
+import { GlassCard, useToast } from '@/components';
 import { useAuthStore } from '@/stores/auth';
 
 interface DemoAccount {
@@ -13,6 +15,7 @@ interface DemoAccount {
 const auth = useAuthStore();
 const route = useRoute();
 const router = useRouter();
+const toast = useToast();
 
 const loginName = ref('admin');
 const password = ref('admin123');
@@ -46,10 +49,11 @@ async function onSubmit(): Promise<void> {
   loading.value = true;
   try {
     await auth.login(loginName.value.trim(), password.value);
+    toast.success(`欢迎进入析理台，${auth.user?.displayName ?? ''}`);
     await router.replace(redirectTarget.value);
   } catch (error: unknown) {
     if (error instanceof ApiError) {
-      errorMessage.value = error.message;
+      errorMessage.value = getErrorMessage(error.code, error.message);
     } else {
       errorMessage.value = '网络异常，请稍后重试';
     }
@@ -62,77 +66,81 @@ async function onSubmit(): Promise<void> {
 <template>
   <main class="login-page">
     <section class="brand" aria-labelledby="brand-title">
+      <div class="brand-badge">JUDICIAL ARGUMENTATION WORKBENCH</div>
       <p class="brand-kicker">法律论证标注与教学支持系统</p>
       <h1 id="brand-title" class="brand-title">析理台</h1>
       <p class="brand-lede">
-        把一份裁判文书拆成可论证的命题与关系，让标注、裁定与教学在同一套事实之上发生。
+        将裁判文书说理部分拆解为可验证的命题与论证关系，让多人标注、冲突裁定与课堂教学建立在同一套规范事实之上。
       </p>
 
       <ul class="brand-points">
-        <li><span>01</span>统一切分与命题标注，保留每一次个人版本</li>
-        <li><span>02</span>并排比对、人工裁定、冻结定稿，形成可追溯成果</li>
-        <li><span>03</span>定稿样例只读复制到课堂，练习数据与科研数据隔离</li>
+        <li><span>01</span>统一切分与引号保护，完整保留每位标注员的版本历史</li>
+        <li><span>02</span>命题与关系两轮并排裁定，不可变冻结快照驱动导出与统计</li>
+        <li><span>03</span>定稿样例只读复用到教学练习，科研与教学数据严格隔离</li>
       </ul>
 
-      <p class="brand-foot">SE-II · 2026 秋 · M0 开发骨架</p>
+      <p class="brand-foot">SE-II · 2026 秋 · 法院·天青浅蓝玻璃视觉规范</p>
     </section>
 
-    <section class="panel" aria-labelledby="login-title">
-      <div class="panel-head">
-        <p class="panel-kicker">账户登录</p>
-        <h2 id="login-title">进入工作台</h2>
-        <p>使用分配给你的账号登录。多角色账号登录后按本次任务选择角色。</p>
-      </div>
-
-      <form class="form" @submit.prevent="onSubmit">
-        <label class="field">
-          <span>登录名</span>
-          <input
-            v-model="loginName"
-            name="loginName"
-            autocomplete="username"
-            placeholder="例如 admin"
-            required
-          />
-        </label>
-
-        <label class="field">
-          <span>口令</span>
-          <input
-            v-model="password"
-            name="password"
-            type="password"
-            autocomplete="current-password"
-            placeholder="请输入口令"
-            required
-          />
-        </label>
-
-        <p v-if="errorMessage" class="error" role="alert">{{ errorMessage }}</p>
-
-        <button class="submit" type="submit" :disabled="loading">
-          {{ loading ? '正在登录…' : '登录' }}
-        </button>
-      </form>
-
-      <div class="demo">
-        <p class="demo-title">M0 演示账号（MSW 模拟）</p>
-        <div class="demo-list">
-          <button
-            v-for="account in demoAccounts"
-            :key="account.loginName"
-            type="button"
-            class="demo-chip"
-            @click="fill(account)"
-          >
-            {{ account.label }}
-          </button>
+    <section class="panel-wrap" aria-labelledby="login-title">
+      <GlassCard variant="elevated" padding="lg" class="panel-card">
+        <div class="panel-head">
+          <p class="panel-kicker">账户登录</p>
+          <h2 id="login-title">进入析理台</h2>
+          <p>使用系统分配账号登录，多角色账号登录后可按任务范围切换激活角色。</p>
         </div>
-      </div>
 
-      <p class="panel-foot">
-        登录失败不区分“账号不存在”与“口令错误”；连续失败将锁定账号。
-      </p>
+        <form class="form" @submit.prevent="onSubmit">
+          <label class="field">
+            <span>登录名</span>
+            <input
+              v-model="loginName"
+              name="loginName"
+              autocomplete="username"
+              placeholder="例如 annotator"
+              required
+            />
+          </label>
+
+          <label class="field">
+            <span>口令</span>
+            <input
+              v-model="password"
+              name="password"
+              type="password"
+              autocomplete="current-password"
+              placeholder="请输入口令"
+              required
+            />
+          </label>
+
+          <p v-if="errorMessage" class="error" role="alert">{{ errorMessage }}</p>
+
+          <button class="xl-btn xl-btn--primary submit" type="submit" :disabled="loading">
+            {{ loading ? '正在验证登录…' : '登录系统' }}
+          </button>
+        </form>
+
+        <div class="demo">
+          <p class="demo-title">M0 演示账号（MSW 本地模拟，点击自动填充）</p>
+          <div class="demo-list">
+            <button
+              v-for="account in demoAccounts"
+              :key="account.loginName"
+              type="button"
+              class="demo-chip"
+              :class="{ 'demo-chip--active': loginName === account.loginName }"
+              @click="fill(account)"
+            >
+              {{ account.label }}
+            </button>
+          </div>
+        </div>
+
+        <p class="panel-foot">
+          登录失败不区分“账号不存在”与“口令错误”；连续失败将触发账号锁定保护。
+        </p>
+      </GlassCard>
     </section>
   </main>
 </template>
@@ -141,8 +149,7 @@ async function onSubmit(): Promise<void> {
 .login-page {
   min-height: 100vh;
   display: grid;
-  grid-template-columns: minmax(0, 1.05fr) minmax(420px, 0.95fr);
-  background: var(--paper);
+  grid-template-columns: minmax(0, 1.08fr) minmax(420px, 0.92fr);
 }
 
 .brand {
@@ -153,216 +160,222 @@ async function onSubmit(): Promise<void> {
   flex-direction: column;
   justify-content: center;
   background:
-    radial-gradient(circle at 18% 18%, rgba(139, 58, 47, 0.28), transparent 34%),
-    linear-gradient(145deg, #1c292d 0%, #24363a 58%, #1b2629 100%);
-  color: #f4efe3;
+    radial-gradient(circle at 18% 16%, var(--brand-glow), transparent 42%),
+    linear-gradient(150deg, var(--brand-950) 0%, var(--brand-900) 54%, var(--brand-800) 100%);
+  color: var(--text-inverse);
 }
 
 .brand::after {
   content: "";
   position: absolute;
-  right: -120px;
-  bottom: -160px;
-  width: 460px;
-  height: 460px;
-  border: 1px solid rgba(244, 239, 227, 0.18);
+  right: -130px;
+  bottom: -150px;
+  width: 440px;
+  height: 440px;
+  border: 1px solid var(--brand-ring-line);
   border-radius: 50%;
-  box-shadow: 0 0 0 46px rgba(244, 239, 227, 0.035), 0 0 0 92px rgba(244, 239, 227, 0.025);
+  box-shadow:
+    0 0 0 44px var(--brand-ring-halo-1),
+    0 0 0 92px var(--brand-ring-halo-2);
+  pointer-events: none;
+}
+
+.brand-badge {
+  align-self: flex-start;
+  margin-bottom: var(--space-4);
+  padding: 4px 10px;
+  border-radius: var(--radius-pill);
+  border: 1px solid var(--brand-badge-border);
+  background: var(--brand-badge-bg);
+  font-family: var(--font-mono);
+  font-size: 11px;
+  letter-spacing: 0.14em;
+  color: var(--brand-200);
 }
 
 .brand-kicker {
-  margin: 0 0 26px;
-  font-family: var(--font-mono);
-  font-size: 12px;
-  letter-spacing: 0.22em;
-  color: #c9bda8;
+  margin: 0 0 12px;
+  font-size: var(--text-sm);
+  letter-spacing: 0.14em;
+  color: var(--text-inverse-muted);
 }
 
 .brand-title {
   margin: 0;
   font-family: var(--font-serif);
-  font-size: clamp(58px, 8vw, 104px);
+  font-size: clamp(54px, 7.5vw, 96px);
   font-weight: 600;
   letter-spacing: 0.08em;
-  line-height: 1;
+  line-height: 1.05;
 }
 
 .brand-lede {
-  max-width: 30em;
-  margin: 28px 0 0;
-  font-family: var(--font-serif);
-  font-size: clamp(17px, 1.6vw, 21px);
-  line-height: 1.8;
-  color: #e4dccd;
+  max-width: 31em;
+  margin: 24px 0 0;
+  font-size: clamp(15px, 1.4vw, 18px);
+  line-height: 1.85;
+  color: var(--text-inverse-muted);
 }
 
 .brand-points {
-  margin: 40px 0 0;
+  margin: 36px 0 0;
   padding: 0;
   list-style: none;
   display: grid;
   gap: 14px;
-  max-width: 34em;
+  max-width: 35em;
 }
 
 .brand-points li {
   display: grid;
   grid-template-columns: 30px 1fr;
-  gap: 12px;
-  font-size: 13.5px;
+  gap: 10px;
+  font-size: var(--text-sm);
   line-height: 1.7;
-  color: #cfc6b6;
+  color: var(--text-inverse-muted);
 }
 
 .brand-points span {
   font-family: var(--font-mono);
   font-size: 11px;
-  color: #a9796c;
+  color: var(--brand-400);
+  padding-top: 3px;
 }
 
 .brand-foot {
-  margin: 44px 0 0;
+  margin: 42px 0 0;
   font-family: var(--font-mono);
   font-size: 11px;
-  letter-spacing: 0.12em;
-  color: #8d9a98;
+  letter-spacing: 0.1em;
+  color: var(--text-inverse-subtle);
 }
 
-.panel {
-  padding: clamp(36px, 5vw, 72px);
-  display: flex;
-  flex-direction: column;
-  justify-content: center;
-  background: var(--paper-raised);
-  border-left: 1px solid var(--rule);
+.panel-wrap {
+  padding: clamp(28px, 5vw, 64px);
+  display: grid;
+  place-items: center;
 }
 
-.panel-head {
-  max-width: 420px;
+.panel-card {
+  width: min(100%, 460px);
 }
 
 .panel-kicker {
-  margin: 0 0 10px;
+  margin: 0 0 8px;
   font-family: var(--font-mono);
   font-size: 11px;
-  letter-spacing: 0.2em;
-  color: var(--accent);
+  letter-spacing: 0.18em;
+  color: var(--brand-600);
 }
 
-.panel h2 {
+.panel-head h2 {
   margin: 0;
   font-family: var(--font-serif);
-  font-size: 32px;
+  font-size: 30px;
   font-weight: 600;
+  color: var(--brand-900);
 }
 
 .panel-head > p:last-child {
-  margin: 12px 0 0;
-  color: var(--ink-soft);
-  font-size: 14px;
+  margin: 10px 0 0;
+  color: var(--text-secondary);
+  font-size: var(--text-sm);
 }
 
 .form {
-  max-width: 420px;
-  margin-top: 34px;
+  margin-top: var(--space-6);
   display: grid;
-  gap: 18px;
+  gap: var(--space-4);
 }
 
 .field {
   display: grid;
-  gap: 7px;
-  font-size: 13px;
-  color: var(--ink-soft);
+  gap: 6px;
+  font-size: var(--text-xs);
+  font-weight: 500;
+  color: var(--text-secondary);
 }
 
 .field input {
   width: 100%;
-  padding: 12px 14px;
-  border: 1px solid var(--rule-strong);
-  border-radius: var(--radius-sm);
-  background: #fff;
-  color: var(--ink);
-  transition: border-color 150ms ease, box-shadow 150ms ease;
+  padding: 11px 13px;
+  border: 1px solid var(--border-glass-strong);
+  border-radius: var(--radius-md);
+  background: var(--surface-solid);
+  color: var(--text-primary);
+  font-size: var(--text-base);
+  transition:
+    border-color var(--duration-fast) var(--ease-standard),
+    box-shadow var(--duration-fast) var(--ease-standard);
 }
 
 .field input:focus {
-  border-color: var(--accent);
-  box-shadow: 0 0 0 3px var(--accent-soft);
+  border-color: var(--brand-500);
+  box-shadow: var(--shadow-focus);
   outline: none;
 }
 
 .error {
   margin: 0;
   padding: 10px 12px;
-  border-left: 3px solid var(--danger);
-  background: #f8e9e6;
-  color: #7f2a23;
-  font-size: 13px;
+  border-radius: var(--radius-md);
+  border: 1px solid var(--semantic-danger-border);
+  background: var(--semantic-danger-bg);
+  color: var(--semantic-danger);
+  font-size: var(--text-xs);
 }
 
 .submit {
-  appearance: none;
-  border: 0;
-  border-radius: var(--radius-sm);
-  padding: 13px 16px;
-  background: var(--accent);
-  color: #fff8ef;
+  width: 100%;
+  padding: 12px 16px;
+  font-size: var(--text-base);
   font-weight: 600;
-  letter-spacing: 0.04em;
-  cursor: pointer;
-  transition: background 150ms ease, transform 150ms ease;
-}
-
-.submit:hover:not(:disabled) {
-  background: var(--accent-ink);
-}
-
-.submit:disabled {
-  cursor: wait;
-  opacity: 0.7;
 }
 
 .demo {
-  max-width: 420px;
-  margin-top: 34px;
-  padding-top: 22px;
-  border-top: 1px dashed var(--rule);
+  margin-top: var(--space-6);
+  padding-top: var(--space-4);
+  border-top: 1px dashed var(--border-glass);
 }
 
 .demo-title {
   margin: 0 0 10px;
-  font-size: 12px;
-  color: var(--ink-muted);
+  font-size: var(--text-xs);
+  color: var(--text-muted);
 }
 
 .demo-list {
   display: flex;
   flex-wrap: wrap;
-  gap: 8px;
+  gap: var(--space-2);
 }
 
 .demo-chip {
-  border: 1px solid var(--rule);
-  border-radius: 999px;
+  border: 1px solid var(--border-glass-strong);
+  border-radius: var(--radius-pill);
   padding: 5px 12px;
-  background: transparent;
-  color: var(--ink-soft);
-  font-size: 12px;
+  background: var(--surface-glass-subtle);
+  color: var(--text-secondary);
+  font-size: var(--text-xs);
   cursor: pointer;
+  transition:
+    background var(--duration-fast) var(--ease-standard),
+    border-color var(--duration-fast) var(--ease-standard),
+    color var(--duration-fast) var(--ease-standard);
 }
 
-.demo-chip:hover {
-  border-color: var(--accent);
-  color: var(--accent-ink);
-  background: var(--accent-soft);
+.demo-chip:hover,
+.demo-chip--active {
+  border-color: var(--brand-500);
+  background: var(--brand-100);
+  color: var(--brand-700);
+  font-weight: 600;
 }
 
 .panel-foot {
-  max-width: 420px;
-  margin: 26px 0 0;
-  font-size: 12px;
-  color: var(--ink-muted);
+  margin: var(--space-5) 0 0;
+  font-size: var(--text-xs);
+  color: var(--text-muted);
 }
 
 @media (max-width: 900px) {
@@ -371,21 +384,15 @@ async function onSubmit(): Promise<void> {
   }
 
   .brand {
-    padding: 44px 28px 36px;
+    padding: 36px 24px 32px;
   }
 
   .brand-title {
-    font-size: 64px;
+    font-size: 56px;
   }
 
   .brand-points {
     display: none;
-  }
-
-  .panel {
-    border-left: 0;
-    border-top: 1px solid var(--rule);
-    padding: 36px 28px 48px;
   }
 }
 </style>

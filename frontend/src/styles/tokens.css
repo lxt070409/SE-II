@@ -1,28 +1,169 @@
 :root {
   color-scheme: light;
 
-  /* 纸张与墨色：M0 占位，B 在 docs/DESIGN.md 定稿后替换 */
-  --paper: #f6f2e9;
-  --paper-raised: #fffdf7;
-  --ink: #1f2a2e;
-  --ink-soft: #4b5a5f;
-  --ink-muted: #7d8a8d;
-  --rule: #d8d1c2;
-  --rule-strong: #b9ae99;
-  --accent: #8b3a2f;
-  --accent-soft: #f0dfd8;
-  --accent-ink: #6f2a21;
-  --success: #2f6b4f;
-  --danger: #a33a32;
-  --focus: #2c6e8f;
+  /* ==========================================================================
+   * 析理台 · 法院·天青浅蓝玻璃版 Design Tokens (Owner: B)
+   * 规则：组件与页面样式只引用此处变量，禁止硬编码颜色/圆角/阴影
+   * 对比度基线：正文与交互文字 >= WCAG AA 4.5:1
+   * ========================================================================== */
 
-  --font-serif: "Noto Serif SC", "Songti SC", SimSun, Georgia, serif;
-  --font-sans: "Noto Sans SC", "Microsoft YaHei", system-ui, -apple-system, sans-serif;
-  --font-mono: "JetBrains Mono", Consolas, monospace;
+  /* 1. 背景画布与毛玻璃表面 */
+  --bg-canvas: linear-gradient(145deg, #e7f2fc 0%, #f2f8fe 48%, #e1eefb 100%);
+  --bg-canvas-flat: #ecf4fc;
+  --bg-orb-azure: rgba(91, 160, 232, 0.22);
+  --bg-orb-indigo: rgba(53, 110, 198, 0.14);
+  --bg-backdrop: rgba(16, 35, 64, 0.34);
 
-  --radius-sm: 4px;
+  --surface-glass: rgba(255, 255, 255, 0.74);
+  --surface-glass-strong: rgba(255, 255, 255, 0.90);
+  --surface-glass-subtle: rgba(240, 247, 254, 0.64);
+  --surface-solid: #ffffff;
+  --surface-hover: rgba(232, 243, 253, 0.86);
+
+  --border-glass: rgba(130, 168, 212, 0.36);
+  --border-glass-strong: rgba(74, 118, 174, 0.50);
+  --border-subtle: rgba(145, 179, 217, 0.24);
+  --border-highlight: rgba(255, 255, 255, 0.86);
+
+  /* 2. 品牌色（深靛蓝 · 法院理性基调） */
+  --brand-950: #0f203b;
+  --brand-900: #152b4d;
+  --brand-800: #1a3766;
+  --brand-700: #1d427d;
+  --brand-600: #26549e;
+  --brand-500: #356ec6;
+  --brand-400: #5a91e0;
+  --brand-200: #c3daf9;
+  --brand-100: #e4effd;
+  --brand-50: #f2f7fe;
+
+  /* 3. 文字层级（WCAG AA 达标） */
+  --text-primary: #14233a;
+  --text-secondary: #384e6c;
+  --text-muted: #576d89;
+  --text-inverse: #f8fbff;
+  --text-inverse-muted: #c9dbf2;
+  --text-inverse-subtle: rgba(201, 219, 242, 0.72);
+
+  /* 深色品牌底装饰变量 */
+  --brand-glow: rgba(90, 145, 224, 0.32);
+  --brand-ring-line: rgba(195, 218, 249, 0.22);
+  --brand-ring-halo-1: rgba(195, 218, 249, 0.04);
+  --brand-ring-halo-2: rgba(195, 218, 249, 0.025);
+  --brand-badge-border: rgba(195, 218, 249, 0.28);
+  --brand-badge-bg: rgba(255, 255, 255, 0.08);
+
+  /* 4. 语义色（红 / 金 / 绿 / 信息蓝） */
+  --semantic-success: #177349;
+  --semantic-success-bg: #e6f6ee;
+  --semantic-success-border: #a5dec0;
+
+  --semantic-warning: #965908;
+  --semantic-warning-bg: #fef5e2;
+  --semantic-warning-border: #edd092;
+
+  --semantic-danger: #b32626;
+  --semantic-danger-bg: #fdecec;
+  --semantic-danger-border: #f1b7b7;
+
+  --semantic-info: #1a5c9e;
+  --semantic-info-bg: #e6f2fe;
+  --semantic-info-border: #b0d3f7;
+
+  /* 5. 正式指南 v1.2 论证要素与非论证标签色板 */
+  --tag-sf-fg: #185796;
+  --tag-sf-bg: #e6f2fe;
+  --tag-sf-border: #b2d3f6;
+
+  --tag-gf-fg: #434194;
+  --tag-gf-bg: #ededfc;
+  --tag-gf-border: #c5c4f2;
+
+  --tag-sm-fg: #176c45;
+  --tag-sm-bg: #e6f6ee;
+  --tag-sm-border: #a6ddc1;
+
+  --tag-gm-fg: #91540a;
+  --tag-gm-bg: #fef4e0;
+  --tag-gm-border: #eccd90;
+
+  --tag-is-fg: #663896;
+  --tag-is-bg: #f3ecfc;
+  --tag-is-border: #d8c2f2;
+
+  --tag-non-fg: #536477;
+  --tag-non-bg: #eef2f6;
+  --tag-non-border: #cfd8e3;
+
+  /* 6. 五类论证关系图元色（S / A / J / M / I） */
+  --rel-s: #1d5fa3;
+  --rel-a: #b32626;
+  --rel-j: #177349;
+  --rel-m: #965908;
+  --rel-i: #663896;
+
+  /* 7. 字体排印 */
+  --font-serif: "Noto Serif SC", "Songti SC", "STSong", Georgia, serif;
+  --font-sans: "Noto Sans SC", "PingFang SC", "Microsoft YaHei", system-ui, -apple-system, sans-serif;
+  --font-mono: "JetBrains Mono", "SFMono-Regular", Consolas, monospace;
+
+  --text-xs: 12px;
+  --text-sm: 13px;
+  --text-base: 14.5px;
+  --text-md: 16px;
+  --text-lg: 20px;
+  --text-xl: 26px;
+
+  /* 8. 圆角、模糊、阴影与间距 */
+  --radius-sm: 6px;
   --radius-md: 8px;
   --radius-lg: 14px;
-  --shadow-card: 0 18px 48px rgba(31, 42, 46, 0.12);
-  --page-max: 1180px;
+  --radius-pill: 999px;
+
+  --blur-sm: 10px;
+  --blur-md: 16px;
+  --blur-lg: 24px;
+
+  --shadow-glass-sm: 0 4px 16px rgba(21, 43, 77, 0.06), inset 0 1px 0 var(--border-highlight);
+  --shadow-glass-md: 0 10px 30px rgba(21, 43, 77, 0.10), inset 0 1px 0 var(--border-highlight);
+  --shadow-glass-lg: 0 22px 54px rgba(15, 32, 59, 0.18), inset 0 1px 0 var(--border-highlight);
+  --shadow-focus: 0 0 0 3px rgba(53, 110, 198, 0.24);
+
+  --space-1: 4px;
+  --space-2: 8px;
+  --space-3: 12px;
+  --space-4: 16px;
+  --space-5: 20px;
+  --space-6: 24px;
+  --space-8: 32px;
+
+  --page-max: 1240px;
+
+  /* 9. 动效与 Z-Index */
+  --ease-standard: cubic-bezier(0.2, 0.7, 0.2, 1);
+  --duration-fast: 140ms;
+  --duration-normal: 220ms;
+
+  --z-sticky: 20;
+  --z-dropdown: 40;
+  --z-tooltip: 50;
+  --z-drawer: 60;
+  --z-modal: 70;
+  --z-toast: 90;
+
+  /* 10. M0 兼容别名（确保 A/D 既有页面无缝过渡到天青浅蓝玻璃主题） */
+  --paper: var(--bg-canvas-flat);
+  --paper-raised: var(--surface-glass-strong);
+  --ink: var(--text-primary);
+  --ink-soft: var(--text-secondary);
+  --ink-muted: var(--text-muted);
+  --rule: var(--border-glass);
+  --rule-strong: var(--border-glass-strong);
+  --accent: var(--brand-600);
+  --accent-soft: var(--brand-100);
+  --accent-ink: var(--brand-700);
+  --success: var(--semantic-success);
+  --danger: var(--semantic-danger);
+  --focus: var(--brand-500);
+  --shadow-card: var(--shadow-glass-md);
 }
