@@ -41,8 +41,14 @@ const roleShortcuts = computed(() => {
       { to: '/adjudication', label: '待裁定清单', tag: 'UC-12' },
       { to: '/adjudication/demo-01', label: '进入裁定工作区', tag: 'UC-13～16' },
     ],
-    TEACHER: [],
-    STUDENT: [],
+    TEACHER: [
+      { to: '/teach/samples', label: '标准答案样例', tag: 'UC-19' },
+      { to: '/teach/exercises', label: '练习管理', tag: 'UC-20' },
+      { to: '/teach/stats', label: '班级学情', tag: 'UC-23' },
+    ],
+    STUDENT: [
+      { to: '/teach/exercises', label: '我的练习', tag: 'UC-20～22' },
+    ],
   };
   return auth.activeRole ? map[auth.activeRole] : [];
 });
@@ -164,7 +170,6 @@ function logout(): void {
               <span class="quick-tag">{{ link.tag }}</span>
             </RouterLink>
           </nav>
-          <p v-else class="teach-note">教学端页面（UC-19～23）将在 M4 由成员 D 接入。</p>
         </div>
       </GlassCard>
 

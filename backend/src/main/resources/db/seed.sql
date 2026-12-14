@@ -22,6 +22,15 @@ INSERT IGNORE INTO sys_user_role (user_role_id, user_id, role_code, granted_by, 
   (5, 5, 'STUDENT', 1, '学生'),
   (6, 6, 'ANNOTATOR', 1, '标注员');
 
+-- 凭证（BCrypt 散列；口令与决策记录 D6 一致，便于真实登录与 mock 切换）
+INSERT IGNORE INTO sys_user_credential (user_id, password_hash) VALUES
+  (1, '$2a$10$82agWg5tz6H8ijqcZWx7kujcoquoP/NEKrCjxvogEVAdst4CaDF0G'), -- admin / admin123
+  (2, '$2a$10$dsQIimMptnQgS/lOn2zMguaNt0gXdETWOTZKPTuDdbVEEYgWK7zYG'), -- annotator / anno123
+  (3, '$2a$10$hPJYX3JP.CB7oiMJCQi5rOWGEIYiF.38ToHnuGGO3GfWSH7nDJ8PG'), -- adjudicator / adj123
+  (4, '$2a$10$WwhDMwS/a/1wnKbZcRSie.IWvq/ANPMTMYZUjw2g/6FogZdhvHBxq'), -- teacher / teacher123
+  (5, '$2a$10$2K993HhbGciw1dwpDlkjJehzkKbr89yP/N/CVPO.Gl5nQGa/EEcIq'), -- student / student123
+  (6, '$2a$10$A5ZxtfWNRzIsLrfB9OoyDuzq.ar2IGq3TH/7.EJDkRE.i7KTsv5dy'); -- annotator2 / annotator2pass
+
 -- 班级与成员
 INSERT IGNORE INTO tch_class (class_id, class_name, teacher_id, term, description) VALUES
   (1, '法学论证训练 2026 秋', 4, '2026-2027-1', 'M0 演示班级');
@@ -70,3 +79,57 @@ INSERT IGNORE INTO res_assignment (assignment_id, task_id, doc_id, assignee_id, 
   (4, 1, 2, 2, 'ANNOTATOR', 1, '2026-12-02 11:00:00.000'),
   (5, 1, 2, 6, 'ANNOTATOR', 1, '2026-12-02 11:00:00.000'),
   (6, 1, 2, 3, 'ADJUDICATOR', 1, '2026-12-02 11:00:00.000');
+
+-- ============================================================
+-- 教学域演示数据（D，UC-19~23）
+-- 场景：教师(4)制作样例→发布练习给班级(1)/学生(5)→学生(5)作答并比对
+-- ============================================================
+
+-- 样例（已固化，来源自编 A）
+INSERT IGNORE INTO tch_sample (sample_id, title, source_type, source_doc_id, status, latest_version_no, created_by) VALUES
+  (1, '合同解除权行使示例', 'A', NULL, 'SOLIDIFIED', 1, 4);
+
+-- 样例版本（已固化，指南 v1.2）
+INSERT IGNORE INTO tch_sample_version (sample_version_id, sample_id, version_no, guide_version, text_snapshot, frozen_by, frozen_at, ref_count) VALUES
+  (1, 1, 1, 'v1.2', '原告主张被告迟延履行主要债务，经催告后在合理期限内仍未履行，故请求解除合同。被告辩称其已履行主要义务，迟延部分不影响合同目的实现。法院认为，被告迟延履行构成根本违约，支持原告解除合同的请求。', 4, '2026-12-10 10:00:00.000', 1);
+
+-- 样例条目（3 命题 + 2 关系）
+INSERT IGNORE INTO tch_sample_item (item_id, sample_version_id, item_type, seq_no, char_start, char_end, label_l1, label_l2, rel_type, from_seq, to_seq, explanation) VALUES
+  (1, 1, 'P', 1, 0, 24, 'AS', NULL, NULL, NULL, NULL, '原告主张解除合同，属主张类命题'),
+  (2, 1, 'P', 2, 25, 49, 'SF', NULL, NULL, NULL, NULL, '被告迟延履行的事实判断'),
+  (3, 1, 'P', 3, 50, 74, 'SM', 'SM-C', NULL, NULL, NULL, '合同解除权的实质理由'),
+  (4, 1, 'P', 4, 75, 99, 'JG', NULL, NULL, NULL, NULL, '法院支持解除的裁判结论'),
+  (5, 1, 'R', 1, NULL, NULL, NULL, NULL, 'S', '2', '1', '事实支持主张'),
+  (6, 1, 'R', 2, NULL, NULL, NULL, NULL, 'S', '3', '4', '理由支持结论');
+
+-- 练习（已发布，反馈策略 F1：提交后完整展示）
+INSERT IGNORE INTO tch_exercise (exercise_id, sample_version_id, title, open_at, close_at, max_attempts, feedback_policy, published_by, published_at, status) VALUES
+  (1, 1, '合同解除权练习', '2026-12-10 08:00:00.000', '2026-12-20 23:59:59.000', 3, 'F1', 4, '2026-12-10 09:00:00.000', 'PUBLISHED');
+
+-- 练习对象（班级 1 全体 + 学生 5）
+INSERT IGNORE INTO tch_exercise_target (target_id, exercise_id, target_type, class_id, student_id, status) VALUES
+  (1, 1, 'C', 1, NULL, 'PENDING'),
+  (2, 1, 'S', NULL, 5, 'PENDING');
+
+-- 作答（学生 5 已提交，第 1 轮）
+INSERT IGNORE INTO tch_answer (answer_id, exercise_id, student_id, attempt_no, status, completeness, submitted_at, view_count, last_viewed_at) VALUES
+  (1, 1, 5, 1, 'SUBMITTED', 100.00, '2026-12-11 14:30:00.000', 1, '2026-12-11 14:35:00.000');
+
+-- 作答明细（学生切分 3 命题 + 1 关系，其中漏了命题4、关系2，标签1 误标）
+INSERT IGNORE INTO tch_answer_item (answer_item_id, answer_id, item_type, seq_no, char_start, char_end, label_l1, label_l2, rel_type, from_seq, to_seq) VALUES
+  (1, 1, 'P', 1, 0, 24, 'AS', NULL, NULL, NULL, NULL),
+  (2, 1, 'P', 2, 25, 49, 'SF', NULL, NULL, NULL, NULL),
+  (3, 1, 'P', 3, 50, 74, 'GM', NULL, NULL, NULL, NULL),
+  (4, 1, 'R', 1, NULL, NULL, NULL, NULL, 'S', '2', '1');
+
+-- 比对结果（学生 5 第 1 轮 vs 样例版本 1）
+INSERT IGNORE INTO tch_comparison (comparison_id, answer_id, sample_version_id, prop_counts, rel_counts, computed_at) VALUES
+  (1, 1, 1, '{"OK":2,"MI":1,"MU":0,"LD":1,"RD":0}', '{"RM":1,"RX":0,"RT":0,"RR":0}', '2026-12-11 14:30:05.000');
+
+-- 比对条目
+INSERT IGNORE INTO tch_comparison_item (cmp_item_id, comparison_id, item_type, answer_ref, key_ref, conclusion, explanation_ref) VALUES
+  (1, 1, 'P', '1', '1', 'OK', '1'),
+  (2, 1, 'P', '2', '2', 'OK', '2'),
+  (3, 1, 'P', '3', '3', 'LD', '3'),
+  (4, 1, 'P', NULL, '4', 'MI', '4'),
+  (5, 1, 'R', NULL, '2', 'RM', NULL);

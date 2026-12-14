@@ -76,6 +76,50 @@ const routes: RouteRecordRaw[] = [
     meta: { title: '文书冲突裁定', roles: ['ADJUDICATOR'] },
   },
   {
+    path: '/teach',
+    component: () => import('@/views/teach/TeachLayout.vue'),
+    redirect: '/teach/exercises',
+    meta: { roles: ['TEACHER', 'STUDENT'] },
+    children: [
+      {
+        path: 'samples',
+        name: 'teach-samples',
+        component: () => import('@/views/teach/SampleListView.vue'),
+        meta: { title: '标准答案样例', roles: ['TEACHER'] },
+      },
+      {
+        path: 'samples/new',
+        name: 'teach-sample-new',
+        component: () => import('@/views/teach/SampleNewView.vue'),
+        meta: { title: '新建样例', roles: ['TEACHER'] },
+      },
+      {
+        path: 'samples/:sampleId',
+        name: 'teach-sample-detail',
+        component: () => import('@/views/teach/SampleDetailView.vue'),
+        meta: { title: '样例详情', roles: ['TEACHER'] },
+      },
+      {
+        path: 'exercises',
+        name: 'teach-exercises',
+        component: () => import('@/views/teach/ExerciseListView.vue'),
+        meta: { title: '练习', roles: ['TEACHER', 'STUDENT'] },
+      },
+      {
+        path: 'exercises/:exerciseId',
+        name: 'teach-exercise-detail',
+        component: () => import('@/views/teach/ExerciseDetailView.vue'),
+        meta: { title: '练习作答', roles: ['TEACHER', 'STUDENT'] },
+      },
+      {
+        path: 'stats',
+        name: 'teach-stats',
+        component: () => import('@/views/teach/StatView.vue'),
+        meta: { title: '班级学情', roles: ['TEACHER'] },
+      },
+    ],
+  },
+  {
     path: '/:pathMatch(.*)*',
     name: 'not-found',
     component: () => import('@/views/NotFoundView.vue'),
