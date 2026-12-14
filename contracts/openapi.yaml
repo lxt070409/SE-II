@@ -1,11 +1,11 @@
 openapi: 3.0.3
 info:
   title: 法律论证标注与教学支持系统 API
-  version: 0.1.0
+  version: 0.2.0
   description: |
-    M1 契约冻结前，各域负责人按 x-owner 补全本域的请求和响应。
+    M1 阶段契约：A 任务/用户/班级域 25 个与 B 标注域 10 个已补全，其余域随 M1 评审冻结后合并为 v1.0.0。
     统一前缀 /api/v1；成功 code=0；错误码分段 10xx 认证、20xx 任务、30xx 标注、40xx 裁定、50xx 教学、90xx 通用。
-    端点总数 46。契约唯一事实源为本文件，generated 目录只由生成命令写入。
+    端点总数 51。契约唯一事实源为本文件，generated 目录只由生成命令写入。
 servers:
   - url: /api/v1
 tags:
@@ -125,6 +125,39 @@ paths:
             application/json:
               schema:
                 $ref: "#/components/schemas/TaskPageResponse"
+        '400':
+          $ref: "#/components/responses/BadRequest"
+        '401':
+          $ref: "#/components/responses/Unauthorized"
+        '403':
+          $ref: "#/components/responses/Forbidden"
+        '404':
+          $ref: "#/components/responses/NotFound"
+        '409':
+          $ref: "#/components/responses/Conflict"
+        '500':
+          $ref: "#/components/responses/ServerError"
+  /tasks/mine/documents:
+    get:
+      tags: [Task]
+      summary: 查看本人已分配的文书
+      operationId: task.listMyDocuments
+      x-owner: A
+      x-uc: UC-06
+      parameters:
+      - $ref: "#/components/parameters/Page"
+      - $ref: "#/components/parameters/Size"
+      - name: taskId
+        in: query
+        required: false
+        schema: {type: integer, format: int64}
+      responses:
+        '200':
+          description: 成功
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/DocumentPageResponse"
         '400':
           $ref: "#/components/responses/BadRequest"
         '401':
@@ -371,7 +404,62 @@ paths:
           $ref: "#/components/responses/Conflict"
         '500':
           $ref: "#/components/responses/ServerError"
+  /tasks/{taskId}/publish:
+    post:
+      tags: [Task]
+      summary: 发布任务（校验四类配置并生成任务号）
+      operationId: task.publish
+      x-owner: A
+      x-uc: UC-01
+      parameters:
+      - $ref: "#/components/parameters/TaskId"
+      responses:
+        '200':
+          description: 成功
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/TaskResponse"
+        '400':
+          $ref: "#/components/responses/BadRequest"
+        '401':
+          $ref: "#/components/responses/Unauthorized"
+        '403':
+          $ref: "#/components/responses/Forbidden"
+        '404':
+          $ref: "#/components/responses/NotFound"
+        '409':
+          $ref: "#/components/responses/Conflict"
+        '500':
+          $ref: "#/components/responses/ServerError"
   /tasks/{taskId}/labels:
+    get:
+      tags: [Task]
+      summary: 查看任务标签配置
+      operationId: task.getLabels
+      x-owner: A
+      x-uc: UC-03
+      parameters:
+      - $ref: "#/components/parameters/TaskId"
+      responses:
+        '200':
+          description: 成功
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/LabelConfigResponse"
+        '400':
+          $ref: "#/components/responses/BadRequest"
+        '401':
+          $ref: "#/components/responses/Unauthorized"
+        '403':
+          $ref: "#/components/responses/Forbidden"
+        '404':
+          $ref: "#/components/responses/NotFound"
+        '409':
+          $ref: "#/components/responses/Conflict"
+        '500':
+          $ref: "#/components/responses/ServerError"
     put:
       tags: [Task]
       summary: 配置任务标签与指南版本
@@ -406,6 +494,37 @@ paths:
         '500':
           $ref: "#/components/responses/ServerError"
   /tasks/{taskId}/assignments:
+    get:
+      tags: [Task]
+      summary: 查看任务分配
+      operationId: task.listAssignments
+      x-owner: A
+      x-uc: UC-04
+      parameters:
+      - $ref: "#/components/parameters/TaskId"
+      - name: docId
+        in: query
+        required: false
+        schema: {type: integer, format: int64}
+      responses:
+        '200':
+          description: 成功
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/AssignmentListResponse"
+        '400':
+          $ref: "#/components/responses/BadRequest"
+        '401':
+          $ref: "#/components/responses/Unauthorized"
+        '403':
+          $ref: "#/components/responses/Forbidden"
+        '404':
+          $ref: "#/components/responses/NotFound"
+        '409':
+          $ref: "#/components/responses/Conflict"
+        '500':
+          $ref: "#/components/responses/ServerError"
     post:
       tags: [Task]
       summary: 批量分配文书给标注员与裁定人
@@ -487,7 +606,7 @@ paths:
       - name: roleCode
         in: query
         required: false
-        schema: {type: string, enum: [ADM, ANN, ADJ, TCH, STU]}
+        schema: {type: string, enum: [ADMIN, ANNOTATOR, ADJUDICATOR, TEACHER, STUDENT]}
       - name: status
         in: query
         required: false
@@ -703,6 +822,41 @@ paths:
             application/json:
               schema:
                 $ref: "#/components/schemas/ClassMemberListResponse"
+        '400':
+          $ref: "#/components/responses/BadRequest"
+        '401':
+          $ref: "#/components/responses/Unauthorized"
+        '403':
+          $ref: "#/components/responses/Forbidden"
+        '404':
+          $ref: "#/components/responses/NotFound"
+        '409':
+          $ref: "#/components/responses/Conflict"
+        '500':
+          $ref: "#/components/responses/ServerError"
+  /classes/{classId}/members/{studentId}:
+    patch:
+      tags: [Class]
+      summary: 退出或恢复班级成员
+      operationId: class.updateMemberStatus
+      x-owner: A
+      x-uc: UC-05
+      parameters:
+      - $ref: "#/components/parameters/ClassId"
+      - $ref: "#/components/parameters/StudentId"
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: "#/components/schemas/ClassMemberStatusRequest"
+      responses:
+        '200':
+          description: 成功
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/ClassMemberResponse"
         '400':
           $ref: "#/components/responses/BadRequest"
         '401':
@@ -974,19 +1128,30 @@ paths:
   /documents/{docId}/comparison:
     get:
       tags: [Adjudication]
-      summary: 多版本比对（M0 占位）
+      summary: 多版本标注比对（命题轮与关系轮共用）
+      description: 取该文书各标注版本，逐条目给出各版本取值并标记是否分歧；仅本文书的裁定责任人可调用
       operationId: adjudication.compare
       x-owner: C
       x-uc: UC-13
       parameters:
       - $ref: "#/components/parameters/DocId"
+      - name: round
+        in: query
+        required: false
+        description: 指定比对轮次；缺省取该文书最新轮次
+        schema: {type: integer, format: int32, minimum: 1}
+      - name: includeUnchanged
+        in: query
+        required: false
+        description: 为 true 时一并返回各版本取值一致的条目
+        schema: {type: boolean, default: false}
       responses:
         '200':
           description: 成功
           content:
             application/json:
               schema:
-                $ref: "#/components/schemas/ApiResponse"
+                $ref: "#/components/schemas/ComparisonResponse"
         '400':
           $ref: "#/components/responses/BadRequest"
         '401':
@@ -1002,7 +1167,8 @@ paths:
   /documents/{docId}/adjudications:
     post:
       tags: [Adjudication]
-      summary: 提交命题/关系裁定（M0 占位）
+      summary: 提交一轮裁定
+      description: 命题轮（UC-14）与关系轮（UC-15）复用本接口，用 itemType 区分；expectedRound 与当前轮次不符返回 409
       operationId: adjudication.decide
       x-owner: C
       x-uc: UC-14
@@ -1013,14 +1179,14 @@ paths:
         content:
           application/json:
             schema:
-              $ref: "#/components/schemas/ObjectBody"
+              $ref: "#/components/schemas/AdjudicationRequest"
       responses:
         '200':
           description: 成功
           content:
             application/json:
               schema:
-                $ref: "#/components/schemas/ApiResponse"
+                $ref: "#/components/schemas/AdjudicationResponse"
         '400':
           $ref: "#/components/responses/BadRequest"
         '401':
@@ -1036,19 +1202,26 @@ paths:
   /documents/{docId}/freeze:
     post:
       tags: [Adjudication]
-      summary: 冻结定稿（M0 占位）
+      summary: 冻结定稿
+      description: 生成不可变快照并写 freeze_snapshot；已冻结的文书再次冻结返回 409 且业务码 4002
       operationId: adjudication.freeze
       x-owner: C
       x-uc: UC-16
       parameters:
       - $ref: "#/components/parameters/DocId"
+      requestBody:
+        required: false
+        content:
+          application/json:
+            schema:
+              $ref: "#/components/schemas/FreezeRequest"
       responses:
         '200':
           description: 成功
           content:
             application/json:
               schema:
-                $ref: "#/components/schemas/ApiResponse"
+                $ref: "#/components/schemas/FreezeResponse"
         '400':
           $ref: "#/components/responses/BadRequest"
         '401':
@@ -1064,7 +1237,8 @@ paths:
   /documents/{docId}/exports:
     post:
       tags: [Export]
-      summary: 创建导出任务（M0 占位）
+      summary: 创建导出任务
+      description: 六种格式可多选；任务异步入队，先返回 PENDING，再轮询导出记录
       operationId: export.create
       x-owner: C
       x-uc: UC-17
@@ -1075,14 +1249,14 @@ paths:
         content:
           application/json:
             schema:
-              $ref: "#/components/schemas/ObjectBody"
+              $ref: "#/components/schemas/ExportCreateRequest"
       responses:
         '200':
           description: 成功
           content:
             application/json:
               schema:
-                $ref: "#/components/schemas/ApiResponse"
+                $ref: "#/components/schemas/ExportTaskResponse"
         '400':
           $ref: "#/components/responses/BadRequest"
         '401':
@@ -1098,7 +1272,8 @@ paths:
   /exports/{exportId}:
     get:
       tags: [Export]
-      summary: 查询导出记录与下载地址（M0 占位）
+      summary: 查询导出记录与下载地址
+      description: 导出任务状态 PENDING/RUNNING/DONE/FAILED；DONE 时返回 fileUrl 与 fileSize
       operationId: export.get
       x-owner: C
       x-uc: UC-17
@@ -1110,7 +1285,7 @@ paths:
           content:
             application/json:
               schema:
-                $ref: "#/components/schemas/ApiResponse"
+                $ref: "#/components/schemas/ExportRecordResponse"
         '400':
           $ref: "#/components/responses/BadRequest"
         '401':
@@ -1126,7 +1301,8 @@ paths:
   /quality/stats:
     get:
       tags: [Quality]
-      summary: 质量统计（M0 占位）
+      summary: 标注质量统计
+      description: 一致率等于匹配项数除以统一文本总项数，保留两位小数；样本量小于 10 时不展示百分比
       operationId: quality.stats
       x-owner: C
       x-uc: UC-18
@@ -1143,13 +1319,18 @@ paths:
         in: query
         required: false
         schema: {type: string, format: date}
+      - name: dimension
+        in: query
+        required: false
+        description: 统计维度，缺省 TASK
+        schema: {type: string, enum: [DOC, TASK, ANNOTATOR], default: TASK}
       responses:
         '200':
           description: 成功
           content:
             application/json:
               schema:
-                $ref: "#/components/schemas/ApiResponse"
+                $ref: "#/components/schemas/QualityStatsResponse"
         '400':
           $ref: "#/components/responses/BadRequest"
         '401':
@@ -1499,6 +1680,11 @@ components:
       schema: {type: integer, format: int64}
     ClassId:
       name: classId
+      in: path
+      required: true
+      schema: {type: integer, format: int64}
+    StudentId:
+      name: studentId
       in: path
       required: true
       schema: {type: integer, format: int64}
@@ -2043,7 +2229,7 @@ components:
       properties:
         loginName: {type: string, maxLength: 64}
         password: {type: string, format: password, minLength: 8, maxLength: 64}
-        roleCode: {type: string, enum: [ADM, ANN, ADJ, TCH, STU], description: 多角色账号指定本次进入角色}
+        roleCode: {type: string, enum: [ADMIN, ANNOTATOR, ADJUDICATOR, TEACHER, STUDENT], description: 多角色账号指定本次进入角色}
     AuthUser:
       type: object
       properties:
@@ -2051,14 +2237,14 @@ components:
         loginName: {type: string}
         displayName: {type: string}
         userType: {type: string, enum: [A, N, J, T, S]}
-        roles: {type: array, items: {type: string, enum: [ADM, ANN, ADJ, TCH, STU]}}
+        roles: {type: array, items: {type: string, enum: [ADMIN, ANNOTATOR, ADJUDICATOR, TEACHER, STUDENT]}}
     LoginResult:
       type: object
       required: [token, expiresAt, activeRole, user]
       properties:
         token: {type: string}
         expiresAt: {type: string, format: date-time}
-        activeRole: {type: string, enum: [ADM, ANN, ADJ, TCH, STU]}
+        activeRole: {type: string, enum: [ADMIN, ANNOTATOR, ADJUDICATOR, TEACHER, STUDENT]}
         user: {$ref: "#/components/schemas/AuthUser"}
     TaskCreateRequest:
       type: object
@@ -2090,6 +2276,7 @@ components:
         status: {type: string, enum: [DRAFT, ACTIVE, FROZEN, ARCHIVED]}
         guideVersion: {type: string}
         documentCount: {type: integer}
+        confirmedDocumentCount: {type: integer}
         annotatorCount: {type: integer}
         startAt: {type: string, format: date-time, nullable: true}
         endAt: {type: string, format: date-time, nullable: true}
@@ -2126,6 +2313,7 @@ components:
         charStart: {type: integer, nullable: true}
         charEnd: {type: integer, nullable: true}
         extractConfidence: {type: number, format: float, nullable: true}
+        extractMessage: {type: string, nullable: true}
         createdAt: {type: string, format: date-time}
     DocumentPage:
       type: object
@@ -2175,6 +2363,9 @@ components:
       properties:
         charStart: {type: integer, minimum: 0}
         charEnd: {type: integer, minimum: 1}
+        text:
+          type: string
+          description: 人工校正后的全文（可选，留空沿用解析文本）；仅写入文书副本，不修改原始文件
         note: {type: string, maxLength: 500}
     ExtractResponse:
       type: object
@@ -2191,6 +2382,9 @@ components:
             textPreview: {type: string}
             confidence: {type: number, format: float, nullable: true}
             extractStatus: {type: string, enum: [PENDING, PARSED, CONFIRMED, FAILED]}
+            text: {type: string, description: 文书全文（字符索引起点），供管理员确认或校正提取范围}
+            textFingerprint: {type: string, nullable: true}
+            extractMessage: {type: string, nullable: true}
             candidates:
               type: array
               items:
@@ -2204,10 +2398,10 @@ components:
       type: object
       required: [code, displayName, level, category]
       properties:
-        code: {type: string, maxLength: 32}
-        displayName: {type: string, maxLength: 64}
+        code: {type: string, maxLength: 20}
+        displayName: {type: string, maxLength: 100}
         level: {type: integer, enum: [1, 2]}
-        parentCode: {type: string, nullable: true, maxLength: 32}
+        parentCode: {type: string, nullable: true, maxLength: 20}
         category: {type: string, enum: [PROPOSITION, NON_PROPOSITION]}
         sortNo: {type: integer}
     LabelConfigRequest:
@@ -2288,6 +2482,18 @@ components:
         code: {type: integer, format: int32, example: 0}
         message: {type: string, example: 成功}
         data: {$ref: "#/components/schemas/AssignmentVO"}
+    AssignmentListResponse:
+      type: object
+      required: [code, message]
+      properties:
+        code: {type: integer, format: int32, example: 0}
+        message: {type: string, example: 成功}
+        data:
+          type: object
+          properties:
+            items:
+              type: array
+              items: {$ref: "#/components/schemas/AssignmentVO"}
     UserCreateRequest:
       type: object
       required: [loginName, displayName, userType, roleCodes]
@@ -2298,7 +2504,7 @@ components:
         roleCodes:
           type: array
           minItems: 1
-          items: {type: string, enum: [ADM, ANN, ADJ, TCH, STU]}
+          items: {type: string, enum: [ADMIN, ANNOTATOR, ADJUDICATOR, TEACHER, STUDENT]}
         initialPassword: {type: string, format: password, minLength: 8, maxLength: 64}
     UserStatusRequest:
       type: object
@@ -2316,7 +2522,7 @@ components:
         status: {type: string, enum: [ACTIVE, DISABLED, LOCKED]}
         roles:
           type: array
-          items: {type: string, enum: [ADM, ANN, ADJ, TCH, STU]}
+          items: {type: string, enum: [ADMIN, ANNOTATOR, ADJUDICATOR, TEACHER, STUDENT]}
         lastLoginAt: {type: string, format: date-time, nullable: true}
         createdAt: {type: string, format: date-time}
     UserPage:
@@ -2398,6 +2604,21 @@ components:
         status: {type: string, enum: [ACTIVE, LEFT]}
         joinedAt: {type: string, format: date-time}
         leftAt: {type: string, format: date-time, nullable: true}
+    ClassMemberStatusRequest:
+      type: object
+      required: [status]
+      properties:
+        status:
+          type: string
+          enum: [ACTIVE, LEFT]
+          description: ACTIVE 恢复在班；LEFT 退出班级，保留成员行
+    ClassMemberResponse:
+      type: object
+      required: [code, message]
+      properties:
+        code: {type: integer, format: int32, example: 0}
+        message: {type: string, example: 成功}
+        data: {$ref: "#/components/schemas/ClassMemberVO"}
     ClassMemberPage:
       type: object
       properties:
@@ -2412,3 +2633,201 @@ components:
         code: {type: integer, format: int32, example: 0}
         message: {type: string, example: 成功}
         data: {$ref: "#/components/schemas/ClassMemberPage"}
+    ComparisonResponse:
+      type: object
+      required: [code, message]
+      properties:
+        code: {type: integer, format: int32, example: 0}
+        message: {type: string, example: 成功}
+        data: {$ref: "#/components/schemas/ComparisonVO"}
+    ComparisonVO:
+      type: object
+      properties:
+        docId: {type: integer, format: int64}
+        docNo: {type: string, nullable: true, description: 文书编号，来自 res_document}
+        round: {type: integer, format: int32, description: 本次比对对应的裁定轮次}
+        versions:
+          type: array
+          items: {$ref: "#/components/schemas/ComparisonVersionVO"}
+        items:
+          type: array
+          description: 逐条目的多版本取值；includeUnchanged 为 false 时只含分歧条目
+          items: {$ref: "#/components/schemas/ComparisonItemVO"}
+        summary: {$ref: "#/components/schemas/ComparisonSummaryVO"}
+        computedAt: {type: string, format: date-time}
+    ComparisonVersionVO:
+      type: object
+      properties:
+        versionId: {type: integer, format: int64}
+        annotatorId: {type: integer, format: int64}
+        annotatorName: {type: string, nullable: true}
+        round: {type: integer, format: int32}
+        submittedAt: {type: string, format: date-time, nullable: true}
+    ComparisonItemVO:
+      type: object
+      properties:
+        itemKey: {type: string, maxLength: 64, description: 条目键；命题为命题标识，关系为关系标识}
+        itemType: {type: string, enum: [PROPOSITION, RELATION]}
+        conflict: {type: boolean, description: 各版本取值不完全一致时为 true}
+        forms:
+          type: array
+          description: 按 versions 顺序给出每个版本的取值，某版本缺该条目时 present 为 false
+          items: {$ref: "#/components/schemas/ComparisonFormVO"}
+    ComparisonFormVO:
+      type: object
+      properties:
+        versionId: {type: integer, format: int64}
+        present: {type: boolean}
+        text: {type: string, nullable: true, description: 命题文本，仅命题轮}
+        labelCode: {type: string, nullable: true, maxLength: 8, description: 要素类型编码，仅命题轮}
+        relationType: {type: string, enum: [S, A, J, M, I], nullable: true, description: 关系类型，仅关系轮}
+        subjectKey: {type: string, nullable: true, maxLength: 32, description: 起点命题键，仅关系轮}
+        objectKey: {type: string, nullable: true, maxLength: 32, description: 终点命题键，仅关系轮}
+    ComparisonSummaryVO:
+      type: object
+      properties:
+        totalItems: {type: integer, format: int32}
+        conflictItems: {type: integer, format: int32}
+        propositionConflicts: {type: integer, format: int32}
+        relationConflicts: {type: integer, format: int32}
+    AdjudicationRequest:
+      type: object
+      required: [itemType, decisions]
+      properties:
+        itemType: {type: string, enum: [PROPOSITION, RELATION], description: 命题轮 UC-14 用 PROPOSITION，关系轮 UC-15 用 RELATION}
+        expectedRound: {type: integer, format: int32, nullable: true, description: 乐观锁；与当前轮次不符返回 409}
+        decisions:
+          type: array
+          minItems: 1
+          maxItems: 200
+          items: {$ref: "#/components/schemas/AdjudicationDecisionItem"}
+    AdjudicationDecisionItem:
+      type: object
+      required: [itemKey, decision]
+      properties:
+        itemKey: {type: string, maxLength: 64}
+        decision: {type: string, enum: [SELECT_VERSION, MERGE, CREATE_NEW, EXCLUDE], description: 选某版本 / 合并 / 新建 / 剔除}
+        sourceVersionId: {type: integer, format: int64, nullable: true, description: SELECT_VERSION 时必填}
+        mergedText: {type: string, maxLength: 500, nullable: true, description: MERGE 时必填，合并后的命题文本}
+        labelCode: {type: string, maxLength: 8, nullable: true, description: 命题的要素类型编码，含 GM 子类型}
+        relationType: {type: string, enum: [S, A, J, M, I], nullable: true, description: 关系轮必填}
+        subjectKey: {type: string, maxLength: 32, nullable: true, description: 关系轮必填}
+        objectKey: {type: string, maxLength: 32, nullable: true, description: 关系轮必填}
+        comment: {type: string, maxLength: 500, nullable: true}
+    AdjudicationResponse:
+      type: object
+      required: [code, message]
+      properties:
+        code: {type: integer, format: int32, example: 0}
+        message: {type: string, example: 成功}
+        data: {$ref: "#/components/schemas/AdjudicationRoundVO"}
+    AdjudicationRoundVO:
+      type: object
+      properties:
+        docId: {type: integer, format: int64}
+        round: {type: integer, format: int32, description: 本轮裁定完成后推进到的轮次}
+        itemType: {type: string, enum: [PROPOSITION, RELATION]}
+        decidedCount: {type: integer, format: int32}
+        remainingCount: {type: integer, format: int32}
+        allDecided: {type: boolean, description: 两轮条目全部裁定完毕，可进入 UC-16 冻结}
+        updatedAt: {type: string, format: date-time}
+    FreezeRequest:
+      type: object
+      properties:
+        createStandardAnswer: {type: boolean, default: false, description: 冻结时一并生成标准答案版本}
+        comment: {type: string, maxLength: 500, nullable: true}
+    FreezeResponse:
+      type: object
+      required: [code, message]
+      properties:
+        code: {type: integer, format: int32, example: 0}
+        message: {type: string, example: 成功}
+        data: {$ref: "#/components/schemas/FreezeVO"}
+    FreezeVO:
+      type: object
+      properties:
+        freezeId: {type: integer, format: int64}
+        docId: {type: integer, format: int64}
+        round: {type: integer, format: int32}
+        snapshotHash: {type: string, maxLength: 64, description: 快照内容 SHA-256，用于校验不可变}
+        propositionCount: {type: integer, format: int32}
+        relationCount: {type: integer, format: int32}
+        frozenAt: {type: string, format: date-time}
+        taskStatus: {type: string, enum: [DRAFT, ACTIVE, FROZEN, ARCHIVED]}
+    ExportCreateRequest:
+      type: object
+      required: [formats]
+      properties:
+        formats:
+          type: array
+          minItems: 1
+          maxItems: 6
+          description: 可多选；ZIP 为打包全量
+          items: {type: string, enum: [JSON, XLSX, SVG, PNG, JPG, ZIP]}
+        scope: {type: string, enum: [DOCUMENT, TASK, STAT], default: DOCUMENT, description: 导出留痕范围，对应 res_export_log.scope；DOCUMENT 单文书 / TASK 任务批量 / STAT 统计报表}
+        fileName: {type: string, maxLength: 200, nullable: true, description: 缺省取原文书名，重名自动加序号}
+        includeRelationDiagram: {type: boolean, default: true}
+        guideVersion: {type: string, maxLength: 32, nullable: true, description: 缺省取任务绑定的指南版本}
+    ExportTaskResponse:
+      type: object
+      required: [code, message]
+      properties:
+        code: {type: integer, format: int32, example: 0}
+        message: {type: string, example: 成功}
+        data: {$ref: "#/components/schemas/ExportTaskVO"}
+    ExportTaskVO:
+      type: object
+      properties:
+        exportId: {type: integer, format: int64}
+        docId: {type: integer, format: int64}
+        status: {type: string, enum: [PENDING, RUNNING, DONE, FAILED]}
+        formats: {type: array, items: {type: string, enum: [JSON, XLSX, SVG, PNG, JPG, ZIP]}}
+        fileName: {type: string}
+        requestedAt: {type: string, format: date-time}
+    ExportRecordResponse:
+      type: object
+      required: [code, message]
+      properties:
+        code: {type: integer, format: int32, example: 0}
+        message: {type: string, example: 成功}
+        data: {$ref: "#/components/schemas/ExportRecordVO"}
+    ExportRecordVO:
+      type: object
+      properties:
+        exportId: {type: integer, format: int64}
+        docId: {type: integer, format: int64}
+        status: {type: string, enum: [PENDING, RUNNING, DONE, FAILED]}
+        formats: {type: array, items: {type: string, enum: [JSON, XLSX, SVG, PNG, JPG, ZIP]}}
+        fileName: {type: string}
+        fileUrl: {type: string, nullable: true, description: DONE 时返回的下载地址}
+        fileSize: {type: integer, format: int64, nullable: true}
+        sha256: {type: string, nullable: true, description: 导出文件的 SHA-256，便于核对一致性}
+        failureReason: {type: string, nullable: true}
+        exportedAt: {type: string, format: date-time}
+        expiresAt: {type: string, format: date-time, nullable: true}
+    QualityStatsResponse:
+      type: object
+      required: [code, message]
+      properties:
+        code: {type: integer, format: int32, example: 0}
+        message: {type: string, example: 成功}
+        data: {$ref: "#/components/schemas/QualityStatsVO"}
+    QualityStatsVO:
+      type: object
+      properties:
+        dimension: {type: string, enum: [DOC, TASK, ANNOTATOR]}
+        taskId: {type: integer, format: int64, nullable: true}
+        from: {type: string, format: date, nullable: true}
+        to: {type: string, format: date, nullable: true}
+        computedAt: {type: string, format: date-time}
+        items: {type: array, items: {$ref: "#/components/schemas/QualityStatItemVO"}}
+    QualityStatItemVO:
+      type: object
+      properties:
+        docId: {type: integer, format: int64, nullable: true}
+        annotatorIds: {type: array, items: {type: integer, format: int64}}
+        propositionAgreement: {type: number, format: double, nullable: true, description: 0~1 两位小数；样本不足时为 null}
+        relationAgreement: {type: number, format: double, nullable: true}
+        itemAgreement: {type: number, format: double, nullable: true, description: 命题与关系合并口径}
+        sampleSize: {type: integer, format: int32, description: 参与统计的条目总数}
+        comparable: {type: boolean, description: 样本量不少于 10 时为 true，否则不展示百分比}

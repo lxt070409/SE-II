@@ -12,19 +12,23 @@ const emit = defineEmits<{
 const argElements = [
   { code: 'SF', name: '个别事实判断', tone: 'sf', note: '针对本案具体事实的认定或陈述' },
   { code: 'GF', name: '一般事实判断', tone: 'gf', note: '经验法则、交易习惯或一般事实规律' },
-  { code: 'SM', name: '个别规范判断', tone: 'sm', note: '针对本案当事人的权利义务或法律评价' },
+  { code: 'SM', name: '实质理由', tone: 'sm', note: '针对本案法律评价的实质理由；合同解释归 SM-C' },
   { code: 'SM-C', name: '合同及合同解释', tone: 'sm', note: 'v1.2 归入 SM 子类，不归 GM-C' },
-  { code: 'GM-L', name: '一般规范·法条', tone: 'gm', note: '法律、司法解释的直接引用或完全转述' },
-  { code: 'GM-I', name: '一般规范·法理', tone: 'gm', note: '对法条的解释变动或学理规范判断' },
+  { code: 'GM', name: '形式理由', tone: 'gm', note: '一般规范的运用，必须选择二级子类' },
+  { code: 'GM-L', name: '法律条文', tone: 'gm', note: '法律、司法解释的直接引用或完全转述' },
+  { code: 'GM-I', name: '法律解释', tone: 'gm', note: '对法条的解释变动或学理规范判断' },
+  { code: 'GM-U', name: '习惯与行业惯例', tone: 'gm' },
+  { code: 'GM-M', name: '道德与价值观念', tone: 'gm' },
+  { code: 'GM-O', name: '其他', tone: 'gm' },
 ];
 
 const nonArgElements = [
   { code: 'IS', name: '争议焦点', tone: 'is' },
-  { code: 'AS', name: '态度声明', tone: 'non' },
-  { code: 'SS', name: '总结性陈述', tone: 'non' },
-  { code: 'JG', name: '判决依据', tone: 'non' },
-  { code: 'JD', name: '判决结果', tone: 'non' },
-  { code: 'Non-O', name: '其他非论证', tone: 'non' },
+  { code: 'AS', name: '主张', tone: 'non' },
+  { code: 'SS', name: '支持性陈述', tone: 'non' },
+  { code: 'JG', name: '裁判结论', tone: 'non' },
+  { code: 'JD', name: '裁判理由说明', tone: 'non' },
+  { code: 'Non-O', name: '其他非论证单元', tone: 'non' },
 ];
 
 const relations = [

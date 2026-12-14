@@ -32,6 +32,17 @@ public enum ErrorCode {
     DUPLICATE_LOGIN_NAME(2011, HttpStatus.CONFLICT, "登录名已存在"),
     DOCUMENT_PARSE_FAILED(2012, HttpStatus.UNPROCESSABLE_ENTITY, "文书解析失败"),
     TASK_NO_GENERATE_FAILED(2013, HttpStatus.INTERNAL_SERVER_ERROR, "任务号生成失败"),
+    UNSUPPORTED_FILE_TYPE(2014, HttpStatus.BAD_REQUEST, "不支持的文书文件类型"),
+    FILE_TOO_LARGE(2015, HttpStatus.PAYLOAD_TOO_LARGE, "文件超过大小限制"),
+    DUPLICATE_DOCUMENT(2016, HttpStatus.CONFLICT, "同一任务已存在相同案号与版本的文书"),
+    ROLE_INVALID(2017, HttpStatus.BAD_REQUEST, "用户角色不合法"),
+    ASSIGNMENT_ROLE_MISMATCH(2018, HttpStatus.BAD_REQUEST, "被分配人不具备对应角色"),
+    CLASS_MEMBER_NOT_FOUND(2019, HttpStatus.NOT_FOUND, "班级成员不存在"),
+    LABEL_CONFIG_FROZEN(2020, HttpStatus.CONFLICT, "任务已发布，标签配置不可修改"),
+    EXTRACT_TEXT_EMPTY(2021, HttpStatus.BAD_REQUEST, "文书正文不能为空"),
+    CLASS_TEACHER_INVALID(2022, HttpStatus.BAD_REQUEST, "班级负责教师不存在或不具备教师角色"),
+    CLASS_MEMBER_ROLE_INVALID(2023, HttpStatus.BAD_REQUEST, "被添加用户不具备学生角色"),
+    ASSIGNMENT_NOT_FOUND(2024, HttpStatus.NOT_FOUND, "分配不存在"),
 
     // 30xx 标注域
     ANNOTATION_VERSION_CONFLICT(3001, HttpStatus.CONFLICT, "版本已更新，请刷新"),

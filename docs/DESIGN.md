@@ -65,8 +65,8 @@
 - **论证要素（可作关系端点）**：
   - `SF`（个别事实判断）：`--tag-sf-fg` / `--tag-sf-bg` / `--tag-sf-border`（天青蓝）
   - `GF`（一般事实判断）：`--tag-gf-fg` / `--tag-gf-bg` / `--tag-gf-border`（靛紫）
-  - `SM` / `SM-C`（个别规范判断 / 合同及解释）：`--tag-sm-fg` / `--tag-sm-bg` / `--tag-sm-border`（翡翠绿）
-  - `GM-L` / `GM-I`（一般规范判断·法条 / 法理）：`--tag-gm-fg` / `--tag-gm-bg` / `--tag-gm-border`（琥珀金）
+  - `SM` / `SM-C`（实质理由 / 合同及合同解释）：`--tag-sm-fg` / `--tag-sm-bg` / `--tag-sm-border`（翡翠绿）
+  - `GM`（形式理由，必选二级）及其 `GM-L` 法律条文 / `GM-I` 法律解释 / `GM-U` 习惯与行业惯例 / `GM-M` 道德与价值观念 / `GM-O` 其他：`--tag-gm-fg` / `--tag-gm-bg` / `--tag-gm-border`（琥珀金）
 - **非论证要素（6 类：`IS` / `AS` / `SS` / `JG` / `JD` / `Non-O`）**：
   - 默认使用中性灰紫/雾灰 token（`--tag-is-*`、`--tag-non-*`），在关系选择与论证图示中按 `REQ-ANN-0404` 置灰并排除为关系端点。
 - **五类论证关系与 SVG 固定图元（对齐 `REQ-ANN-0501` / `REQ-ANN-0508`）**：

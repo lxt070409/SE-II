@@ -1,0 +1,81 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<!DOCTYPE mapper PUBLIC "-//mybatis.org//DTD Mapper 3.0//EN" "http://mybatis.org/dtd/mybatis-3-mapper.dtd">
+<mapper namespace="com.xilitai.user.mapper.UserMapper">
+
+  <sql id="UserColumns">
+    u.user_id, u.login_name, u.display_name, u.user_type, u.status, u.email, u.phone,
+    u.last_login_at, u.created_at, u.updated_at
+  </sql>
+
+  <sql id="UserFilter">
+    <where>
+      <if test="roleCode != null and roleCode != ''">
+        AND EXISTS (SELECT 1 FROM sys_user_role r WHERE r.user_id = u.user_id
+                    AND r.role_code = #{roleCode} AND r.revoked_at IS NULL)
+      </if>
+      <if test="status != null and status != ''">AND u.status = #{status}</if>
+      <if test="keyword != null and keyword != ''">
+        AND (u.login_name LIKE CONCAT('%', #{keyword}, '%')
+          OR u.display_name LIKE CONCAT('%', #{keyword}, '%'))
+      </if>
+    </where>
+  </sql>
+
+  <select id="list" resultType="com.xilitai.user.model.User">
+    SELECT <include refid="UserColumns"/> FROM sys_user u
+    <include refid="UserFilter"/>
+    ORDER BY u.user_id ASC
+    LIMIT #{offset}, #{size}
+  </select>
+
+  <select id="count" resultType="long">
+    SELECT COUNT(*) FROM sys_user u
+    <include refid="UserFilter"/>
+  </select>
+
+  <select id="findById" resultType="com.xilitai.user.model.User">
+    SELECT <include refid="UserColumns"/> FROM sys_user u WHERE u.user_id = #{userId}
+  </select>
+
+  <select id="findByLoginName" resultType="com.xilitai.user.model.User">
+    SELECT <include refid="UserColumns"/> FROM sys_user u WHERE u.login_name = #{loginName}
+  </select>
+
+  <insert id="insert" parameterType="com.xilitai.user.model.User" useGeneratedKeys="true" keyProperty="userId">
+    INSERT INTO sys_user (login_name, display_name, user_type, status)
+    VALUES (#{loginName}, #{displayName}, #{userType}, #{status})
+  </insert>
+
+  <update id="updateStatus">
+    UPDATE sys_user SET status = #{status}, updated_at = CURRENT_TIMESTAMP(3) WHERE user_id = #{userId}
+  </update>
+
+  <select id="countByLoginName" resultType="long">
+    SELECT COUNT(*) FROM sys_user WHERE login_name = #{loginName}
+  </select>
+
+  <select id="listRolesByUserId" resultType="com.xilitai.user.model.UserRoleRow">
+    SELECT user_id, role_code FROM sys_user_role
+    WHERE user_id = #{userId} AND revoked_at IS NULL
+    ORDER BY user_role_id ASC
+  </select>
+
+  <select id="listRolesByUserIds" resultType="com.xilitai.user.model.UserRoleRow">
+    SELECT user_id, role_code FROM sys_user_role
+    WHERE revoked_at IS NULL AND user_id IN
+    <foreach collection="userIds" item="id" open="(" separator="," close=")">#{id}</foreach>
+    ORDER BY user_role_id ASC
+  </select>
+
+  <insert id="batchInsertRoles">
+    INSERT INTO sys_user_role (user_id, role_code, granted_by) VALUES
+    <foreach collection="roleCodes" item="roleCode" separator=",">
+      (#{userId}, #{roleCode}, #{grantedBy})
+    </foreach>
+  </insert>
+
+  <select id="countActiveRole" resultType="long">
+    SELECT COUNT(*) FROM sys_user_role
+    WHERE user_id = #{userId} AND role_code = #{roleCode} AND revoked_at IS NULL
+  </select>
+</mapper>

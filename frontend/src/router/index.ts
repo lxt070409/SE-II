@@ -18,20 +18,38 @@ const routes: RouteRecordRaw[] = [
   {
     path: '/admin/tasks',
     name: 'admin-tasks',
-    component: () => import('@/views/admin/AdminPlaceholderView.vue'),
+    component: () => import('@/views/admin/TaskListView.vue'),
     meta: { title: '任务管理', roles: ['ADMIN'] },
+  },
+  {
+    path: '/admin/tasks/new',
+    name: 'admin-task-new',
+    component: () => import('@/views/admin/TaskWizardView.vue'),
+    meta: { title: '新建任务', roles: ['ADMIN'] },
+  },
+  {
+    path: '/admin/tasks/:taskId',
+    name: 'admin-task-detail',
+    component: () => import('@/views/admin/TaskDetailView.vue'),
+    meta: { title: '任务详情', roles: ['ADMIN'] },
   },
   {
     path: '/admin/users',
     name: 'admin-users',
-    component: () => import('@/views/admin/AdminPlaceholderView.vue'),
+    component: () => import('@/views/admin/UserAdminView.vue'),
     meta: { title: '用户管理', roles: ['ADMIN'] },
   },
   {
     path: '/admin/classes',
     name: 'admin-classes',
-    component: () => import('@/views/admin/AdminPlaceholderView.vue'),
+    component: () => import('@/views/admin/ClassAdminView.vue'),
     meta: { title: '班级与成员', roles: ['ADMIN'] },
+  },
+  {
+    path: '/my-tasks',
+    name: 'my-tasks',
+    component: () => import('@/views/MyTasksView.vue'),
+    meta: { title: '我的任务', roles: ['ADMIN', 'ANNOTATOR'] },
   },
   {
     path: '/workbench',
