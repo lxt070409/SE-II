@@ -33,12 +33,12 @@ const roleShortcuts = computed(() => {
       { to: '/admin/classes', label: '班级与成员', tag: 'UC-05' },
     ],
     ANNOTATOR: [
-      { to: '/workbench', label: '进入标注工作台', tag: 'UC-07～11' },
-      { to: '/workbench/documents/demo-01', label: '示例文书工作台', tag: '组件联调' },
+      { to: '/workbench/documents/101?taskId=1', label: '进入标注工作台', tag: 'UC-07～11' },
+      { to: '/workbench', label: '默认文书工作台', tag: 'MSW 联调' },
     ],
     ADJUDICATOR: [
       { to: '/adjudication', label: '待裁定清单', tag: 'UC-12' },
-      { to: '/adjudication/demo-01', label: '进入裁定工作区', tag: 'UC-13～16' },
+      { to: '/adjudication/101', label: '进入裁定工作区', tag: 'UC-13～16' },
     ],
     TEACHER: [],
     STUDENT: [],

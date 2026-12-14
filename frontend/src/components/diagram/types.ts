@@ -1,31 +1,17 @@
 /**
- * SVG 论证图示数据模型（与 B 域嵌套/集合关系契约对齐）
- * 正式布局与交互引擎将在 M2（UC-10）落地。
+ * SVG 论证图示数据模型：直接复用 OpenAPI 自动生成的强类型，避免手写漂移。
  */
 
-export type RelationType = 'S' | 'A' | 'J' | 'M' | 'I';
+export type {
+  AnnotationProposition,
+  AnnotationRef,
+  AnnotationRelation,
+  DirectedAnnotationRelation,
+  IdentityAnnotationRelation,
+} from '@/api/generated';
 
-export type EndpointKind = 'PROPOSITION' | 'RELATION';
-
-export interface RelationEndpointRef {
-  kind: EndpointKind;
-  id: string;
-}
-
-export interface DiagramPropositionNode {
-  id: string;
-  code: string;
-  labelCode: string;
-  text: string;
-  segmentId: string;
-  nonArgumentative?: boolean;
-}
-
-export interface DiagramRelationItem {
-  id: string;
-  code: string;
-  type: RelationType;
-  fromRef?: RelationEndpointRef;
-  toRef?: RelationEndpointRef;
-  memberRefs?: RelationEndpointRef[];
-}
+export {
+  AnnotationRef as AnnotationRefNamespace,
+  DirectedAnnotationRelation as DirectedRelationNamespace,
+  IdentityAnnotationRelation as IdentityRelationNamespace,
+} from '@/api/generated';

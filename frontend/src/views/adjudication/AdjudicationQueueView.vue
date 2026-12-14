@@ -1,0 +1,290 @@
+<script setup lang="ts">
+import { computed, onMounted, ref } from 'vue';
+import { GlassCard, GuideDrawer, useToast } from '@/components';
+import { AnnotationRound } from '@/api/generated';
+import { getAnnotationMockController } from '@/mocks/annotationMockBridge';
+import { useAnnotationStore } from '@/stores/annotation';
+
+const store = useAnnotationStore();
+const toast = useToast();
+
+const taskIdInput = ref('');
+const causeInput = ref('');
+const guideOpen = ref(false);
+const mockCtrl = computed(() => getAnnotationMockController());
+const unavailableSim = ref(mockCtrl.value?.isUnavailable() ?? false);
+
+async function queryQueue(page = 1): Promise<void> {
+  const parsedTask = taskIdInput.value.trim() ? Number(taskIdInput.value.trim()) : undefined;
+  await store.fetchAdjudicationQueue({
+    page,
+    size: store.queueSize,
+    taskId: parsedTask,
+    cause: causeInput.value.trim() || undefined,
+  });
+}
+
+function resetFilters(): void {
+  taskIdInput.value = '';
+  causeInput.value = '';
+  void queryQueue(1);
+}
+
+function toggleUnavailable(): void {
+  const ctrl = mockCtrl.value;
+  if (!ctrl) return;
+  unavailableSim.value = !unavailableSim.value;
+  ctrl.setUnavailable(unavailableSim.value);
+  toast.info(unavailableSim.value ? '已开启 501/3005 模拟' : '已恢复 MSW 正常列表');
+  void queryQueue(1);
+}
+
+onMounted(() => {
+  void queryQueue(1);
+});
+</script>
+
+<template>
+  <main class="queue-page">
+    <header class="queue-topbar">
+      <div>
+        <p class="queue-eyebrow">P2 / P3 交接 · UC-12 待裁定清单（adjudicationQueue.list）</p>
+        <h1>待裁定文书队列</h1>
+      </div>
+      <div class="queue-actions">
+        <button type="button" class="xl-btn xl-btn--sm" @click="guideOpen = true">指南速查</button>
+        <button v-if="mockCtrl" type="button" class="xl-btn xl-btn--sm" @click="toggleUnavailable">
+          {{ unavailableSim ? '关闭 501 模拟' : '模拟 501/3005' }}
+        </button>
+        <RouterLink to="/" class="xl-btn xl-btn--ghost xl-btn--sm">返回首页</RouterLink>
+      </div>
+    </header>
+
+    <GlassCard title="筛选条件" subtitle="仅列出当前裁定者分配范围内的待裁定轮次" variant="subtle" padding="sm">
+      <form class="filter-bar" @submit.prevent="queryQueue(1)">
+        <label class="filter-field">
+          <span>任务 ID</span>
+          <input v-model="taskIdInput" type="number" min="1" placeholder="全部任务" />
+        </label>
+        <label class="filter-field filter-field--wide">
+          <span>案由 / 案号关键词</span>
+          <input v-model="causeInput" type="text" placeholder="如：买卖合同、苏01民初" />
+        </label>
+        <div class="filter-btns">
+          <button type="submit" class="xl-btn xl-btn--primary xl-btn--sm">查询</button>
+          <button type="button" class="xl-btn xl-btn--sm" @click="resetFilters">重置</button>
+        </div>
+      </form>
+    </GlassCard>
+
+    <GlassCard
+      :title="`待裁定清单（共 ${store.queueTotal} 条）`"
+      subtitle="点击右侧按钮进入该文书的冲突裁定工作区（UC-13～16）"
+      variant="elevated"
+    >
+      <p v-if="store.queueError" class="queue-error" role="alert">{{ store.queueError }}</p>
+      <p v-else-if="store.queueLoading" class="queue-empty">正在加载待裁定清单…</p>
+      <p v-else-if="store.queueItems.length === 0" class="queue-empty">当前筛选条件下暂无待裁定文书。</p>
+
+      <div v-else class="table-wrap">
+        <table class="queue-table">
+          <thead>
+            <tr>
+              <th>任务 / 文书</th>
+              <th>案号</th>
+              <th>案由</th>
+              <th>当前轮次</th>
+              <th>统一文本版本</th>
+              <th>提交进度</th>
+              <th>最近提交时间</th>
+              <th>操作</th>
+            </tr>
+          </thead>
+          <tbody>
+            <tr v-for="item in store.queueItems" :key="`${item.taskId}-${item.docId}-${item.round}`">
+              <td class="mono">#{{ item.taskId }} / #{{ item.docId }}</td>
+              <td class="mono">{{ item.caseNo || '—' }}</td>
+              <td>{{ item.cause }}</td>
+              <td>
+                <span class="round-pill">
+                  {{ item.round === AnnotationRound.RELATION ? '关系轮' : '命题轮' }}
+                </span>
+              </td>
+              <td class="mono">{{ item.uniformTextVersion || '待对齐' }}</td>
+              <td>
+                <span
+                  class="progress-pill"
+                  :class="{ 'progress-pill--ready': item.submittedCount >= item.assignedCount }"
+                >
+                  {{ item.submittedCount }} / {{ item.assignedCount }}
+                </span>
+              </td>
+              <td class="mono">{{ item.latestSubmittedAt }}</td>
+              <td>
+                <RouterLink :to="`/adjudication/${item.docId}`" class="xl-btn xl-btn--primary xl-btn--sm">
+                  进入裁定
+                </RouterLink>
+              </td>
+            </tr>
+          </tbody>
+        </table>
+      </div>
+    </GlassCard>
+
+    <GuideDrawer v-model="guideOpen" />
+  </main>
+</template>
+
+<style scoped>
+.queue-page {
+  max-width: var(--page-max);
+  margin: 0 auto;
+  padding: var(--space-6) var(--space-5) var(--space-8);
+  display: grid;
+  gap: var(--space-5);
+}
+
+.queue-topbar {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  justify-content: space-between;
+  gap: var(--space-4);
+  padding: var(--space-4) var(--space-5);
+  border-radius: var(--radius-lg);
+  border: 1px solid var(--border-glass);
+  background: var(--surface-glass);
+  backdrop-filter: blur(var(--blur-md));
+  -webkit-backdrop-filter: blur(var(--blur-md));
+  box-shadow: var(--shadow-glass-sm);
+}
+
+.queue-eyebrow {
+  margin: 0 0 4px;
+  font-family: var(--font-mono);
+  font-size: 11px;
+  letter-spacing: 0.12em;
+  color: var(--brand-600);
+}
+
+.queue-topbar h1 {
+  margin: 0;
+  font-family: var(--font-serif);
+  font-size: var(--text-xl);
+  color: var(--brand-900);
+}
+
+.queue-actions {
+  display: flex;
+  flex-wrap: wrap;
+  gap: var(--space-2);
+}
+
+.filter-bar {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: flex-end;
+  gap: var(--space-3);
+}
+
+.filter-field {
+  display: grid;
+  gap: 4px;
+  font-size: var(--text-xs);
+  color: var(--text-secondary);
+}
+
+.filter-field input {
+  width: 140px;
+  padding: 6px 10px;
+  border-radius: var(--radius-md);
+  border: 1px solid var(--border-glass-strong);
+  background: var(--surface-solid);
+  font-size: var(--text-sm);
+}
+
+.filter-field--wide input {
+  width: 240px;
+}
+
+.filter-btns {
+  display: flex;
+  gap: var(--space-2);
+}
+
+.queue-error {
+  margin: 0;
+  padding: var(--space-3);
+  border-radius: var(--radius-md);
+  border: 1px solid var(--semantic-danger-border);
+  background: var(--semantic-danger-bg);
+  color: var(--semantic-danger);
+  font-size: var(--text-sm);
+}
+
+.queue-empty {
+  margin: 0;
+  padding: var(--space-6);
+  text-align: center;
+  color: var(--text-muted);
+  font-size: var(--text-sm);
+}
+
+.table-wrap {
+  overflow-x: auto;
+}
+
+.queue-table {
+  width: 100%;
+  border-collapse: collapse;
+  font-size: var(--text-sm);
+}
+
+.queue-table th {
+  text-align: left;
+  padding: 10px 12px;
+  border-bottom: 1px solid var(--border-glass-strong);
+  color: var(--brand-900);
+  font-size: var(--text-xs);
+  font-weight: 600;
+  white-space: nowrap;
+}
+
+.queue-table td {
+  padding: 11px 12px;
+  border-bottom: 1px solid var(--border-subtle);
+  color: var(--text-primary);
+  vertical-align: middle;
+}
+
+.mono {
+  font-family: var(--font-mono);
+  font-size: var(--text-xs);
+}
+
+.round-pill {
+  padding: 2px 8px;
+  border-radius: var(--radius-pill);
+  border: 1px solid var(--brand-200);
+  background: var(--brand-100);
+  color: var(--brand-700);
+  font-size: var(--text-xs);
+  font-weight: 600;
+}
+
+.progress-pill {
+  padding: 2px 8px;
+  border-radius: var(--radius-pill);
+  border: 1px solid var(--semantic-warning-border);
+  background: var(--semantic-warning-bg);
+  color: var(--semantic-warning);
+  font-family: var(--font-mono);
+  font-size: var(--text-xs);
+}
+
+.progress-pill--ready {
+  border-color: var(--semantic-success-border);
+  background: var(--semantic-success-bg);
+  color: var(--semantic-success);
+}
+</style>
