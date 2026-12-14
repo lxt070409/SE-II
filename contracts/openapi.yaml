@@ -715,6 +715,41 @@ paths:
           $ref: "#/components/responses/Conflict"
         '500':
           $ref: "#/components/responses/ServerError"
+  /classes/{classId}/members/{studentId}:
+    patch:
+      tags: [Class]
+      summary: 退出或恢复班级成员
+      operationId: class.updateMemberStatus
+      x-owner: A
+      x-uc: UC-05
+      parameters:
+      - $ref: "#/components/parameters/ClassId"
+      - $ref: "#/components/parameters/StudentId"
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: "#/components/schemas/ClassMemberStatusRequest"
+      responses:
+        '200':
+          description: 成功
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/ClassMemberResponse"
+        '400':
+          $ref: "#/components/responses/BadRequest"
+        '401':
+          $ref: "#/components/responses/Unauthorized"
+        '403':
+          $ref: "#/components/responses/Forbidden"
+        '404':
+          $ref: "#/components/responses/NotFound"
+        '409':
+          $ref: "#/components/responses/Conflict"
+        '500':
+          $ref: "#/components/responses/ServerError"
   /tasks/{taskId}/documents/{docId}/workbench:
     get:
       tags: [Annotation]
@@ -1584,6 +1619,11 @@ components:
       in: path
       required: true
       schema: {type: integer, format: int64}
+    StudentId:
+      name: studentId
+      in: path
+      required: true
+      schema: {type: integer, format: int64}
     AssignmentId:
       name: assignmentId
       in: path
@@ -2015,6 +2055,21 @@ components:
         status: {type: string, enum: [ACTIVE, LEFT]}
         joinedAt: {type: string, format: date-time}
         leftAt: {type: string, format: date-time, nullable: true}
+    ClassMemberStatusRequest:
+      type: object
+      required: [status]
+      properties:
+        status:
+          type: string
+          enum: [ACTIVE, LEFT]
+          description: ACTIVE 恢复在班；LEFT 退出班级，保留成员行
+    ClassMemberResponse:
+      type: object
+      required: [code, message]
+      properties:
+        code: {type: integer, format: int32, example: 0}
+        message: {type: string, example: 成功}
+        data: {$ref: "#/components/schemas/ClassMemberVO"}
     ClassMemberPage:
       type: object
       properties:
