@@ -4,7 +4,6 @@ import {
   AnnotationRound,
   AnnotationSubmissionIssue,
   DirectedAnnotationRelation,
-  IdentityAnnotationRelation,
   LabelConfigItem,
   SubmissionStatus,
   type AdjudicationQueueItem,
@@ -18,10 +17,12 @@ import {
   type SubmitAnnotationRequest,
   type WithdrawAnnotationRequest,
 } from '@/api/generated';
+import { validateRelationsGraph } from '@/utils/relationGraph';
 import { validateSegmentsCoverage } from '@/utils/segmentation';
 import { registerAnnotationMockController } from './annotationMockBridge';
 
 interface MockDocumentDraft {
+  userId: number;
   taskId: number;
   docId: number;
   caseNo: string;
@@ -31,6 +32,8 @@ interface MockDocumentDraft {
   docVersion: string;
   uniformTextVersion: string;
   textSnapshot: string;
+  charStart: number;
+  charEnd: number;
   round: AnnotationRound;
   version: number;
   updatedBy: number;
@@ -41,16 +44,38 @@ interface MockDocumentDraft {
   segments: AnnotationSegment[];
   propositions: AnnotationProposition[];
   relations: AnnotationRelation[];
-  latestSubmission: AnnotationSubmission | null;
+  submissions: AnnotationSubmission[];
 }
+
+interface MockQueueEntry {
+  taskId: number;
+  docId: number;
+  caseNo: string | null;
+  cause: string;
+  round: AnnotationRound;
+  uniformTextVersion: string | null;
+  assignedCount: number;
+  activeSubmitters: Set<number>;
+  latestSubmittedAt: string;
+}
+
+const ID_PATTERN = /^[A-Za-z0-9_-]{1,64}$/;
+const MOCK_USER_IDS: Record<string, number> = {
+  admin: 1,
+  annotator: 2,
+  adjudicator: 3,
+  teacher: 4,
+  student: 5,
+};
 
 const DEFAULT_LABELS: LabelConfigItem[] = [
   { code: 'SF', displayName: '个别事实判断', level: LabelConfigItem.level._1, parentCode: null, category: LabelConfigItem.category.PROPOSITION, sortNo: 1 },
   { code: 'GF', displayName: '一般事实判断', level: LabelConfigItem.level._1, parentCode: null, category: LabelConfigItem.category.PROPOSITION, sortNo: 2 },
   { code: 'SM', displayName: '个别规范判断', level: LabelConfigItem.level._1, parentCode: null, category: LabelConfigItem.category.PROPOSITION, sortNo: 3 },
   { code: 'SM-C', displayName: '合同及合同解释', level: LabelConfigItem.level._2, parentCode: 'SM', category: LabelConfigItem.category.PROPOSITION, sortNo: 4 },
-  { code: 'GM-L', displayName: '一般规范·法条', level: LabelConfigItem.level._2, parentCode: 'GM', category: LabelConfigItem.category.PROPOSITION, sortNo: 5 },
-  { code: 'GM-I', displayName: '一般规范·法理', level: LabelConfigItem.level._2, parentCode: 'GM', category: LabelConfigItem.category.PROPOSITION, sortNo: 6 },
+  { code: 'GM', displayName: '一般规范判断', level: LabelConfigItem.level._1, parentCode: null, category: LabelConfigItem.category.PROPOSITION, sortNo: 5 },
+  { code: 'GM-L', displayName: '一般规范·法条', level: LabelConfigItem.level._2, parentCode: 'GM', category: LabelConfigItem.category.PROPOSITION, sortNo: 6 },
+  { code: 'GM-I', displayName: '一般规范·法理', level: LabelConfigItem.level._2, parentCode: 'GM', category: LabelConfigItem.category.PROPOSITION, sortNo: 7 },
   { code: 'IS', displayName: '争议焦点', level: LabelConfigItem.level._1, parentCode: null, category: LabelConfigItem.category.NON_PROPOSITION, sortNo: 11 },
   { code: 'AS', displayName: '态度声明', level: LabelConfigItem.level._1, parentCode: null, category: LabelConfigItem.category.NON_PROPOSITION, sortNo: 12 },
   { code: 'SS', displayName: '总结性陈述', level: LabelConfigItem.level._1, parentCode: null, category: LabelConfigItem.category.NON_PROPOSITION, sortNo: 13 },
@@ -59,7 +84,16 @@ const DEFAULT_LABELS: LabelConfigItem[] = [
   { code: 'Non-O', displayName: '其他非论证', level: LabelConfigItem.level._1, parentCode: null, category: LabelConfigItem.category.NON_PROPOSITION, sortNo: 16 },
 ];
 
-function buildInitialDraft(taskId = 1, docId = 101): MockDocumentDraft {
+function extractUserId(request: Request): number {
+  const auth = request.headers.get('Authorization') ?? '';
+  const match = auth.match(/^Bearer\s+mock\.([A-Za-z0-9_-]+)\./);
+  if (match && match[1] in MOCK_USER_IDS) {
+    return MOCK_USER_IDS[match[1]];
+  }
+  return 2;
+}
+
+function buildInitialDraft(userId: number, taskId: number, docId: number): MockDocumentDraft {
   const rawClauses = [
     '本案争议焦点在于被告逾期交货是否构成根本违约。',
     '原告与被告签订的《设备买卖合同》系双方真实意思表示，合法有效，其中约定“标的物应于十日内交付验收”。',
@@ -69,9 +103,15 @@ function buildInitialDraft(taskId = 1, docId = 101): MockDocumentDraft {
     '综上，本院对原告要求被告承担违约责任的诉讼请求予以支持。',
   ];
 
-  const textSnapshot = rawClauses.join('');
+  // Doc 103 预留非零起始偏移样例，验证工作台 [charStart, charEnd) 兼容性
+  const prefix = docId === 103 ? '（文书头部摘要）' : '';
+  const bodyText = rawClauses.join('');
+  const textSnapshot = prefix + bodyText;
+  const rangeStart = prefix.length;
+  const rangeEnd = textSnapshot.length;
+
   const segments: AnnotationSegment[] = [];
-  let cursor = 0;
+  let cursor = rangeStart;
   rawClauses.forEach((clause, idx) => {
     const start = cursor;
     const end = cursor + clause.length;
@@ -83,70 +123,77 @@ function buildInitialDraft(taskId = 1, docId = 101): MockDocumentDraft {
     { id: 'prop_1', code: 'P1', segmentId: 'seg_1', text: rawClauses[0], labelCode: 'IS', subLabelCode: null },
     { id: 'prop_2', code: 'P2', segmentId: 'seg_2', text: rawClauses[1], labelCode: 'SM', subLabelCode: 'SM-C' },
     { id: 'prop_3', code: 'P3', segmentId: 'seg_3', text: rawClauses[2], labelCode: 'SF', subLabelCode: null },
-    { id: 'prop_4', code: 'P4', segmentId: 'seg_4', text: rawClauses[3], labelCode: 'GM-L', subLabelCode: null },
+    { id: 'prop_4', code: 'P4', segmentId: 'seg_4', text: rawClauses[3], labelCode: 'GM', subLabelCode: 'GM-L' },
     { id: 'prop_5', code: 'P5', segmentId: 'seg_5', text: rawClauses[4], labelCode: 'SM', subLabelCode: null },
     { id: 'prop_6', code: 'P6', segmentId: 'seg_6', text: rawClauses[5], labelCode: 'AS', subLabelCode: null },
   ];
 
-  const relations: AnnotationRelation[] = [
-    {
-      id: 'rel_1',
-      code: 'R1',
-      type: DirectedAnnotationRelation.type.J,
-      fromRef: { kind: AnnotationRef.kind.PROPOSITION, id: 'prop_2' },
-      toRef: { kind: AnnotationRef.kind.PROPOSITION, id: 'prop_3' },
-    },
-    {
-      id: 'rel_2',
-      code: 'R2',
-      type: DirectedAnnotationRelation.type.M,
-      fromRef: { kind: AnnotationRef.kind.PROPOSITION, id: 'prop_4' },
-      toRef: { kind: AnnotationRef.kind.RELATION, id: 'rel_1' },
-    },
-    {
-      id: 'rel_3',
-      code: 'R3',
-      type: DirectedAnnotationRelation.type.S,
-      fromRef: { kind: AnnotationRef.kind.RELATION, id: 'rel_2' },
-      toRef: { kind: AnnotationRef.kind.PROPOSITION, id: 'prop_5' },
-    },
-  ];
+  // Doc 101（及奇数 docId）默认命题轮；Doc 102（及偶数 docId）默认关系轮（命题已冻结）
+  const isRelationRound = docId % 2 === 0;
+  const relations: AnnotationRelation[] = isRelationRound
+    ? [
+        {
+          id: 'rel_1',
+          code: 'R1',
+          type: DirectedAnnotationRelation.type.J,
+          fromRef: { kind: AnnotationRef.kind.PROPOSITION, id: 'prop_2' },
+          toRef: { kind: AnnotationRef.kind.PROPOSITION, id: 'prop_3' },
+        },
+        {
+          id: 'rel_2',
+          code: 'R2',
+          type: DirectedAnnotationRelation.type.M,
+          fromRef: { kind: AnnotationRef.kind.PROPOSITION, id: 'prop_4' },
+          toRef: { kind: AnnotationRef.kind.RELATION, id: 'rel_1' },
+        },
+        {
+          id: 'rel_3',
+          code: 'R3',
+          type: DirectedAnnotationRelation.type.S,
+          fromRef: { kind: AnnotationRef.kind.RELATION, id: 'rel_2' },
+          toRef: { kind: AnnotationRef.kind.PROPOSITION, id: 'prop_5' },
+        },
+      ]
+    : [];
 
   return {
+    userId,
     taskId,
     docId,
-    caseNo: '(2026)苏01民初101号',
-    cause: '买卖合同纠纷',
-    assignmentId: 5001,
+    caseNo: `(2026)苏01民初${docId}号`,
+    cause: docId === 102 ? '民间借贷纠纷' : '买卖合同纠纷',
+    assignmentId: 5000 + docId,
     guideVersion: 'v1.2',
     docVersion: 'v1',
-    uniformTextVersion: 'ut-2026-01',
+    uniformTextVersion: `ut-2026-${String(docId).padStart(2, '0')}`,
     textSnapshot,
-    round: AnnotationRound.RELATION,
+    charStart: rangeStart,
+    charEnd: rangeEnd,
+    round: isRelationRound ? AnnotationRound.RELATION : AnnotationRound.PROPOSITION,
     version: 3,
-    updatedBy: 2,
+    updatedBy: userId,
     updatedAt: new Date().toISOString(),
     readOnly: false,
-    relationsEditable: true,
+    relationsEditable: isRelationRound,
     labels: DEFAULT_LABELS.map((item) => ({ ...item })),
     segments,
     propositions,
     relations,
-    latestSubmission: null,
+    submissions: [],
   };
 }
 
-function buildInitialQueue(): AdjudicationQueueItem[] {
-  return [
+function buildInitialQueueMap(): Map<string, MockQueueEntry> {
+  const entries: MockQueueEntry[] = [
     {
       taskId: 1,
       docId: 101,
       caseNo: '(2026)苏01民初101号',
       cause: '买卖合同纠纷',
       round: AnnotationRound.PROPOSITION,
-      uniformTextVersion: 'ut-2026-01',
-      submittedCount: 2,
+      uniformTextVersion: 'ut-2026-101',
       assignedCount: 2,
+      activeSubmitters: new Set([101, 102]),
       latestSubmittedAt: '2026-12-14T09:30:00+08:00',
     },
     {
@@ -155,9 +202,9 @@ function buildInitialQueue(): AdjudicationQueueItem[] {
       caseNo: '(2026)苏01民初102号',
       cause: '民间借贷纠纷',
       round: AnnotationRound.RELATION,
-      uniformTextVersion: 'ut-2026-02',
-      submittedCount: 2,
+      uniformTextVersion: 'ut-2026-102',
       assignedCount: 3,
+      activeSubmitters: new Set([101, 102]),
       latestSubmittedAt: '2026-12-14T11:15:00+08:00',
     },
     {
@@ -166,26 +213,43 @@ function buildInitialQueue(): AdjudicationQueueItem[] {
       caseNo: '(2026)苏01民终088号',
       cause: '建设工程施工合同纠纷',
       round: AnnotationRound.PROPOSITION,
-      uniformTextVersion: 'ut-2026-03',
-      submittedCount: 3,
+      uniformTextVersion: 'ut-2026-201',
       assignedCount: 3,
+      activeSubmitters: new Set([101, 102, 103]),
       latestSubmittedAt: '2026-12-14T14:20:00+08:00',
     },
   ];
+  const map = new Map<string, MockQueueEntry>();
+  for (const e of entries) {
+    map.set(queueKey(e.taskId, e.docId, e.round), e);
+  }
+  return map;
 }
 
-const drafts = new Map<number, MockDocumentDraft>();
-let queueItems: AdjudicationQueueItem[] = buildInitialQueue();
+const drafts = new Map<string, MockDocumentDraft>();
+const activeTaskByUserDoc = new Map<string, number>();
+let queueMap = buildInitialQueueMap();
 let nextSubmissionId = 9001;
 let simulateUnavailable = false;
 
-function getOrCreateDraft(docId: number, taskId = 1): MockDocumentDraft {
-  const existing = drafts.get(docId);
-  if (existing) {
-    return existing;
-  }
-  const created = buildInitialDraft(taskId, docId);
-  drafts.set(docId, created);
+function draftKey(userId: number, taskId: number, docId: number): string {
+  return `${userId}:${taskId}:${docId}`;
+}
+
+function queueKey(taskId: number, docId: number, round: AnnotationRound): string {
+  return `${taskId}:${docId}:${round}`;
+}
+
+function resolveTaskIdForUserDoc(userId: number, docId: number): number {
+  return activeTaskByUserDoc.get(`${userId}:${docId}`) ?? 1;
+}
+
+function getOrCreateDraft(userId: number, taskId: number, docId: number): MockDocumentDraft {
+  const key = draftKey(userId, taskId, docId);
+  const existing = drafts.get(key);
+  if (existing) return existing;
+  const created = buildInitialDraft(userId, taskId, docId);
+  drafts.set(key, created);
   return created;
 }
 
@@ -198,7 +262,7 @@ function fail(code: number, message: string, status: number, data: unknown = nul
 }
 
 function unavailableResponse() {
-  return fail(3005, '标注接口在 M1 尚未开放持久化（模拟 501）', 501);
+  return fail(3005, '标注域业务服务尚未开放（模拟 501）', 501);
 }
 
 function versionConflictResponse(draft: MockDocumentDraft) {
@@ -209,75 +273,65 @@ function versionConflictResponse(draft: MockDocumentDraft) {
   });
 }
 
-function detectRelationErrors(
-  relations: AnnotationRelation[],
-  propositions: AnnotationProposition[],
-): { code: number; message: string } | null {
-  const propIds = new Set(propositions.map((p) => p.id));
-  const relIds = new Set(relations.map((r) => r.id));
+function getNonPropositionCodes(labels: LabelConfigItem[]): Set<string> {
+  return new Set(
+    labels
+      .filter((l) => l.category === LabelConfigItem.category.NON_PROPOSITION)
+      .map((l) => l.code),
+  );
+}
 
-  const exists = (ref: AnnotationRef): boolean =>
-    ref.kind === AnnotationRef.kind.PROPOSITION ? propIds.has(ref.id) : relIds.has(ref.id);
-
-  const adj = new Map<string, string[]>();
-  const addEdge = (fromKey: string, toKey: string) => {
-    const list = adj.get(fromKey) ?? [];
-    list.push(toKey);
-    adj.set(fromKey, list);
-  };
-
-  for (const rel of relations) {
-    const selfKey = `R:${rel.id}`;
-    if (rel.type === IdentityAnnotationRelation.type.I) {
-      if (!Array.isArray(rel.memberRefs) || rel.memberRefs.length < 2) {
-        return { code: 9002, message: `同一关系 ${rel.code} 至少需要两个成员` };
-      }
-      const seen = new Set<string>();
-      for (const m of rel.memberRefs) {
-        if (!exists(m)) {
-          return { code: 9002, message: `关系 ${rel.code} 引用了不存在的端点 ${m.id}` };
-        }
-        const key = `${m.kind === AnnotationRef.kind.PROPOSITION ? 'P' : 'R'}:${m.id}`;
-        if (key === selfKey) {
-          return { code: 3002, message: `关系 ${rel.code} 存在自环引用` };
-        }
-        if (seen.has(key)) {
-          return { code: 9002, message: `同一关系 ${rel.code} 存在重复成员` };
-        }
-        seen.add(key);
-        addEdge(selfKey, key);
-      }
-    } else {
-      if (!exists(rel.fromRef) || !exists(rel.toRef)) {
-        return { code: 9002, message: `关系 ${rel.code} 引用了不存在的端点` };
-      }
-      const fromKey = `${rel.fromRef.kind === AnnotationRef.kind.PROPOSITION ? 'P' : 'R'}:${rel.fromRef.id}`;
-      const toKey = `${rel.toRef.kind === AnnotationRef.kind.PROPOSITION ? 'P' : 'R'}:${rel.toRef.id}`;
-      if (fromKey === toKey || fromKey === selfKey || toKey === selfKey) {
-        return { code: 3002, message: `关系 ${rel.code} 存在自环` };
-      }
-      addEdge(fromKey, toKey);
-      if (rel.fromRef.kind === AnnotationRef.kind.RELATION) addEdge(selfKey, fromKey);
-      if (rel.toRef.kind === AnnotationRef.kind.RELATION) addEdge(selfKey, toKey);
-    }
+function validateLabelPair(
+  labels: LabelConfigItem[],
+  labelCode: string | null,
+  subLabelCode: string | null,
+): string | null {
+  if (labelCode === null) {
+    return subLabelCode === null ? null : '未选择一级标签时不允许设置二级子标签';
   }
+  const primary = labels.find((l) => l.code === labelCode && l.level === LabelConfigItem.level._1);
+  if (!primary) {
+    return `非法的一级标签：${labelCode}`;
+  }
+  if (subLabelCode === null) return null;
+  const sub = labels.find(
+    (l) => l.code === subLabelCode && l.level === LabelConfigItem.level._2 && l.parentCode === labelCode,
+  );
+  return sub ? null : `二级子标签 ${subLabelCode} 不属于 ${labelCode}`;
+}
 
-  const state = new Map<string, number>();
-  const hasCycle = (node: string): boolean => {
-    state.set(node, 1);
-    for (const next of adj.get(node) ?? []) {
-      const st = state.get(next) ?? 0;
-      if (st === 1) return true;
-      if (st === 0 && hasCycle(next)) return true;
-    }
-    state.set(node, 2);
-    return false;
-  };
+function validatePropositionsList(
+  propositions: unknown,
+  draft: MockDocumentDraft,
+): string | null {
+  if (!Array.isArray(propositions)) return 'propositions 必须为数组';
+  const segIds = new Set(draft.segments.map((s) => s.id));
+  const seenIds = new Set<string>();
+  const seenSegIds = new Set<string>();
 
-  for (const node of adj.keys()) {
-    if ((state.get(node) ?? 0) === 0 && hasCycle(node)) {
-      return { code: 3002, message: '关系图存在有向环或嵌套依赖环，已阻断保存' };
+  for (const raw of propositions) {
+    if (!raw || typeof raw !== 'object') return '命题条目必须为对象';
+    const prop = raw as Partial<AnnotationProposition>;
+    if (typeof prop.id !== 'string' || !ID_PATTERN.test(prop.id)) return '命题 id 非法';
+    if (seenIds.has(prop.id)) return `命题 ID 重复：${prop.id}`;
+    seenIds.add(prop.id);
+
+    if (typeof prop.code !== 'string' || prop.code.trim().length === 0 || prop.code.length > 32) {
+      return `命题 ${prop.id} 的 code 非法`;
     }
+    if (typeof prop.segmentId !== 'string' || !segIds.has(prop.segmentId)) {
+      return `命题 ${prop.code} 引用了不存在的片段 ${String(prop.segmentId)}`;
+    }
+    if (seenSegIds.has(prop.segmentId)) {
+      return `片段 ${prop.segmentId} 被多个命题重复绑定`;
+    }
+    seenSegIds.add(prop.segmentId);
+
+    if (typeof prop.text !== 'string') return `命题 ${prop.code} 的 text 必须为字符串`;
+    if (prop.labelCode !== null && typeof prop.labelCode !== 'string') return `命题 ${prop.code} 的 labelCode 非法`;
+    if (prop.subLabelCode !== null && typeof prop.subLabelCode !== 'string') return `命题 ${prop.code} 的 subLabelCode 非法`;
+    const lblErr = validateLabelPair(draft.labels, prop.labelCode ?? null, prop.subLabelCode ?? null);
+    if (lblErr) return `命题 ${prop.code}：${lblErr}`;
   }
   return null;
 }
@@ -287,47 +341,88 @@ function collectSubmissionIssues(
   round: AnnotationRound,
 ): AnnotationSubmissionIssue[] {
   const issues: AnnotationSubmissionIssue[] = [];
-  const segErr = validateSegmentsCoverage(draft.segments, draft.textSnapshot.length);
+  const segErr = validateSegmentsCoverage(draft.segments, draft.textSnapshot, {
+    rangeStart: draft.charStart,
+    rangeEnd: draft.charEnd,
+    checkQuoteProtect: true,
+  });
   if (segErr) {
     issues.push({ kind: AnnotationSubmissionIssue.kind.SEGMENT, id: null, message: segErr });
   }
+
+  const segIds = new Set(draft.segments.map((s) => s.id));
   for (const prop of draft.propositions) {
+    if (!segIds.has(prop.segmentId)) {
+      issues.push({
+        kind: AnnotationSubmissionIssue.kind.PROPOSITION,
+        id: prop.id,
+        message: `命题 ${prop.code} 绑定了不存在的片段 ${prop.segmentId}`,
+      });
+    }
     if (!prop.labelCode) {
       issues.push({
         kind: AnnotationSubmissionIssue.kind.PROPOSITION,
         id: prop.id,
         message: `命题 ${prop.code} 尚未选择要素标签`,
       });
+    } else {
+      const lblErr = validateLabelPair(draft.labels, prop.labelCode, prop.subLabelCode);
+      if (lblErr) {
+        issues.push({
+          kind: AnnotationSubmissionIssue.kind.PROPOSITION,
+          id: prop.id,
+          message: `命题 ${prop.code}：${lblErr}`,
+        });
+      }
     }
   }
-  if (round === AnnotationRound.RELATION && draft.relations.length === 0) {
-    issues.push({
-      kind: AnnotationSubmissionIssue.kind.RELATION,
-      id: null,
-      message: '关系轮提交前至少需建立一条论证关系',
+
+  if (round === AnnotationRound.RELATION) {
+    if (draft.relations.length === 0) {
+      issues.push({
+        kind: AnnotationSubmissionIssue.kind.RELATION,
+        id: null,
+        message: '关系轮提交前至少需建立一条论证关系',
+      });
+    }
+    const relErr = validateRelationsGraph(draft.relations, {
+      propositions: draft.propositions,
+      nonPropositionCodes: getNonPropositionCodes(draft.labels),
     });
-  }
-  const relErr = detectRelationErrors(draft.relations, draft.propositions);
-  if (relErr) {
-    issues.push({
-      kind: AnnotationSubmissionIssue.kind.RELATION,
-      id: null,
-      message: relErr.message,
-    });
+    if (relErr) {
+      issues.push({
+        kind: AnnotationSubmissionIssue.kind.RELATION,
+        id: null,
+        message: relErr.message,
+      });
+    }
   }
   return issues;
 }
 
-/** 仅供 DEV 联调面板使用：模拟他人并发写入导致服务端 version + 1，以真实触发 409 / 3001 */
-export function simulateRemoteVersionBump(docId: number): number {
-  const draft = getOrCreateDraft(docId);
+function parsePositiveInt(raw: string | readonly string[] | undefined): number | null {
+  const n = Number(raw);
+  return Number.isInteger(n) && n >= 1 ? n : null;
+}
+
+function isValidVersion(v: unknown): v is number {
+  return typeof v === 'number' && Number.isInteger(v) && v >= 0;
+}
+
+function isValidRound(r: unknown): r is AnnotationRound {
+  return r === AnnotationRound.PROPOSITION || r === AnnotationRound.RELATION;
+}
+
+/** 仅供 DEV 联调面板与回归测试使用：模拟他人并发写入导致服务端 version + 1 */
+export function simulateRemoteVersionBump(docId: number, taskId?: number, userId = 2): number {
+  const resolvedTask = taskId ?? resolveTaskIdForUserDoc(userId, docId);
+  const draft = getOrCreateDraft(userId, resolvedTask, docId);
   draft.version += 1;
   draft.updatedBy = 99;
   draft.updatedAt = new Date().toISOString();
   return draft.version;
 }
 
-/** 仅供 DEV 联调面板使用：切换模拟 501 / 3005（M1 后端空壳状态） */
 export function setSimulateAnnotationUnavailable(enabled: boolean): void {
   simulateUnavailable = enabled;
 }
@@ -336,30 +431,32 @@ export function isSimulateAnnotationUnavailable(): boolean {
   return simulateUnavailable;
 }
 
-/** 仅供 DEV 联调面板使用：重置所有标注 Mock 数据 */
 export function resetAnnotationMockState(): void {
   drafts.clear();
-  queueItems = buildInitialQueue();
+  activeTaskByUserDoc.clear();
+  queueMap = buildInitialQueueMap();
+  nextSubmissionId = 9001;
   simulateUnavailable = false;
 }
 
 registerAnnotationMockController({
-  bumpVersion: simulateRemoteVersionBump,
+  bumpVersion: (docId: number, taskId?: number) => simulateRemoteVersionBump(docId, taskId),
   setUnavailable: setSimulateAnnotationUnavailable,
   isUnavailable: isSimulateAnnotationUnavailable,
   reset: resetAnnotationMockState,
 });
 
 export const annotationHandlers = [
-  http.get('/api/v1/tasks/:taskId/documents/:docId/workbench', async ({ params }) => {
-    await delay(140);
+  http.get('/api/v1/tasks/:taskId/documents/:docId/workbench', async ({ params, request }) => {
+    await delay(100);
     if (simulateUnavailable) return unavailableResponse();
-    const taskId = Number(params.taskId);
-    const docId = Number(params.docId);
-    if (!Number.isInteger(taskId) || taskId < 1 || !Number.isInteger(docId) || docId < 1) {
-      return fail(9002, 'taskId 或 docId 必须为正整数', 400);
-    }
-    const draft = getOrCreateDraft(docId, taskId);
+    const taskId = parsePositiveInt(params.taskId);
+    const docId = parsePositiveInt(params.docId);
+    if (!taskId || !docId) return fail(9002, 'taskId 或 docId 必须为正整数', 400);
+
+    const userId = extractUserId(request);
+    activeTaskByUserDoc.set(`${userId}:${docId}`, taskId);
+    const draft = getOrCreateDraft(userId, taskId, docId);
     return ok({
       taskId: draft.taskId,
       docId: draft.docId,
@@ -368,8 +465,8 @@ export const annotationHandlers = [
       docVersion: draft.docVersion,
       uniformTextVersion: draft.uniformTextVersion,
       textSnapshot: draft.textSnapshot,
-      charStart: 0,
-      charEnd: draft.textSnapshot.length,
+      charStart: draft.charStart,
+      charEnd: draft.charEnd,
       round: draft.round,
       version: draft.version,
       readOnly: draft.readOnly,
@@ -381,93 +478,139 @@ export const annotationHandlers = [
     });
   }),
 
-  http.get('/api/v1/documents/:docId/segments', async ({ params }) => {
-    await delay(100);
+  http.get('/api/v1/documents/:docId/segments', async ({ params, request }) => {
+    await delay(80);
     if (simulateUnavailable) return unavailableResponse();
-    const draft = getOrCreateDraft(Number(params.docId));
+    const docId = parsePositiveInt(params.docId);
+    if (!docId) return fail(9002, 'docId 非法', 400);
+    const userId = extractUserId(request);
+    const draft = getOrCreateDraft(userId, resolveTaskIdForUserDoc(userId, docId), docId);
     return ok({ version: draft.version, segments: draft.segments });
   }),
 
   http.put('/api/v1/documents/:docId/segments', async ({ params, request }) => {
-    await delay(160);
+    await delay(110);
     if (simulateUnavailable) return unavailableResponse();
-    const draft = getOrCreateDraft(Number(params.docId));
-    if (draft.readOnly) return fail(2002, '当前轮次已提交进入只读态，请先撤回', 409);
-    const body = (await request.json()) as Partial<SaveSegmentsRequest>;
-    if (typeof body.expectedVersion !== 'number' || body.expectedVersion < 0 || !Array.isArray(body.segments)) {
+    const docId = parsePositiveInt(params.docId);
+    if (!docId) return fail(9002, 'docId 非法', 400);
+
+    const userId = extractUserId(request);
+    const draft = getOrCreateDraft(userId, resolveTaskIdForUserDoc(userId, docId), docId);
+    if (draft.readOnly || draft.round === AnnotationRound.RELATION) {
+      return fail(2002, '当前轮次或提交状态禁止修改切分', 409);
+    }
+
+    const body = (await request.json().catch(() => null)) as Partial<SaveSegmentsRequest> | null;
+    if (!body || !isValidVersion(body.expectedVersion) || !Array.isArray(body.segments)) {
       return fail(9002, '缺少有效的 expectedVersion 或 segments', 400);
     }
-    const segErr = validateSegmentsCoverage(body.segments, draft.textSnapshot.length);
+    const segErr = validateSegmentsCoverage(body.segments, draft.textSnapshot, {
+      rangeStart: draft.charStart,
+      rangeEnd: draft.charEnd,
+      checkQuoteProtect: true,
+    });
     if (segErr) return fail(3003, segErr, 400);
     if (body.expectedVersion !== draft.version) return versionConflictResponse(draft);
 
-    draft.segments = body.segments;
+    draft.segments = body.segments.map((s) => ({ ...s }));
     draft.version += 1;
-    draft.updatedBy = 2;
+    draft.updatedBy = userId;
     draft.updatedAt = new Date().toISOString();
     return ok({ version: draft.version, segments: draft.segments });
   }),
 
-  http.get('/api/v1/documents/:docId/propositions', async ({ params }) => {
-    await delay(100);
+  http.get('/api/v1/documents/:docId/propositions', async ({ params, request }) => {
+    await delay(80);
     if (simulateUnavailable) return unavailableResponse();
-    const draft = getOrCreateDraft(Number(params.docId));
+    const docId = parsePositiveInt(params.docId);
+    if (!docId) return fail(9002, 'docId 非法', 400);
+    const userId = extractUserId(request);
+    const draft = getOrCreateDraft(userId, resolveTaskIdForUserDoc(userId, docId), docId);
     return ok({ version: draft.version, propositions: draft.propositions });
   }),
 
   http.put('/api/v1/documents/:docId/propositions', async ({ params, request }) => {
-    await delay(160);
+    await delay(110);
     if (simulateUnavailable) return unavailableResponse();
-    const draft = getOrCreateDraft(Number(params.docId));
-    if (draft.readOnly) return fail(2002, '当前轮次已提交进入只读态，请先撤回', 409);
-    const body = (await request.json()) as Partial<SavePropositionsRequest>;
-    if (typeof body.expectedVersion !== 'number' || body.expectedVersion < 0 || !Array.isArray(body.propositions)) {
+    const docId = parsePositiveInt(params.docId);
+    if (!docId) return fail(9002, 'docId 非法', 400);
+
+    const userId = extractUserId(request);
+    const draft = getOrCreateDraft(userId, resolveTaskIdForUserDoc(userId, docId), docId);
+    if (draft.readOnly || draft.round === AnnotationRound.RELATION) {
+      return fail(2002, '当前轮次或提交状态禁止修改命题', 409);
+    }
+
+    const body = (await request.json().catch(() => null)) as Partial<SavePropositionsRequest> | null;
+    if (!body || !isValidVersion(body.expectedVersion) || !Array.isArray(body.propositions)) {
       return fail(9002, '缺少有效的 expectedVersion 或 propositions', 400);
     }
+    const propErr = validatePropositionsList(body.propositions, draft);
+    if (propErr) return fail(9002, propErr, 400);
     if (body.expectedVersion !== draft.version) return versionConflictResponse(draft);
 
-    draft.propositions = body.propositions;
+    draft.propositions = body.propositions.map((p) => ({ ...p }));
     draft.version += 1;
-    draft.updatedBy = 2;
+    draft.updatedBy = userId;
     draft.updatedAt = new Date().toISOString();
     return ok({ version: draft.version, propositions: draft.propositions });
   }),
 
-  http.get('/api/v1/documents/:docId/relations', async ({ params }) => {
-    await delay(100);
+  http.get('/api/v1/documents/:docId/relations', async ({ params, request }) => {
+    await delay(80);
     if (simulateUnavailable) return unavailableResponse();
-    const draft = getOrCreateDraft(Number(params.docId));
+    const docId = parsePositiveInt(params.docId);
+    if (!docId) return fail(9002, 'docId 非法', 400);
+    const userId = extractUserId(request);
+    const draft = getOrCreateDraft(userId, resolveTaskIdForUserDoc(userId, docId), docId);
     return ok({ version: draft.version, relations: draft.relations });
   }),
 
   http.put('/api/v1/documents/:docId/relations', async ({ params, request }) => {
-    await delay(160);
+    await delay(110);
     if (simulateUnavailable) return unavailableResponse();
-    const draft = getOrCreateDraft(Number(params.docId));
-    if (draft.readOnly) return fail(2002, '当前轮次已提交进入只读态，请先撤回', 409);
-    const body = (await request.json()) as Partial<SaveRelationsRequest>;
-    if (typeof body.expectedVersion !== 'number' || body.expectedVersion < 0 || !Array.isArray(body.relations)) {
+    const docId = parsePositiveInt(params.docId);
+    if (!docId) return fail(9002, 'docId 非法', 400);
+
+    const userId = extractUserId(request);
+    const draft = getOrCreateDraft(userId, resolveTaskIdForUserDoc(userId, docId), docId);
+    if (draft.readOnly || !draft.relationsEditable) {
+      return fail(2002, '当前轮次或只读状态禁止编辑关系', 409);
+    }
+
+    const body = (await request.json().catch(() => null)) as Partial<SaveRelationsRequest> | null;
+    if (!body || !isValidVersion(body.expectedVersion) || !Array.isArray(body.relations)) {
       return fail(9002, '缺少有效的 expectedVersion 或 relations', 400);
     }
-    const relErr = detectRelationErrors(body.relations, draft.propositions);
+    const relErr = validateRelationsGraph(body.relations, {
+      propositions: draft.propositions,
+      nonPropositionCodes: getNonPropositionCodes(draft.labels),
+    });
     if (relErr) return fail(relErr.code, relErr.message, 400);
     if (body.expectedVersion !== draft.version) return versionConflictResponse(draft);
 
     draft.relations = body.relations;
     draft.version += 1;
-    draft.updatedBy = 2;
+    draft.updatedBy = userId;
     draft.updatedAt = new Date().toISOString();
     return ok({ version: draft.version, relations: draft.relations });
   }),
 
   http.post('/api/v1/documents/:docId/submissions', async ({ params, request }) => {
-    await delay(180);
+    await delay(130);
     if (simulateUnavailable) return unavailableResponse();
-    const draft = getOrCreateDraft(Number(params.docId));
+    const docId = parsePositiveInt(params.docId);
+    if (!docId) return fail(9002, 'docId 非法', 400);
+
+    const userId = extractUserId(request);
+    const draft = getOrCreateDraft(userId, resolveTaskIdForUserDoc(userId, docId), docId);
+    const body = (await request.json().catch(() => null)) as Partial<SubmitAnnotationRequest> | null;
+    if (!body || !isValidVersion(body.expectedVersion) || !isValidRound(body.round)) {
+      return fail(9002, '缺少有效的 expectedVersion 或合法 round 枚举', 400);
+    }
     if (draft.readOnly) return fail(2002, '当前轮次已提交，请勿重复提交', 409);
-    const body = (await request.json()) as Partial<SubmitAnnotationRequest>;
-    if (typeof body.expectedVersion !== 'number' || !body.round) {
-      return fail(9002, '缺少 expectedVersion 或 round', 400);
+    if (body.round !== draft.round) {
+      return fail(2002, `当前工作台处于 ${draft.round} 轮，不可提交 ${body.round} 轮`, 409);
     }
     if (body.expectedVersion !== draft.version) return versionConflictResponse(draft);
 
@@ -483,28 +626,30 @@ export const annotationHandlers = [
       round: body.round,
       version: draft.version,
       status: SubmissionStatus.SUBMITTED,
-      submittedBy: 2,
+      submittedBy: userId,
       submittedAt: now,
     };
-    draft.latestSubmission = submission;
+    draft.submissions.push(submission);
     draft.readOnly = true;
     draft.version += 1;
+    draft.updatedBy = userId;
     draft.updatedAt = now;
 
-    const existingQueue = queueItems.find((item) => item.docId === draft.docId);
-    if (existingQueue) {
-      existingQueue.round = body.round;
-      existingQueue.latestSubmittedAt = now;
+    const qk = queueKey(draft.taskId, draft.docId, body.round);
+    const entry = queueMap.get(qk);
+    if (entry) {
+      entry.activeSubmitters.add(userId);
+      entry.latestSubmittedAt = now;
     } else {
-      queueItems.unshift({
+      queueMap.set(qk, {
         taskId: draft.taskId,
         docId: draft.docId,
         caseNo: draft.caseNo,
         cause: draft.cause,
         round: body.round,
         uniformTextVersion: draft.uniformTextVersion,
-        submittedCount: 1,
         assignedCount: 2,
+        activeSubmitters: new Set([userId]),
         latestSubmittedAt: now,
       });
     }
@@ -512,30 +657,51 @@ export const annotationHandlers = [
   }),
 
   http.post('/api/v1/documents/:docId/submissions/withdraw', async ({ params, request }) => {
-    await delay(160);
+    await delay(120);
     if (simulateUnavailable) return unavailableResponse();
-    const draft = getOrCreateDraft(Number(params.docId));
-    const body = (await request.json()) as Partial<WithdrawAnnotationRequest>;
-    if (typeof body.expectedVersion !== 'number' || typeof body.submissionId !== 'number') {
-      return fail(9002, '缺少 submissionId 或 expectedVersion', 400);
+    const docId = parsePositiveInt(params.docId);
+    if (!docId) return fail(9002, 'docId 非法', 400);
+
+    const userId = extractUserId(request);
+    const draft = getOrCreateDraft(userId, resolveTaskIdForUserDoc(userId, docId), docId);
+    const body = (await request.json().catch(() => null)) as Partial<WithdrawAnnotationRequest> | null;
+    if (
+      !body ||
+      !isValidVersion(body.expectedVersion) ||
+      typeof body.submissionId !== 'number' ||
+      !Number.isInteger(body.submissionId) ||
+      body.submissionId < 1
+    ) {
+      return fail(9002, '缺少有效的 submissionId 或 expectedVersion', 400);
     }
-    if (!draft.latestSubmission || draft.latestSubmission.submissionId !== body.submissionId) {
-      return fail(2004, '未找到可撤回的本人提交记录', 404);
+
+    const target = draft.submissions.find((s) => s.submissionId === body.submissionId);
+    if (!target) return fail(2004, '未找到指定的提交记录', 404);
+    if (target.submittedBy !== userId) return fail(1002, '仅允许撤回本人的提交记录', 403);
+    if (target.status !== SubmissionStatus.SUBMITTED) {
+      return fail(2002, `提交当前状态为 ${target.status}，不允许重复撤回`, 409);
     }
     if (body.expectedVersion !== draft.version) return versionConflictResponse(draft);
 
-    draft.latestSubmission = {
-      ...draft.latestSubmission,
-      status: SubmissionStatus.WITHDRAWN,
-    };
+    target.status = SubmissionStatus.WITHDRAWN;
     draft.readOnly = false;
     draft.version += 1;
+    draft.updatedBy = userId;
     draft.updatedAt = new Date().toISOString();
-    return ok({ submission: draft.latestSubmission, version: draft.version });
+
+    const qk = queueKey(draft.taskId, draft.docId, target.round);
+    const entry = queueMap.get(qk);
+    if (entry) {
+      entry.activeSubmitters.delete(userId);
+      if (entry.activeSubmitters.size === 0) {
+        queueMap.delete(qk);
+      }
+    }
+    return ok({ submission: { ...target }, version: draft.version });
   }),
 
   http.get('/api/v1/adjudication/queue', async ({ request }) => {
-    await delay(140);
+    await delay(100);
     if (simulateUnavailable) return unavailableResponse();
     const url = new URL(request.url);
     const page = Math.max(1, Number(url.searchParams.get('page') ?? 1) || 1);
@@ -543,7 +709,20 @@ export const annotationHandlers = [
     const taskIdParam = url.searchParams.get('taskId');
     const causeParam = (url.searchParams.get('cause') ?? '').trim();
 
-    let filtered = queueItems.slice();
+    let filtered: AdjudicationQueueItem[] = [...queueMap.values()]
+      .filter((entry) => entry.activeSubmitters.size > 0)
+      .map((entry) => ({
+        taskId: entry.taskId,
+        docId: entry.docId,
+        caseNo: entry.caseNo,
+        cause: entry.cause,
+        round: entry.round,
+        uniformTextVersion: entry.uniformTextVersion,
+        submittedCount: entry.activeSubmitters.size,
+        assignedCount: entry.assignedCount,
+        latestSubmittedAt: entry.latestSubmittedAt,
+      }));
+
     if (taskIdParam) {
       const targetTaskId = Number(taskIdParam);
       if (Number.isFinite(targetTaskId)) {
@@ -555,6 +734,7 @@ export const annotationHandlers = [
         (item) => item.cause.includes(causeParam) || (item.caseNo ?? '').includes(causeParam),
       );
     }
+
     const start = (page - 1) * size;
     return ok({
       items: filtered.slice(start, start + size),
