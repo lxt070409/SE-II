@@ -1,6 +1,7 @@
 <script setup lang="ts">
 import { defineAsyncComponent, onMounted, ref } from 'vue';
 import { GlassCard, GuideDrawer } from '@/components';
+import { parseOptionalTaskId } from '@/api/annotation';
 import { AnnotationRound } from '@/api/generated';
 import { useAnnotationStore } from '@/stores/annotation';
 
@@ -10,12 +11,12 @@ const DevToggle = import.meta.env.DEV
 
 const store = useAnnotationStore();
 
-const taskIdInput = ref('');
+const taskIdInput = ref<string | number>('');
 const causeInput = ref('');
 const guideOpen = ref(false);
 
 async function queryQueue(page = 1): Promise<void> {
-  const parsedTask = taskIdInput.value.trim() ? Number(taskIdInput.value.trim()) : undefined;
+  const parsedTask = parseOptionalTaskId(taskIdInput.value);
   await store.fetchAdjudicationQueue({
     page,
     size: store.queueSize,

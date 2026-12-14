@@ -106,6 +106,15 @@ const saveStatusLabel = computed(() => {
   return store.saveStatus === 'saved' ? `已同步 v${store.version}` : `当前版本 v${store.version}`;
 });
 
+const saveStatusBadgeClass = computed(() => {
+  if (!store.ready && !store.loading) return 'wb-badge--error';
+  if (store.saveStatus === 'saving') return 'wb-badge--saving';
+  if (store.saveStatus === 'conflict') return 'wb-badge--conflict';
+  if (store.saveStatus === 'error') return 'wb-badge--error';
+  if (store.hasUnsavedChanges) return 'wb-badge--idle';
+  return `wb-badge--${store.saveStatus}`;
+});
+
 function resetRelationForm(): void {
   newRelType.value = 'S';
   newIdentityMembers.value = [];
@@ -231,6 +240,15 @@ async function persistPropositions(): Promise<void> {
   const ok = store.dirty.segments ? await store.saveAllDirty() : await store.savePropositions();
   if (ok) {
     toast.success(`命题标注已保存（v${store.version}）`);
+  } else {
+    toast.warning(store.lastError);
+  }
+}
+
+async function persistRelations(): Promise<void> {
+  const ok = await store.saveRelations();
+  if (ok) {
+    toast.success(`论证关系已保存（v${store.version}）`);
   } else {
     toast.warning(store.lastError);
   }
@@ -372,20 +390,20 @@ function locateIssue(issue: AnnotationSubmissionIssue): void {
           <span v-if="store.ready" class="wb-badge wb-badge--round">
             {{ store.round === AnnotationRound.RELATION ? '关系轮（命题已冻结）' : '命题轮（关系未开放）' }}
           </span>
-          <span class="wb-badge" :class="`wb-badge--${store.saveStatus}`">{{ saveStatusLabel }}</span>
+          <span class="wb-badge" :class="saveStatusBadgeClass">{{ saveStatusLabel }}</span>
           <span v-if="store.ready && store.readOnly" class="wb-badge wb-badge--readonly">已提交 · 只读</span>
         </h1>
       </div>
 
       <div class="wb-actions">
         <RouterLink
-          :to="`/workbench/documents/101?taskId=${parsedTaskId}`"
+          to="/workbench/documents/101?taskId=1"
           class="xl-btn xl-btn--ghost xl-btn--sm"
         >
           Doc #101 命题轮
         </RouterLink>
         <RouterLink
-          :to="`/workbench/documents/102?taskId=${parsedTaskId}`"
+          to="/workbench/documents/102?taskId=1"
           class="xl-btn xl-btn--ghost xl-btn--sm"
         >
           Doc #102 关系轮
@@ -395,19 +413,19 @@ function locateIssue(issue: AnnotationSubmissionIssue): void {
         </Tooltip>
         <component :is="DevMenu" v-if="DevMenu" @reload="loadData" />
         <button
-          v-if="!store.readOnly"
+          v-if="store.ready && !store.readOnly"
           type="button"
           class="xl-btn xl-btn--primary xl-btn--sm"
-          :disabled="!store.ready || store.submitting || store.loading || store.saveStatus === 'saving'"
+          :disabled="store.submitting || store.withdrawing || store.loading || store.saveStatus === 'saving'"
           @click="submitModalOpen = true"
         >
           提交本轮
         </button>
         <button
-          v-else
+          v-else-if="store.ready && store.readOnly"
           type="button"
           class="xl-btn xl-btn--danger xl-btn--sm"
-          :disabled="!store.ready || !store.activeSubmissionId || store.saveStatus === 'saving'"
+          :disabled="!store.activeSubmissionId || store.withdrawing || store.submitting || store.saveStatus === 'saving'"
           @click="withdrawModalOpen = true"
         >
           撤回提交
@@ -427,10 +445,21 @@ function locateIssue(issue: AnnotationSubmissionIssue): void {
           </p>
         </div>
         <div class="alert-actions">
-          <button type="button" class="xl-btn xl-btn--primary xl-btn--sm" @click="handleReplayDraft">
+          <button
+            type="button"
+            class="xl-btn xl-btn--primary xl-btn--sm"
+            :disabled="store.loading || store.submitting || store.withdrawing || store.saveStatus === 'saving'"
+            @click="handleReplayDraft"
+          >
             {{ store.hasUnsavedChanges ? '以本地草稿覆盖' : '刷新最新版本并核对' }}
           </button>
-          <button v-if="store.hasUnsavedChanges" type="button" class="xl-btn xl-btn--danger xl-btn--sm" @click="discardModalOpen = true">
+          <button
+            v-if="store.hasUnsavedChanges"
+            type="button"
+            class="xl-btn xl-btn--danger xl-btn--sm"
+            :disabled="store.loading || store.submitting || store.withdrawing"
+            @click="discardModalOpen = true"
+          >
             放弃本地并刷新
           </button>
           <button type="button" class="xl-btn xl-btn--sm" @click="store.clearConflict">
@@ -440,8 +469,17 @@ function locateIssue(issue: AnnotationSubmissionIssue): void {
       </div>
     </GlassCard>
 
-    <GlassCard v-if="store.recoveredDraft" class="alert-card alert-card--warn" role="status">
-      上次保存的切分与命题不一致。已按当前片段在本地恢复命题，请核对文本并补齐缺失的标签后再保存。
+    <GlassCard
+      v-if="store.recoveredDraft"
+      variant="elevated"
+      padding="sm"
+      class="alert-card alert-card--warn"
+      role="status"
+    >
+      <strong>已按最新切分恢复本地命题草稿</strong>
+      <p class="alert-desc">
+        上次保存的切分与命题不一致。已按当前片段在本地恢复命题，请核对文本并补齐缺失的标签后再保存。
+      </p>
     </GlassCard>
 
     <!-- 400 / 3004 提交校验逐项问题定位 -->
@@ -598,6 +636,16 @@ function locateIssue(issue: AnnotationSubmissionIssue): void {
                 : '关系入口以命题集合冻结为前提，当前轮次不可编辑关系'
             "
           >
+            <template v-if="store.canEditRelations" #actions>
+              <button
+                type="button"
+                class="xl-btn xl-btn--sm"
+                :disabled="!store.dirty.relations || store.saveStatus === 'saving'"
+                @click="persistRelations"
+              >
+                保存关系
+              </button>
+            </template>
             <p v-if="store.relations.length === 0" class="rel-empty">
               {{ store.canEditRelations ? '暂未建立论证关系，可在下方新增。' : '命题轮定稿冻结后进入关系轮方可建立论证关系。' }}
             </p>

@@ -44,10 +44,11 @@ export function isSplittingSurrogatePair(text: string, localOffset: number): boo
   return prevCode >= 0xd800 && prevCode <= 0xdbff && nextCode >= 0xdc00 && nextCode <= 0xdfff;
 }
 
-/** 检查本地偏移是否落在未闭合的成对引号/括号内部。 */
-export function isInsidePairedDelimiter(text: string, localOffset: number): boolean {
+/** 检查本地偏移是否落在未闭合的成对引号/括号内部（仅扫描工作台提取范围内文本）。 */
+export function isInsidePairedDelimiter(text: string, localOffset: number, localStart = 0): boolean {
   const stack: string[] = [];
-  for (let i = 0; i < localOffset; i++) {
+  const start = Math.max(0, localStart);
+  for (let i = start; i < localOffset; i++) {
     const ch = text[i];
     if (ch in OPEN_TO_CLOSE) {
       stack.push(OPEN_TO_CLOSE[ch]);
@@ -69,14 +70,15 @@ export function isProtectedSplitOffset(
   if (!Number.isInteger(offset) || offset <= rangeStart || offset >= rangeEnd) {
     return true;
   }
+  const localStart = toLocalIndex(text.length, rangeStart, rangeEnd, rangeStart);
   const localOffset = toLocalIndex(text.length, rangeStart, rangeEnd, offset);
-  if (localOffset <= 0 || localOffset >= text.length) {
+  if (localOffset <= localStart || localOffset >= text.length) {
     return true;
   }
   if (isSplittingSurrogatePair(text, localOffset)) {
     return true;
   }
-  return quoteProtect ? isInsidePairedDelimiter(text, localOffset) : false;
+  return quoteProtect ? isInsidePairedDelimiter(text, localOffset, localStart) : false;
 }
 
 /**
@@ -149,6 +151,10 @@ export function validateSegmentsCoverage(
   }
   if (!Number.isInteger(rangeStart) || !Number.isInteger(rangeEnd) || rangeStart < 0 || rangeEnd <= rangeStart) {
     return '工作台文本范围非法';
+  }
+  const isSliced = rangeStart > 0 && textSnapshot.length === rangeEnd - rangeStart;
+  if (!isSliced && rangeEnd > textSnapshot.length) {
+    return '工作台文本范围超出快照长度';
   }
 
   const seenIds = new Set<string>();

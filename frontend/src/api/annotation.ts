@@ -57,6 +57,14 @@ export interface AdjudicationQueueQuery {
   cause?: string;
 }
 
+/** 兼容 Vue `<input type="number">` 自动转为 number 或空字符串的场景。 */
+export function parseOptionalTaskId(raw: string | number | null | undefined): number | undefined {
+  const text = String(raw ?? '').trim();
+  if (!text) return undefined;
+  const parsed = Number(text);
+  return Number.isFinite(parsed) ? parsed : undefined;
+}
+
 /** 1. annotation.getWorkbench */
 export function getWorkbench(taskId: number, docId: number): Promise<WorkbenchData> {
   return request<WorkbenchData>(`/tasks/${taskId}/documents/${docId}/workbench`);
