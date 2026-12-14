@@ -116,7 +116,7 @@ npm run dev
 - 统一前缀 `/api/v1`；响应体 `{code, message, data}`（成功 `code=0`），分页 `data` 为 `PageVO`。
 - 当前契约规模：42 paths / 56 operations / 56 unique operationIds，错误码 52 个（`ErrorCode` 枚举，另有 `SUCCESS(0)`）；由 `tests/contract/check_openapi.py` 与 `tests/contract/check_error_codes.py` 校验。
 - 错误码分段：`10xx` 认证（1001～1005）、`20xx` 任务/用户/班级（2001～2024）、`30xx` 标注（3001～3005）、`40xx` 裁定（4001～4002）、`50xx` 教学（5001～5010）、`90xx` 通用（9001～9006）；常量集中在 `ErrorCode`，前端文案表 `frontend/src/api/errorMessages.ts` 与之逐码一致。
-- 认证：`Authorization: Bearer <token>`；JWT（HS256）claims 为 `sub`（用户 ID 字符串）、`roles`（角色码列表）、`activeRole`（本次激活角色）、`iat` / `exp`；授权按激活角色与任务/班级范围判断。`AuthController` 白名单为 `/auth/login`、`/health`、`/error`。
+- 认证：`Authorization: Bearer <token>`；JWT（HS256）claims 为 `sub`（用户 ID 字符串）、`roles`（角色码列表）、`activeRole`（本次激活角色）、`iat` / `exp`；授权按激活角色与任务/班级范围判断。认证拦截器排除路径（白名单）由 `SecurityWebConfig` 配置为 `/auth/login`、`/health`、`/error`。
 - 分页 `page` / `size`；时间统一 ISO 8601。
 - 命名：`operationId` 为「域.动词」（如 `task.create`、`annotation.submit`），CI 据此生成前端函数名与后端 Controller 方法名；请求体 `XxxRequest`，响应 `XxxVO`，枚举全大写、类型 PascalCase。
 - 契约变更只改 `contracts/openapi.yaml`，由 A 评审合入并周知全员；`frontend/src/api/generated/` 由 `npm run api:generate` 生成（已 gitignore，禁止手改）。
