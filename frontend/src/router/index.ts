@@ -7,36 +7,79 @@ const routes: RouteRecordRaw[] = [
     path: '/login',
     name: 'login',
     component: () => import('@/views/LoginView.vue'),
-    meta: { public: true },
+    meta: { public: true, title: '登录 · 析理台' },
   },
   {
     path: '/',
     name: 'home',
     component: () => import('@/views/HomeView.vue'),
+    meta: { title: '工作台首页 · 析理台' },
   },
   {
     path: '/admin/tasks',
     name: 'admin-tasks',
-    component: () => import('@/views/admin/AdminPlaceholderView.vue'),
+    component: () => import('@/views/admin/TaskListView.vue'),
     meta: { title: '任务管理', roles: ['ADMIN'] },
+  },
+  {
+    path: '/admin/tasks/new',
+    name: 'admin-task-new',
+    component: () => import('@/views/admin/TaskWizardView.vue'),
+    meta: { title: '新建任务', roles: ['ADMIN'] },
+  },
+  {
+    path: '/admin/tasks/:taskId',
+    name: 'admin-task-detail',
+    component: () => import('@/views/admin/TaskDetailView.vue'),
+    meta: { title: '任务详情', roles: ['ADMIN'] },
   },
   {
     path: '/admin/users',
     name: 'admin-users',
-    component: () => import('@/views/admin/AdminPlaceholderView.vue'),
+    component: () => import('@/views/admin/UserAdminView.vue'),
     meta: { title: '用户管理', roles: ['ADMIN'] },
   },
   {
     path: '/admin/classes',
     name: 'admin-classes',
-    component: () => import('@/views/admin/AdminPlaceholderView.vue'),
+    component: () => import('@/views/admin/ClassAdminView.vue'),
     meta: { title: '班级与成员', roles: ['ADMIN'] },
+  },
+  {
+    path: '/my-tasks',
+    name: 'my-tasks',
+    component: () => import('@/views/MyTasksView.vue'),
+    meta: { title: '我的任务', roles: ['ADMIN', 'ANNOTATOR'] },
+  },
+  {
+    path: '/workbench',
+    name: 'workbench',
+    component: () => import('@/views/workbench/WorkbenchPlaceholderView.vue'),
+    meta: { title: '标注工作台', roles: ['ANNOTATOR'] },
+  },
+  {
+    path: '/workbench/documents/:docId',
+    name: 'workbench-document',
+    component: () => import('@/views/workbench/WorkbenchPlaceholderView.vue'),
+    meta: { title: '文书标注工作台', roles: ['ANNOTATOR'] },
+  },
+  {
+    path: '/adjudication',
+    name: 'adjudication',
+    component: () => import('@/views/adjudication/AdjudicationPlaceholderView.vue'),
+    meta: { title: '待裁定清单', roles: ['ADJUDICATOR'] },
+  },
+  {
+    path: '/adjudication/:docId',
+    name: 'adjudication-document',
+    component: () => import('@/views/adjudication/AdjudicationPlaceholderView.vue'),
+    meta: { title: '文书冲突裁定', roles: ['ADJUDICATOR'] },
   },
   {
     path: '/:pathMatch(.*)*',
     name: 'not-found',
     component: () => import('@/views/NotFoundView.vue'),
-    meta: { public: true },
+    meta: { public: true, title: '页面不存在 · 析理台' },
   },
 ];
 
@@ -55,7 +98,7 @@ router.beforeEach((to) => {
   }
   const requiredRoles = to.meta.roles as Role[] | undefined;
   if (requiredRoles && (!auth.activeRole || !requiredRoles.includes(auth.activeRole))) {
-    return { name: 'home' };
+    return { name: 'home', query: { denied: '1' } };
   }
   return true;
 });

@@ -1,9 +1,10 @@
 <script setup lang="ts">
 import { computed, onMounted, ref } from 'vue';
-import { useRouter } from 'vue-router';
+import { useRoute, useRouter } from 'vue-router';
 import { request } from '@/api/http';
+import { GlassCard, GuideDrawer, Tooltip, useToast } from '@/components';
 import { useAuthStore } from '@/stores/auth';
-import { ROLE_LABELS } from '@/auth/session';
+import { ROLE_LABELS, type Role } from '@/auth/session';
 
 interface HealthData {
   status: string;
@@ -13,53 +14,88 @@ interface HealthData {
 }
 
 const auth = useAuthStore();
+const route = useRoute();
 const router = useRouter();
+const toast = useToast();
 
 const health = ref<HealthData | null>(null);
 const healthError = ref('');
 const healthLoading = ref(true);
+const guideOpen = ref(false);
 
 const roleLabel = computed(() => (auth.activeRole ? ROLE_LABELS[auth.activeRole] : ''));
+
+const roleShortcuts = computed(() => {
+  const map: Record<Role, Array<{ to: string; label: string; tag: string }>> = {
+    ADMIN: [
+      { to: '/admin/tasks', label: '任务管理', tag: 'UC-01～04' },
+      { to: '/admin/users', label: '用户管理', tag: 'UC-05' },
+      { to: '/admin/classes', label: '班级与成员', tag: 'UC-05' },
+    ],
+    ANNOTATOR: [
+      { to: '/my-tasks', label: '我的任务与领取', tag: 'UC-06' },
+      { to: '/workbench', label: '进入标注工作台', tag: 'UC-07～11' },
+      { to: '/workbench/documents/demo-01', label: '示例文书工作台', tag: '组件联调' },
+    ],
+    ADJUDICATOR: [
+      { to: '/adjudication', label: '待裁定清单', tag: 'UC-12' },
+      { to: '/adjudication/demo-01', label: '进入裁定工作区', tag: 'UC-13～16' },
+    ],
+    TEACHER: [],
+    STUDENT: [],
+  };
+  return auth.activeRole ? map[auth.activeRole] : [];
+});
 
 const deliverables = [
   {
     index: '01',
-    title: '接口契约',
-    detail: '46 个 operation、34 个 path；A 域 20 个端点已写全，B/C/D 先占位。',
-    state: '已落地',
+    title: '视觉与组件体系',
+    detail: '法院·天青浅蓝玻璃规范（DESIGN.md）、完整 CSS Token 与 7 项公共组件落地。',
+    state: 'B 已落地',
   },
   {
     index: '02',
-    title: '数据模型',
-    detail: 'A 域 8 张表：用户、角色、班级、成员、任务、文书、标签配置、分配。',
-    state: '已落地',
+    title: '接口契约基线',
+    detail: '51 个 operation、37 个 path；A 域 25 个已写全，M1 契约冻结 v1，B/C/D 同步补齐。',
+    state: 'A 已落地',
   },
   {
     index: '03',
-    title: '后端骨架',
-    detail: 'Spring Boot 3.5 / Java 17；统一响应、错误码、全局异常与健康检查。',
-    state: '已落地',
+    title: '后端运行骨架',
+    detail: 'Spring Boot 3.5 / Java 17 + MyBatis；A 域任务、文书解析、标签、分配、用户与班级接口就位。',
+    state: 'A 已落地',
   },
   {
     index: '04',
-    title: '前端骨架',
-    detail: 'Vue 3 + Vite + Pinia + Router；MSW 模拟登录，按角色进入工作台。',
-    state: '已落地',
+    title: '路由与角色守卫',
+    detail: 'Vue 3 + Pinia + Router + MSW 模拟登录，按激活角色隔离管理/标注/裁定入口。',
+    state: 'M0 就绪',
   },
 ];
 
 onMounted(async () => {
+  if (route.query.denied === '1') {
+    toast.warning('当前角色无权访问目标页面，已返回工作台首页。');
+    void router.replace({ name: 'home' });
+  }
   try {
     health.value = await request<HealthData>('/health');
   } catch (error: unknown) {
-    healthError.value = error instanceof Error ? error.message : '健康检查失败';
+    healthError.value = error instanceof Error ? error.message : '后端尚未启动（纯前端 MSW 模式）';
   } finally {
     healthLoading.value = false;
   }
 });
 
+function switchRole(role: Role): void {
+  auth.chooseRole(role);
+  toast.info(`已切换激活角色为：${ROLE_LABELS[role]}`);
+}
+
 function logout(): void {
   auth.logout();
+  toast.info('已安全退出登录');
   void router.replace({ name: 'login' });
 }
 </script>
@@ -67,277 +103,353 @@ function logout(): void {
 <template>
   <div class="home">
     <header class="topbar">
-      <div class="brandline">
-        <span class="mark">析</span>
-        <div>
-          <p class="system">法律论证标注与教学支持系统</p>
-          <p class="product">析理台</p>
+      <div class="topbar-inner">
+        <div class="brandline">
+          <span class="mark" aria-hidden="true">析</span>
+          <div>
+            <p class="system">法律论证标注与教学支持系统</p>
+            <p class="product">析理台</p>
+          </div>
         </div>
-      </div>
-      <div class="account">
-        <span class="role">{{ roleLabel }}</span>
-        <span class="name">{{ auth.user?.displayName }}</span>
-        <button type="button" class="logout" @click="logout">退出</button>
+
+        <div class="account">
+          <Tooltip content="随时查阅正式指南 v1.2 标签与关系图元">
+            <button type="button" class="xl-btn xl-btn--sm" @click="guideOpen = true">
+              指南速查
+            </button>
+          </Tooltip>
+          <div v-if="auth.roles.length > 1" class="role-switcher" role="group" aria-label="切换角色">
+            <button
+              v-for="role in auth.roles"
+              :key="role"
+              type="button"
+              class="role-chip"
+              :class="{ 'role-chip--active': role === auth.activeRole }"
+              @click="switchRole(role)"
+            >
+              {{ ROLE_LABELS[role] }}
+            </button>
+          </div>
+          <span v-else class="role-badge">{{ roleLabel }}</span>
+          <span class="name">{{ auth.user?.displayName }}</span>
+          <button type="button" class="xl-btn xl-btn--ghost xl-btn--sm" @click="logout">退出</button>
+        </div>
       </div>
     </header>
 
     <main class="content">
-      <section class="hero">
-        <p class="eyebrow">M0 · 可运行骨架</p>
-        <h1>先把地基对齐，<br />再让论证流动。</h1>
+      <GlassCard variant="elevated" padding="lg" class="hero-card">
+        <p class="eyebrow">M0 · 法院·天青浅蓝玻璃版骨架</p>
+        <h1>先把规范与地基对齐，<br />再让论证结构清晰呈现。</h1>
         <p class="lede">
-          当前仓库已具备契约、数据模型、前后端骨架与模拟登录。下一步在 M1 接入真实认证与任务域闭环。
+          前后端骨架、视觉 Token 与公共组件库已准备就绪。按当前激活角色进入对应工作区，或打开右上角「指南速查」核对正式 v1.2 标注规则。
         </p>
-        <div class="health" :class="{ ok: health?.status === 'UP', bad: healthError }">
-          <span class="dot" aria-hidden="true"></span>
-          <span v-if="healthLoading">正在检查后端健康状态…</span>
-          <span v-else-if="health">后端 {{ health.status }} · {{ health.service }} · v{{ health.version }}</span>
-          <span v-else>健康检查未通过：{{ healthError }}</span>
-        </div>
-        <nav v-if="auth.activeRole === 'ADMIN'" class="admin-nav" aria-label="管理端入口">
-          <RouterLink to="/admin/tasks">任务管理</RouterLink>
-          <RouterLink to="/admin/users">用户管理</RouterLink>
-          <RouterLink to="/admin/classes">班级与成员</RouterLink>
-        </nav>
-      </section>
 
-      <section class="grid" aria-label="M0 交付物">
-        <article v-for="item in deliverables" :key="item.index" class="card">
+        <div class="hero-status">
+          <div class="health" :class="{ ok: health?.status === 'UP', bad: Boolean(healthError) }">
+            <span class="dot" aria-hidden="true" />
+            <span v-if="healthLoading">正在检查后端健康状态…</span>
+            <span v-else-if="health">后端 {{ health.status }} · {{ health.service }} · v{{ health.version }}</span>
+            <span v-else>{{ healthError }}</span>
+          </div>
+
+          <nav v-if="roleShortcuts.length > 0" class="quick-nav" aria-label="当前角色功能入口">
+            <RouterLink
+              v-for="link in roleShortcuts"
+              :key="link.to"
+              :to="link.to"
+              class="xl-btn xl-btn--primary xl-btn--sm"
+            >
+              {{ link.label }}
+              <span class="quick-tag">{{ link.tag }}</span>
+            </RouterLink>
+          </nav>
+          <p v-else class="teach-note">教学端页面（UC-19～23）将在 M4 由成员 D 接入。</p>
+        </div>
+      </GlassCard>
+
+      <section class="grid" aria-label="M0 核心交付物">
+        <GlassCard
+          v-for="item in deliverables"
+          :key="item.index"
+          as="article"
+          interactive
+          padding="md"
+        >
           <div class="card-head">
             <span class="index">{{ item.index }}</span>
             <span class="state">{{ item.state }}</span>
           </div>
-          <h2>{{ item.title }}</h2>
-          <p>{{ item.detail }}</p>
-        </article>
+          <h2 class="card-title">{{ item.title }}</h2>
+          <p class="card-desc">{{ item.detail }}</p>
+        </GlassCard>
       </section>
 
-      <section class="next">
-        <div class="next-head">
-          <p class="eyebrow">M1 · 下一里程碑</p>
-          <h2>契约冻结与任务域闭环</h2>
-        </div>
+      <GlassCard
+        title="M1 · 本周下一里程碑（12.14–12.20）"
+        subtitle="契约冻结与核心骨架贯通"
+        variant="subtle"
+        padding="lg"
+      >
         <ol class="next-list">
-          <li><span>01</span>D 交付真实登录，A 冻结 openapi v1 与错误码表</li>
-          <li><span>02</span>UC-01～06：创建任务、导入文书、标签配置、分配、领取</li>
-          <li><span>03</span>CI 接入契约校验、后端单测与前端构建</li>
-          <li><span>04</span>C 汇总 24 张全量 schema，替换 A 域草稿</li>
+          <li><span>01</span>B 补齐 OpenAPI 10 个标注端点并提交 A 评审，完成契约冻结 v1</li>
+          <li><span>02</span>C 汇总四域 DDL（含 B 标注 4 表），D 落地真实 JWT 认证（UC-24）</li>
+          <li><span>03</span>A 推进任务域 UC-01～06；B 完成工作台与裁定页 MSW mock 联调</li>
+          <li><span>04</span>下周进入 M2/M3：切分、命题、嵌套关系、SVG 图示与两轮裁定闭环</li>
         </ol>
-      </section>
+      </GlassCard>
     </main>
+
+    <GuideDrawer v-model="guideOpen" />
   </div>
 </template>
 
 <style scoped>
 .home {
   min-height: 100vh;
-  background:
-    linear-gradient(180deg, rgba(246, 242, 233, 0) 0%, rgba(246, 242, 233, 0.9) 100%),
-    repeating-linear-gradient(90deg, transparent 0, transparent 79px, rgba(185, 174, 153, 0.12) 80px);
 }
 
 .topbar {
+  position: sticky;
+  top: 0;
+  z-index: var(--z-sticky);
+  border-bottom: 1px solid var(--border-glass);
+  background: var(--surface-glass);
+  backdrop-filter: blur(var(--blur-md));
+  -webkit-backdrop-filter: blur(var(--blur-md));
+}
+
+.topbar-inner {
   max-width: var(--page-max);
   margin: 0 auto;
-  padding: 26px 28px;
+  padding: 14px var(--space-5);
   display: flex;
   align-items: center;
   justify-content: space-between;
-  gap: 20px;
-  border-bottom: 1px solid var(--rule);
+  gap: var(--space-4);
 }
 
 .brandline {
   display: flex;
   align-items: center;
-  gap: 12px;
+  gap: var(--space-3);
 }
 
 .mark {
-  width: 42px;
-  height: 42px;
+  width: 40px;
+  height: 40px;
   display: grid;
   place-items: center;
-  border: 1px solid var(--ink);
+  border-radius: var(--radius-md);
+  background: linear-gradient(145deg, var(--brand-800), var(--brand-600));
+  color: var(--text-inverse);
   font-family: var(--font-serif);
-  font-size: 22px;
-  background: var(--ink);
-  color: var(--paper);
+  font-size: 20px;
+  font-weight: 600;
+  box-shadow: var(--shadow-glass-sm);
 }
 
 .system {
   margin: 0;
   font-family: var(--font-mono);
   font-size: 10px;
-  letter-spacing: 0.13em;
-  color: var(--ink-muted);
+  letter-spacing: 0.12em;
+  color: var(--text-muted);
 }
 
 .product {
   margin: 2px 0 0;
   font-family: var(--font-serif);
   font-size: 18px;
-  letter-spacing: 0.12em;
+  font-weight: 600;
+  letter-spacing: 0.1em;
+  color: var(--brand-900);
 }
 
 .account {
   display: flex;
   align-items: center;
-  gap: 12px;
-  font-size: 13px;
+  flex-wrap: wrap;
+  gap: var(--space-2);
+  font-size: var(--text-sm);
 }
 
-.role {
+.role-badge {
+  padding: 3px 10px;
+  border: 1px solid var(--brand-200);
+  border-radius: var(--radius-pill);
+  background: var(--brand-100);
+  color: var(--brand-700);
+  font-size: var(--text-xs);
+  font-weight: 600;
+}
+
+.role-switcher {
+  display: inline-flex;
+  gap: 4px;
+  padding: 3px;
+  border-radius: var(--radius-pill);
+  border: 1px solid var(--border-glass);
+  background: var(--surface-glass-subtle);
+}
+
+.role-chip {
+  border: 0;
+  border-radius: var(--radius-pill);
   padding: 3px 9px;
-  border: 1px solid var(--rule-strong);
-  border-radius: 999px;
-  color: var(--accent-ink);
-  background: var(--accent-soft);
-  font-size: 11px;
-}
-
-.name {
-  color: var(--ink-soft);
-}
-
-.logout {
-  border: 1px solid var(--rule);
-  border-radius: var(--radius-sm);
-  padding: 6px 11px;
   background: transparent;
-  color: var(--ink-soft);
+  color: var(--text-secondary);
+  font-size: var(--text-xs);
   cursor: pointer;
 }
 
-.logout:hover {
-  border-color: var(--accent);
-  color: var(--accent-ink);
+.role-chip--active {
+  background: var(--brand-600);
+  color: var(--text-inverse);
+  font-weight: 600;
+}
+
+.name {
+  color: var(--text-secondary);
+  font-weight: 500;
+  padding: 0 4px;
 }
 
 .content {
   max-width: var(--page-max);
   margin: 0 auto;
-  padding: clamp(46px, 7vw, 86px) 28px 80px;
-}
-
-.hero {
-  max-width: 780px;
+  padding: var(--space-6) var(--space-5) var(--space-8);
+  display: grid;
+  gap: var(--space-6);
 }
 
 .eyebrow {
-  margin: 0 0 14px;
+  margin: 0 0 var(--space-3);
   font-family: var(--font-mono);
   font-size: 11px;
-  letter-spacing: 0.18em;
-  color: var(--accent);
+  letter-spacing: 0.16em;
+  color: var(--brand-600);
 }
 
-.hero h1 {
+.hero-card h1 {
   margin: 0;
   font-family: var(--font-serif);
-  font-size: clamp(38px, 5.6vw, 68px);
+  font-size: clamp(30px, 4.4vw, 48px);
   font-weight: 600;
-  line-height: 1.22;
-  letter-spacing: 0.02em;
+  line-height: 1.24;
+  color: var(--brand-900);
 }
 
 .lede {
-  max-width: 36em;
-  margin: 24px 0 0;
-  color: var(--ink-soft);
-  font-size: 16px;
-  line-height: 1.85;
+  max-width: 44em;
+  margin: var(--space-4) 0 0;
+  color: var(--text-secondary);
+  font-size: var(--text-base);
+  line-height: 1.8;
+}
+
+.hero-status {
+  margin-top: var(--space-5);
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  justify-content: space-between;
+  gap: var(--space-3);
 }
 
 .health {
   display: inline-flex;
   align-items: center;
-  gap: 9px;
-  margin-top: 28px;
-  padding: 8px 13px;
-  border: 1px solid var(--rule);
-  background: rgba(255, 253, 247, 0.7);
+  gap: 8px;
+  padding: 7px 12px;
+  border-radius: var(--radius-md);
+  border: 1px solid var(--border-glass);
+  background: var(--surface-glass-subtle);
   font-family: var(--font-mono);
-  font-size: 11px;
-  color: var(--ink-muted);
+  font-size: var(--text-xs);
+  color: var(--text-muted);
 }
 
 .health .dot {
-  width: 7px;
-  height: 7px;
+  width: 8px;
+  height: 8px;
   border-radius: 50%;
-  background: var(--rule-strong);
+  background: var(--border-glass-strong);
+}
+
+.health.ok {
+  border-color: var(--semantic-success-border);
+  background: var(--semantic-success-bg);
+  color: var(--semantic-success);
 }
 
 .health.ok .dot {
-  background: var(--success);
+  background: var(--semantic-success);
 }
 
 .health.bad .dot {
-  background: var(--danger);
+  background: var(--semantic-warning);
+}
+
+.quick-nav {
+  display: flex;
+  flex-wrap: wrap;
+  gap: var(--space-2);
+}
+
+.quick-tag {
+  font-family: var(--font-mono);
+  font-size: 10px;
+  opacity: 0.85;
+}
+
+.teach-note {
+  margin: 0;
+  font-size: var(--text-xs);
+  color: var(--text-muted);
 }
 
 .grid {
-  margin-top: 54px;
   display: grid;
   grid-template-columns: repeat(4, minmax(0, 1fr));
-  gap: 1px;
-  background: var(--rule);
-  border: 1px solid var(--rule);
-}
-
-.card {
-  padding: 22px 20px 24px;
-  background: var(--paper-raised);
+  gap: var(--space-4);
 }
 
 .card-head {
   display: flex;
   align-items: center;
   justify-content: space-between;
-  gap: 12px;
+  gap: var(--space-2);
 }
 
 .index {
   font-family: var(--font-mono);
-  font-size: 11px;
-  color: var(--ink-muted);
+  font-size: var(--text-xs);
+  color: var(--text-muted);
 }
 
 .state {
-  font-size: 10px;
-  letter-spacing: 0.12em;
-  color: var(--success);
-}
-
-.card h2 {
-  margin: 20px 0 0;
-  font-family: var(--font-serif);
-  font-size: 20px;
+  padding: 2px 8px;
+  border-radius: var(--radius-pill);
+  background: var(--semantic-success-bg);
+  color: var(--semantic-success);
+  font-size: 11px;
   font-weight: 600;
 }
 
-.card p {
-  margin: 9px 0 0;
-  color: var(--ink-soft);
-  font-size: 12.5px;
+.card-title {
+  margin: var(--space-4) 0 0;
+  font-family: var(--font-serif);
+  font-size: 18px;
+  font-weight: 600;
+  color: var(--brand-900);
+}
+
+.card-desc {
+  margin: var(--space-2) 0 0;
+  color: var(--text-secondary);
+  font-size: var(--text-xs);
   line-height: 1.75;
-}
-
-.next {
-  margin-top: 62px;
-  display: grid;
-  grid-template-columns: minmax(220px, 0.7fr) minmax(0, 1.3fr);
-  gap: 38px;
-  padding-top: 34px;
-  border-top: 1px solid var(--rule);
-}
-
-.next-head h2 {
-  margin: 0;
-  font-family: var(--font-serif);
-  font-size: 26px;
-  font-weight: 600;
 }
 
 .next-list {
@@ -345,68 +457,40 @@ function logout(): void {
   padding: 0;
   list-style: none;
   display: grid;
-  gap: 12px;
+  gap: var(--space-3);
 }
 
 .next-list li {
   display: grid;
   grid-template-columns: 28px 1fr;
-  gap: 12px;
-  padding-bottom: 12px;
-  border-bottom: 1px dashed var(--rule);
-  color: var(--ink-soft);
-  font-size: 13.5px;
+  gap: var(--space-3);
+  padding-bottom: var(--space-3);
+  border-bottom: 1px dashed var(--border-glass);
+  color: var(--text-secondary);
+  font-size: var(--text-sm);
+}
+
+.next-list li:last-child {
+  padding-bottom: 0;
+  border-bottom: 0;
 }
 
 .next-list span {
   font-family: var(--font-mono);
-  font-size: 10px;
-  color: var(--accent);
+  font-size: 11px;
+  font-weight: 600;
+  color: var(--brand-600);
 }
 
-.admin-nav {
-  display: flex;
-  flex-wrap: wrap;
-  gap: 10px;
-  margin-top: 20px;
-}
-
-.admin-nav a {
-  padding: 7px 12px;
-  border: 1px solid var(--rule);
-  background: rgba(255, 253, 247, 0.6);
-  color: var(--ink-soft);
-  font-size: 12px;
-  text-decoration: none;
-}
-
-.admin-nav a:hover {
-  border-color: var(--accent);
-  color: var(--accent-ink);
-}
-
-@media (max-width: 960px) {
+@media (max-width: 1024px) {
   .grid {
     grid-template-columns: repeat(2, minmax(0, 1fr));
   }
-
-  .next {
-    grid-template-columns: 1fr;
-  }
 }
 
-@media (max-width: 620px) {
-  .topbar {
-    align-items: flex-start;
-  }
-
+@media (max-width: 640px) {
   .system {
     display: none;
-  }
-
-  .account {
-    flex-wrap: wrap;
-    justify-content: flex-end;
   }
 
   .grid {
