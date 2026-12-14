@@ -1029,19 +1029,30 @@ paths:
   /documents/{docId}/comparison:
     get:
       tags: [Adjudication]
-      summary: 多版本比对（M0 占位）
+      summary: 多版本标注比对（命题轮与关系轮共用）
+      description: 取该文书各标注版本，逐条目给出各版本取值并标记是否分歧；仅本文书的裁定责任人可调用
       operationId: adjudication.compare
       x-owner: C
       x-uc: UC-13
       parameters:
       - $ref: "#/components/parameters/DocId"
+      - name: round
+        in: query
+        required: false
+        description: 指定比对轮次；缺省取该文书最新轮次
+        schema: {type: integer, format: int32, minimum: 1}
+      - name: includeUnchanged
+        in: query
+        required: false
+        description: 为 true 时一并返回各版本取值一致的条目
+        schema: {type: boolean, default: false}
       responses:
         '200':
           description: 成功
           content:
             application/json:
               schema:
-                $ref: "#/components/schemas/ApiResponse"
+                $ref: "#/components/schemas/ComparisonResponse"
         '400':
           $ref: "#/components/responses/BadRequest"
         '401':
@@ -1057,7 +1068,8 @@ paths:
   /documents/{docId}/adjudications:
     post:
       tags: [Adjudication]
-      summary: 提交命题/关系裁定（M0 占位）
+      summary: 提交一轮裁定
+      description: 命题轮（UC-14）与关系轮（UC-15）复用本接口，用 itemType 区分；expectedRound 与当前轮次不符返回 409
       operationId: adjudication.decide
       x-owner: C
       x-uc: UC-14
@@ -1068,14 +1080,14 @@ paths:
         content:
           application/json:
             schema:
-              $ref: "#/components/schemas/ObjectBody"
+              $ref: "#/components/schemas/AdjudicationRequest"
       responses:
         '200':
           description: 成功
           content:
             application/json:
               schema:
-                $ref: "#/components/schemas/ApiResponse"
+                $ref: "#/components/schemas/AdjudicationResponse"
         '400':
           $ref: "#/components/responses/BadRequest"
         '401':
@@ -1091,19 +1103,26 @@ paths:
   /documents/{docId}/freeze:
     post:
       tags: [Adjudication]
-      summary: 冻结定稿（M0 占位）
+      summary: 冻结定稿
+      description: 生成不可变快照并写 freeze_snapshot；已冻结的文书再次冻结返回 409 且业务码 4002
       operationId: adjudication.freeze
       x-owner: C
       x-uc: UC-16
       parameters:
       - $ref: "#/components/parameters/DocId"
+      requestBody:
+        required: false
+        content:
+          application/json:
+            schema:
+              $ref: "#/components/schemas/FreezeRequest"
       responses:
         '200':
           description: 成功
           content:
             application/json:
               schema:
-                $ref: "#/components/schemas/ApiResponse"
+                $ref: "#/components/schemas/FreezeResponse"
         '400':
           $ref: "#/components/responses/BadRequest"
         '401':
@@ -1119,7 +1138,8 @@ paths:
   /documents/{docId}/exports:
     post:
       tags: [Export]
-      summary: 创建导出任务（M0 占位）
+      summary: 创建导出任务
+      description: 六种格式可多选；任务异步入队，先返回 PENDING，再轮询导出记录
       operationId: export.create
       x-owner: C
       x-uc: UC-17
@@ -1130,14 +1150,14 @@ paths:
         content:
           application/json:
             schema:
-              $ref: "#/components/schemas/ObjectBody"
+              $ref: "#/components/schemas/ExportCreateRequest"
       responses:
         '200':
           description: 成功
           content:
             application/json:
               schema:
-                $ref: "#/components/schemas/ApiResponse"
+                $ref: "#/components/schemas/ExportTaskResponse"
         '400':
           $ref: "#/components/responses/BadRequest"
         '401':
@@ -1153,7 +1173,8 @@ paths:
   /exports/{exportId}:
     get:
       tags: [Export]
-      summary: 查询导出记录与下载地址（M0 占位）
+      summary: 查询导出记录与下载地址
+      description: 导出任务状态 PENDING/RUNNING/DONE/FAILED；DONE 时返回 fileUrl 与 fileSize
       operationId: export.get
       x-owner: C
       x-uc: UC-17
@@ -1165,7 +1186,7 @@ paths:
           content:
             application/json:
               schema:
-                $ref: "#/components/schemas/ApiResponse"
+                $ref: "#/components/schemas/ExportRecordResponse"
         '400':
           $ref: "#/components/responses/BadRequest"
         '401':
@@ -1181,7 +1202,8 @@ paths:
   /quality/stats:
     get:
       tags: [Quality]
-      summary: 质量统计（M0 占位）
+      summary: 标注质量统计
+      description: 一致率等于匹配项数除以统一文本总项数，保留两位小数；样本量小于 10 时不展示百分比
       operationId: quality.stats
       x-owner: C
       x-uc: UC-18
@@ -1198,13 +1220,18 @@ paths:
         in: query
         required: false
         schema: {type: string, format: date}
+      - name: dimension
+        in: query
+        required: false
+        description: 统计维度，缺省 TASK
+        schema: {type: string, enum: [DOC, TASK, ANNOTATOR], default: TASK}
       responses:
         '200':
           description: 成功
           content:
             application/json:
               schema:
-                $ref: "#/components/schemas/ApiResponse"
+                $ref: "#/components/schemas/QualityStatsResponse"
         '400':
           $ref: "#/components/responses/BadRequest"
         '401':
@@ -2002,3 +2029,201 @@ components:
         code: {type: integer, format: int32, example: 0}
         message: {type: string, example: 成功}
         data: {$ref: "#/components/schemas/ClassMemberPage"}
+    ComparisonResponse:
+      type: object
+      required: [code, message]
+      properties:
+        code: {type: integer, format: int32, example: 0}
+        message: {type: string, example: 成功}
+        data: {$ref: "#/components/schemas/ComparisonVO"}
+    ComparisonVO:
+      type: object
+      properties:
+        docId: {type: integer, format: int64}
+        docNo: {type: string, nullable: true, description: 文书编号，来自 res_document}
+        round: {type: integer, format: int32, description: 本次比对对应的裁定轮次}
+        versions:
+          type: array
+          items: {$ref: "#/components/schemas/ComparisonVersionVO"}
+        items:
+          type: array
+          description: 逐条目的多版本取值；includeUnchanged 为 false 时只含分歧条目
+          items: {$ref: "#/components/schemas/ComparisonItemVO"}
+        summary: {$ref: "#/components/schemas/ComparisonSummaryVO"}
+        computedAt: {type: string, format: date-time}
+    ComparisonVersionVO:
+      type: object
+      properties:
+        versionId: {type: integer, format: int64}
+        annotatorId: {type: integer, format: int64}
+        annotatorName: {type: string, nullable: true}
+        round: {type: integer, format: int32}
+        submittedAt: {type: string, format: date-time, nullable: true}
+    ComparisonItemVO:
+      type: object
+      properties:
+        itemKey: {type: string, maxLength: 64, description: 条目键；命题为命题标识，关系为关系标识}
+        itemType: {type: string, enum: [PROPOSITION, RELATION]}
+        conflict: {type: boolean, description: 各版本取值不完全一致时为 true}
+        forms:
+          type: array
+          description: 按 versions 顺序给出每个版本的取值，某版本缺该条目时 present 为 false
+          items: {$ref: "#/components/schemas/ComparisonFormVO"}
+    ComparisonFormVO:
+      type: object
+      properties:
+        versionId: {type: integer, format: int64}
+        present: {type: boolean}
+        text: {type: string, nullable: true, description: 命题文本，仅命题轮}
+        labelCode: {type: string, nullable: true, description: 要素类型编码，仅命题轮}
+        relationType: {type: string, enum: [S, A, J, M, I], nullable: true, description: 关系类型，仅关系轮}
+        subjectKey: {type: string, nullable: true, description: 起点命题键，仅关系轮}
+        objectKey: {type: string, nullable: true, description: 终点命题键，仅关系轮}
+    ComparisonSummaryVO:
+      type: object
+      properties:
+        totalItems: {type: integer, format: int32}
+        conflictItems: {type: integer, format: int32}
+        propositionConflicts: {type: integer, format: int32}
+        relationConflicts: {type: integer, format: int32}
+    AdjudicationRequest:
+      type: object
+      required: [itemType, decisions]
+      properties:
+        itemType: {type: string, enum: [PROPOSITION, RELATION], description: 命题轮 UC-14 用 PROPOSITION，关系轮 UC-15 用 RELATION}
+        expectedRound: {type: integer, format: int32, nullable: true, description: 乐观锁；与当前轮次不符返回 409}
+        decisions:
+          type: array
+          minItems: 1
+          maxItems: 200
+          items: {$ref: "#/components/schemas/AdjudicationDecisionItem"}
+    AdjudicationDecisionItem:
+      type: object
+      required: [itemKey, decision]
+      properties:
+        itemKey: {type: string, maxLength: 64}
+        decision: {type: string, enum: [SELECT_VERSION, MERGE, CREATE_NEW, EXCLUDE], description: 选某版本 / 合并 / 新建 / 剔除}
+        sourceVersionId: {type: integer, format: int64, nullable: true, description: SELECT_VERSION 时必填}
+        mergedText: {type: string, maxLength: 500, nullable: true, description: MERGE 时必填，合并后的命题文本}
+        labelCode: {type: string, maxLength: 32, nullable: true, description: 命题的要素类型编码，含 GM 子类型}
+        relationType: {type: string, enum: [S, A, J, M, I], nullable: true, description: 关系轮必填}
+        subjectKey: {type: string, maxLength: 64, nullable: true, description: 关系轮必填}
+        objectKey: {type: string, maxLength: 64, nullable: true, description: 关系轮必填}
+        comment: {type: string, maxLength: 500, nullable: true}
+    AdjudicationResponse:
+      type: object
+      required: [code, message]
+      properties:
+        code: {type: integer, format: int32, example: 0}
+        message: {type: string, example: 成功}
+        data: {$ref: "#/components/schemas/AdjudicationRoundVO"}
+    AdjudicationRoundVO:
+      type: object
+      properties:
+        docId: {type: integer, format: int64}
+        round: {type: integer, format: int32, description: 本轮裁定完成后推进到的轮次}
+        itemType: {type: string, enum: [PROPOSITION, RELATION]}
+        decidedCount: {type: integer, format: int32}
+        remainingCount: {type: integer, format: int32}
+        allDecided: {type: boolean, description: 两轮条目全部裁定完毕，可进入 UC-16 冻结}
+        updatedAt: {type: string, format: date-time}
+    FreezeRequest:
+      type: object
+      properties:
+        createStandardAnswer: {type: boolean, default: false, description: 冻结时一并生成标准答案版本}
+        comment: {type: string, maxLength: 500, nullable: true}
+    FreezeResponse:
+      type: object
+      required: [code, message]
+      properties:
+        code: {type: integer, format: int32, example: 0}
+        message: {type: string, example: 成功}
+        data: {$ref: "#/components/schemas/FreezeVO"}
+    FreezeVO:
+      type: object
+      properties:
+        freezeId: {type: integer, format: int64}
+        docId: {type: integer, format: int64}
+        round: {type: integer, format: int32}
+        snapshotHash: {type: string, maxLength: 64, description: 快照内容 SHA-256，用于校验不可变}
+        propositionCount: {type: integer, format: int32}
+        relationCount: {type: integer, format: int32}
+        frozenAt: {type: string, format: date-time}
+        taskStatus: {type: string, enum: [DRAFT, ACTIVE, FROZEN, ARCHIVED]}
+    ExportCreateRequest:
+      type: object
+      required: [formats]
+      properties:
+        formats:
+          type: array
+          minItems: 1
+          maxItems: 6
+          description: 可多选；ZIP 为打包全量
+          items: {type: string, enum: [JSON, XLSX, SVG, PNG, TXT, ZIP]}
+        scope: {type: string, enum: [STANDARD_ANSWER, ANNOTATION], default: STANDARD_ANSWER}
+        fileName: {type: string, maxLength: 200, nullable: true, description: 缺省取原文书名，重名自动加序号}
+        includeRelationDiagram: {type: boolean, default: true}
+        guideVersion: {type: string, maxLength: 32, nullable: true, description: 缺省取任务绑定的指南版本}
+    ExportTaskResponse:
+      type: object
+      required: [code, message]
+      properties:
+        code: {type: integer, format: int32, example: 0}
+        message: {type: string, example: 成功}
+        data: {$ref: "#/components/schemas/ExportTaskVO"}
+    ExportTaskVO:
+      type: object
+      properties:
+        exportId: {type: integer, format: int64}
+        docId: {type: integer, format: int64}
+        status: {type: string, enum: [PENDING, RUNNING, DONE, FAILED]}
+        formats: {type: array, items: {type: string, enum: [JSON, XLSX, SVG, PNG, TXT, ZIP]}}
+        fileName: {type: string}
+        requestedAt: {type: string, format: date-time}
+    ExportRecordResponse:
+      type: object
+      required: [code, message]
+      properties:
+        code: {type: integer, format: int32, example: 0}
+        message: {type: string, example: 成功}
+        data: {$ref: "#/components/schemas/ExportRecordVO"}
+    ExportRecordVO:
+      type: object
+      properties:
+        exportId: {type: integer, format: int64}
+        docId: {type: integer, format: int64}
+        status: {type: string, enum: [PENDING, RUNNING, DONE, FAILED]}
+        formats: {type: array, items: {type: string, enum: [JSON, XLSX, SVG, PNG, TXT, ZIP]}}
+        fileName: {type: string}
+        fileUrl: {type: string, nullable: true, description: DONE 时返回的下载地址}
+        fileSize: {type: integer, format: int64, nullable: true}
+        sha256: {type: string, nullable: true, description: 导出文件的 SHA-256，便于核对一致性}
+        failureReason: {type: string, nullable: true}
+        exportedAt: {type: string, format: date-time}
+        expiresAt: {type: string, format: date-time, nullable: true}
+    QualityStatsResponse:
+      type: object
+      required: [code, message]
+      properties:
+        code: {type: integer, format: int32, example: 0}
+        message: {type: string, example: 成功}
+        data: {$ref: "#/components/schemas/QualityStatsVO"}
+    QualityStatsVO:
+      type: object
+      properties:
+        dimension: {type: string, enum: [DOC, TASK, ANNOTATOR]}
+        taskId: {type: integer, format: int64, nullable: true}
+        from: {type: string, format: date, nullable: true}
+        to: {type: string, format: date, nullable: true}
+        computedAt: {type: string, format: date-time}
+        items: {type: array, items: {$ref: "#/components/schemas/QualityStatItemVO"}}
+    QualityStatItemVO:
+      type: object
+      properties:
+        docId: {type: integer, format: int64, nullable: true}
+        annotatorIds: {type: array, items: {type: integer, format: int64}}
+        propositionAgreement: {type: number, format: double, nullable: true, description: 0~1 两位小数；样本不足时为 null}
+        relationAgreement: {type: number, format: double, nullable: true}
+        itemAgreement: {type: number, format: double, nullable: true, description: 命题与关系合并口径}
+        sampleSize: {type: integer, format: int32, description: 参与统计的条目总数}
+        comparable: {type: boolean, description: 样本量不少于 10 时为 true，否则不展示百分比}
