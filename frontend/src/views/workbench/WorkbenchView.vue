@@ -1,16 +1,14 @@
 <script setup lang="ts">
-import { computed, onMounted, ref, watch } from 'vue';
+import { computed, defineAsyncComponent, onMounted, ref, watch } from 'vue';
 import { useRoute } from 'vue-router';
 import {
   ArgumentDiagram,
-  Dropdown,
   GlassCard,
   GuideDrawer,
   Modal,
   SegTools,
   Tooltip,
   useToast,
-  type DropdownItem,
 } from '@/components';
 import {
   AnnotationRef,
@@ -22,9 +20,12 @@ import {
   type AnnotationProposition,
   type AnnotationRelation,
 } from '@/api/generated';
-import { getAnnotationMockController } from '@/mocks/annotationMockBridge';
 import { useAnnotationStore } from '@/stores/annotation';
-import { findRecommendedSplitOffset } from '@/utils/segmentation';
+import { findRecommendedSplitOffset, sliceSegmentText } from '@/utils/segmentation';
+
+const DevMenu = import.meta.env.DEV
+  ? defineAsyncComponent(() => import('./WorkbenchDevMenu.vue'))
+  : null;
 
 const route = useRoute();
 const store = useAnnotationStore();
@@ -33,11 +34,9 @@ const toast = useToast();
 const guideOpen = ref(false);
 const submitModalOpen = ref(false);
 const withdrawModalOpen = ref(false);
+const discardModalOpen = ref(false);
 const quoteProtect = ref(true);
-const mockCtrl = computed(() => getAnnotationMockController());
-const unavailableSim = ref(mockCtrl.value?.isUnavailable() ?? false);
 
-// 新增关系表单状态
 const newRelType = ref<'S' | 'A' | 'J' | 'M' | 'I'>('S');
 const newFromKey = ref('');
 const newToKey = ref('');
@@ -61,7 +60,7 @@ const nonPropositionLabels = computed(() =>
 );
 
 const selectableEndpoints = computed(() => {
-  const propsItems = store.propositions
+  const propItems = store.propositions
     .filter((p) => !p.labelCode || !store.nonPropositionCodes.has(p.labelCode))
     .map((p) => ({
       key: `PROPOSITION:${p.id}`,
@@ -71,73 +70,61 @@ const selectableEndpoints = computed(() => {
     key: `RELATION:${r.id}`,
     label: `${r.code} [${r.type} 关系节点]`,
   }));
-  return [...propsItems, ...relItems];
+  return [...propItems, ...relItems];
 });
 
 const selectedSegmentIndex = computed(() =>
   store.segments.findIndex((s) => s.id === store.selectedSegmentId),
 );
+
 const canSplitSelected = computed(() => {
-  if (store.readOnly || selectedSegmentIndex.value < 0) return false;
+  if (!store.canEditSegmentsAndPropositions || selectedSegmentIndex.value < 0) return false;
   const seg = store.segments[selectedSegmentIndex.value];
-  return findRecommendedSplitOffset(store.textSnapshot, seg, quoteProtect.value) !== null;
+  return (
+    findRecommendedSplitOffset(
+      store.textSnapshot,
+      seg,
+      quoteProtect.value,
+      store.charStart,
+      store.charEnd,
+    ) !== null
+  );
 });
+
 const canMergeSelected = computed(
-  () => !store.readOnly && selectedSegmentIndex.value >= 0 && selectedSegmentIndex.value < store.segments.length - 1,
+  () =>
+    store.canEditSegmentsAndPropositions &&
+    selectedSegmentIndex.value >= 0 &&
+    selectedSegmentIndex.value < store.segments.length - 1,
 );
 
 const saveStatusLabel = computed(() => {
-  switch (store.saveStatus) {
-    case 'saving':
-      return '保存中…';
-    case 'saved':
-      return `已同步 v${store.version}`;
-    case 'conflict':
-      return '版本冲突 (3001)';
-    case 'error':
-      return '存在待修正项';
-    default:
-      return `当前版本 v${store.version}`;
-  }
+  if (!store.ready && !store.loading) return '加载失败';
+  if (store.saveStatus === 'saving') return '保存中…';
+  if (store.saveStatus === 'conflict') return '版本冲突 (3001)';
+  if (store.saveStatus === 'error') return '存在待修正项';
+  if (store.hasUnsavedChanges) return `有未保存修改 (v${store.version})`;
+  return store.saveStatus === 'saved' ? `已同步 v${store.version}` : `当前版本 v${store.version}`;
 });
 
-const debugMenuItems = computed<DropdownItem[]>(() => [
-  {
-    key: 'bump-version',
-    label: '模拟并发修改（触发 409/3001）',
-    description: '服务端 version +1，下次保存即冲突并保留本地草稿',
-  },
-  {
-    key: 'trigger-3004',
-    label: '模拟未标命题提交（触发 400/3004）',
-    description: '清空首条命题标签后发起提交，验证 issues 逐项定位',
-  },
-  {
-    key: 'toggle-501',
-    label: unavailableSim.value ? '关闭 501/3005 后端空壳模拟' : '开启 501/3005 后端空壳模拟',
-    description: '模拟 M1 真实后端未开放持久化的返回态',
-  },
-  { key: 'div', label: '', divider: true },
-  { key: 'reset-mock', label: '重置本页 MSW 演示数据', danger: true },
-]);
-
-async function loadData(): Promise<void> {
-  try {
-    await store.loadWorkbench(parsedTaskId.value, parsedDocId.value);
-    if (store.segments.length > 0 && !store.selectedSegmentId) {
-      store.selectedSegmentId = store.segments[0].id;
-    }
-    syncDefaultEndpoints();
-  } catch {
-    toast.error(store.lastError || '加载工作台失败');
-  }
+function resetRelationForm(): void {
+  newRelType.value = 'S';
+  newIdentityMembers.value = [];
+  const opts = selectableEndpoints.value;
+  newFromKey.value = opts[0]?.key ?? '';
+  newToKey.value = opts[1]?.key ?? '';
 }
 
-function syncDefaultEndpoints(): void {
-  const opts = selectableEndpoints.value;
-  if (opts.length >= 2) {
-    newFromKey.value = opts[0].key;
-    newToKey.value = opts[1].key;
+async function loadData(): Promise<void> {
+  resetRelationForm();
+  try {
+    await store.loadWorkbench(parsedTaskId.value, parsedDocId.value);
+    if (store.segments.length > 0) {
+      store.selectedSegmentId = store.segments[0].id;
+    }
+    resetRelationForm();
+  } catch {
+    toast.error(store.lastError || '加载工作台失败');
   }
 }
 
@@ -180,9 +167,7 @@ function selectSegment(segId: string): void {
 function selectProposition(propId: string): void {
   store.selectedPropositionId = propId;
   const prop = store.propositions.find((p) => p.id === propId);
-  if (prop) {
-    store.selectedSegmentId = prop.segmentId;
-  }
+  if (prop) store.selectedSegmentId = prop.segmentId;
 }
 
 function selectRelation(relId: string): void {
@@ -190,55 +175,37 @@ function selectRelation(relId: string): void {
 }
 
 function handleSplit(): void {
-  const idx = selectedSegmentIndex.value;
-  if (idx < 0) return;
-  const target = store.segments[idx];
-  const offset = findRecommendedSplitOffset(store.textSnapshot, target, quoteProtect.value);
-  if (offset === null) {
-    toast.warning('当前片段无合适切点或受引号/括号保护');
-    return;
+  if (!store.selectedSegmentId) return;
+  if (store.splitSegmentLocal(store.selectedSegmentId, quoteProtect.value)) {
+    toast.info('已同步拆分片段与命题（未保存），点击「保存切分与命题」或提交时自动落盘');
+  } else {
+    toast.warning('当前片段无安全切点或受引号/代理对保护');
   }
-  store.pushSegmentUndoSnapshot();
-  const nextId = `seg_${Date.now().toString(36).slice(-4)}`;
-  const nextSegments = store.segments.slice();
-  nextSegments.splice(
-    idx,
-    1,
-    { id: target.id, charStart: target.charStart, charEnd: offset },
-    { id: nextId, charStart: offset, charEnd: target.charEnd },
-  );
-  store.segments = nextSegments;
-  toast.info('已在本地拆分片段，请点击「保存切分」写入草稿');
 }
 
 function handleMerge(): void {
-  const idx = selectedSegmentIndex.value;
-  if (idx < 0 || idx >= store.segments.length - 1) return;
-  store.pushSegmentUndoSnapshot();
-  const cur = store.segments[idx];
-  const next = store.segments[idx + 1];
-  const updated = store.segments.slice();
-  updated.splice(idx, 2, { id: cur.id, charStart: cur.charStart, charEnd: next.charEnd });
-  store.segments = updated;
-  toast.info('已在本地合并相邻片段，请点击「保存切分」写入草稿');
+  if (!store.selectedSegmentId) return;
+  if (store.mergeSegmentLocal(store.selectedSegmentId)) {
+    toast.info('已同步合并片段、更新命题并清理悬空引用（未保存）');
+  }
 }
 
 function handleUndo(): void {
-  if (store.undoSegmentsLocal()) {
-    toast.info(`已撤销，剩余 ${store.segmentUndoStack.length}/20 步`);
+  if (store.undoDraftLocal()) {
+    toast.info(`已同步撤销切分/命题/关系，剩余 ${store.undoStack.length}/20 步`);
   }
 }
 
 function handleRedo(): void {
-  if (store.redoSegmentsLocal()) {
-    toast.info('已重做切分操作');
+  if (store.redoDraftLocal()) {
+    toast.info('已重做上一步修改');
   }
 }
 
-async function persistSegments(): Promise<void> {
-  const ok = await store.saveSegments();
+async function persistSegmentsAndPropositions(): Promise<void> {
+  const ok = await store.saveAllDirty();
   if (ok) {
-    toast.success(`切分已保存，当前共享版本 v${store.version}`);
+    toast.success(`切分与命题已串行保存（v${store.version}）`);
   } else {
     toast.warning(store.lastError);
   }
@@ -247,16 +214,13 @@ async function persistSegments(): Promise<void> {
 function onLabelChange(prop: AnnotationProposition, code: string): void {
   const target = store.labels.find((l) => l.code === code);
   if (!target) {
-    prop.labelCode = null;
-    prop.subLabelCode = null;
+    store.updatePropositionLabelLocal(prop.id, null, null);
     return;
   }
   if (target.level === LabelConfigItem.level._2 && target.parentCode) {
-    prop.labelCode = target.parentCode;
-    prop.subLabelCode = target.code;
+    store.updatePropositionLabelLocal(prop.id, target.parentCode, target.code);
   } else {
-    prop.labelCode = target.code;
-    prop.subLabelCode = null;
+    store.updatePropositionLabelLocal(prop.id, target.code, null);
   }
 }
 
@@ -265,20 +229,23 @@ function currentLabelSelectValue(prop: AnnotationProposition): string {
 }
 
 async function persistPropositions(): Promise<void> {
-  const ok = await store.savePropositions();
+  const ok = store.dirty.segments ? await store.saveAllDirty() : await store.savePropositions();
   if (ok) {
-    toast.success(`命题标注已保存，当前共享版本 v${store.version}`);
+    toast.success(`命题标注已保存（v${store.version}）`);
   } else {
     toast.warning(store.lastError);
   }
 }
 
 async function addAndSaveRelation(): Promise<void> {
-  const nextIndex = store.relations.length + 1;
-  const newId = `rel_${Date.now().toString(36).slice(-5)}`;
-  const newCode = `R${nextIndex}`;
-  let nextRel: AnnotationRelation;
+  if (!store.canEditRelations) return;
+  const usedIds = new Set(store.relations.map((r) => r.id));
+  let seq = store.relations.length + 1;
+  while (usedIds.has(`rel_${seq}`)) seq++;
+  const newId = `rel_${seq}`;
+  const newCode = `R${seq}`;
 
+  let nextRel: AnnotationRelation;
   if (newRelType.value === 'I') {
     if (newIdentityMembers.value.length < 2) {
       toast.warning('同一关系（I）至少选择两个成员');
@@ -304,21 +271,31 @@ async function addAndSaveRelation(): Promise<void> {
     };
   }
 
-  const nextList = [...store.relations, nextRel];
-  const ok = await store.saveRelations(nextList);
+  // 先写入本地草稿再保存：若触发 409/3001，候选关系完整保留在草稿中可重放
+  store.addRelationLocal(nextRel);
+  const ok = await store.saveRelations();
   if (ok) {
     newIdentityMembers.value = [];
-    toast.success(`已添加关系 ${newCode}，当前共享版本 v${store.version}`);
+    toast.success(`已添加关系 ${newCode}（v${store.version}）`);
+  } else if (store.conflictInfo) {
+    toast.warning('版本冲突（3001），新增的候选关系已保留在本地草稿中');
   } else {
+    // 校验错误（如成环 3002）自动回退非法候选，避免本地残留非法环
+    store.removeRelationLocal(newId);
+    store.dirty.relations = false;
     toast.error(store.lastError);
   }
 }
 
 async function removeRelation(relId: string): Promise<void> {
-  const nextList = store.relations.filter((r) => r.id !== relId);
-  const ok = await store.saveRelations(nextList);
+  if (!store.canEditRelations) return;
+  const removed = store.removeRelationLocal(relId);
+  if (!removed) return;
+  const ok = await store.saveRelations();
   if (ok) {
     toast.success(`已移除关系并保存（v${store.version}）`);
+  } else if (store.conflictInfo) {
+    toast.warning('版本冲突（3001），删除意向已保留在本地草稿中，可选择重放或放弃');
   } else {
     toast.error(store.lastError);
   }
@@ -344,6 +321,25 @@ async function confirmWithdraw(): Promise<void> {
   }
 }
 
+async function handleReplayDraft(): Promise<void> {
+  const ok = await store.replayDraftOnLatestVersion();
+  if (ok) {
+    toast.success(`已基于最新版本重放并保存本地草稿（v${store.version}）`);
+  } else {
+    toast.warning(store.lastError);
+  }
+}
+
+async function confirmDiscardAndReload(): Promise<void> {
+  discardModalOpen.value = false;
+  try {
+    await store.discardDraftAndReload();
+    toast.info(`已拉取服务端最新版本 v${store.version}`);
+  } catch {
+    toast.error(store.lastError || '刷新失败');
+  }
+}
+
 function locateIssue(issue: AnnotationSubmissionIssue): void {
   if (issue.kind === AnnotationSubmissionIssue.kind.PROPOSITION && issue.id) {
     selectProposition(issue.id);
@@ -358,47 +354,6 @@ function locateIssue(issue: AnnotationSubmissionIssue): void {
     toast.info(issue.message);
   }
 }
-
-async function handleDebugAction(key: string): Promise<void> {
-  const ctrl = mockCtrl.value;
-  if (!ctrl) {
-    toast.info('当前未启用 DEV MSW 模式');
-    return;
-  }
-  if (key === 'bump-version') {
-    const serverV = ctrl.bumpVersion(store.docId);
-    toast.warning(`已模拟他人保存：服务端已升级到 v${serverV}，本页仍停在 v${store.version}；现在点击任意保存或提交将触发 409/3001`);
-  } else if (key === 'trigger-3004') {
-    if (store.readOnly) {
-      toast.warning('当前处于只读态，请先撤回提交再测试 3004 校验');
-      return;
-    }
-    if (store.propositions.length > 0) {
-      store.propositions[0].labelCode = null;
-      store.propositions[0].subLabelCode = null;
-      const saved = await store.savePropositions();
-      if (saved) {
-        const submitted = await store.submitCurrentRound();
-        if (!submitted) {
-          toast.warning(store.lastError);
-        }
-      }
-    }
-  } else if (key === 'toggle-501') {
-    unavailableSim.value = !unavailableSim.value;
-    ctrl.setUnavailable(unavailableSim.value);
-    toast.info(
-      unavailableSim.value
-        ? '已开启 501/3005 模拟：后续 B 域请求将返回 M1 后端未开放状态'
-        : '已关闭 501/3005 模拟，恢复 MSW 正常联调响应',
-    );
-  } else if (key === 'reset-mock') {
-    ctrl.reset();
-    unavailableSim.value = false;
-    await loadData();
-    toast.success('已重置 MSW 演示数据并重新载入工作台');
-  }
-}
 </script>
 
 <template>
@@ -406,34 +361,40 @@ async function handleDebugAction(key: string): Promise<void> {
     <header class="wb-topbar">
       <div class="wb-title-block">
         <p class="wb-eyebrow">
-          P2 正式标注 · Task #{{ store.taskId }} / Doc #{{ store.docId }} · 指南 {{ store.guideVersion }}
+          P2 正式标注 · Task #{{ parsedTaskId }} / Doc #{{ parsedDocId }} · 指南 {{ store.guideVersion }}
         </p>
         <h1>
           标注工作台
-          <span class="wb-badge wb-badge--round">
-            {{ store.round === AnnotationRound.RELATION ? '关系轮' : '命题轮' }}
+          <span v-if="store.ready" class="wb-badge wb-badge--round">
+            {{ store.round === AnnotationRound.RELATION ? '关系轮（命题已冻结）' : '命题轮（关系未开放）' }}
           </span>
           <span class="wb-badge" :class="`wb-badge--${store.saveStatus}`">{{ saveStatusLabel }}</span>
-          <span v-if="store.readOnly" class="wb-badge wb-badge--readonly">已提交 · 只读</span>
+          <span v-if="store.ready && store.readOnly" class="wb-badge wb-badge--readonly">已提交 · 只读</span>
         </h1>
       </div>
 
       <div class="wb-actions">
+        <RouterLink
+          :to="`/workbench/documents/101?taskId=${parsedTaskId}`"
+          class="xl-btn xl-btn--ghost xl-btn--sm"
+        >
+          Doc #101 命题轮
+        </RouterLink>
+        <RouterLink
+          :to="`/workbench/documents/102?taskId=${parsedTaskId}`"
+          class="xl-btn xl-btn--ghost xl-btn--sm"
+        >
+          Doc #102 关系轮
+        </RouterLink>
         <Tooltip content="随时查阅正式指南 v1.2 要素与关系图元">
           <button type="button" class="xl-btn xl-btn--sm" @click="guideOpen = true">指南速查</button>
         </Tooltip>
-        <Dropdown
-          v-if="mockCtrl"
-          :items="debugMenuItems"
-          align="right"
-          label="MSW 联调场景"
-          @select="handleDebugAction"
-        />
+        <component :is="DevMenu" v-if="DevMenu" @reload="loadData" />
         <button
           v-if="!store.readOnly"
           type="button"
           class="xl-btn xl-btn--primary xl-btn--sm"
-          :disabled="store.loading || store.saveStatus === 'saving'"
+          :disabled="!store.ready || store.loading || store.saveStatus === 'saving'"
           @click="submitModalOpen = true"
         >
           提交本轮
@@ -442,7 +403,7 @@ async function handleDebugAction(key: string): Promise<void> {
           v-else
           type="button"
           class="xl-btn xl-btn--danger xl-btn--sm"
-          :disabled="!store.latestSubmission || store.saveStatus === 'saving'"
+          :disabled="!store.ready || !store.latestSubmission || store.saveStatus === 'saving'"
           @click="withdrawModalOpen = true"
         >
           撤回提交
@@ -455,18 +416,21 @@ async function handleDebugAction(key: string): Promise<void> {
     <GlassCard v-if="store.conflictInfo" variant="elevated" padding="sm" class="alert-card alert-card--warn">
       <div class="alert-row">
         <div>
-          <strong>版本冲突（3001）· 已保留你的本地草稿</strong>
+          <strong>版本冲突（3001）· 已完整保留你的本地草稿</strong>
           <p class="alert-desc">
             服务端最新版本为 <code>v{{ store.conflictInfo.currentVersion }}</code>（由用户 #{{ store.conflictInfo.updatedBy }}
             于 {{ store.conflictInfo.updatedAt }} 更新），当前页面草稿基于 <code>v{{ store.version }}</code>。
           </p>
         </div>
         <div class="alert-actions">
-          <button type="button" class="xl-btn xl-btn--primary xl-btn--sm" @click="loadData">
-            刷新最新服务端数据
+          <button type="button" class="xl-btn xl-btn--primary xl-btn--sm" @click="handleReplayDraft">
+            以本地草稿覆盖（基于 v{{ store.conflictInfo.currentVersion }}）
+          </button>
+          <button type="button" class="xl-btn xl-btn--danger xl-btn--sm" @click="discardModalOpen = true">
+            放弃本地并刷新
           </button>
           <button type="button" class="xl-btn xl-btn--sm" @click="store.clearConflict">
-            暂留本地草稿
+            暂留本地查看
           </button>
         </div>
       </div>
@@ -495,220 +459,261 @@ async function handleDebugAction(key: string): Promise<void> {
       </ul>
     </GlassCard>
 
-    <!-- 工具条 -->
-    <section class="wb-toolbar">
-      <SegTools
-        :can-split="canSplitSelected"
-        :can-merge="canMergeSelected"
-        :undo-count="store.segmentUndoStack.length"
-        :redo-count="store.segmentRedoStack.length"
-        :disabled="store.readOnly"
-        v-model:quote-protect="quoteProtect"
-        @split="handleSplit"
-        @merge="handleMerge"
-        @undo="handleUndo"
-        @redo="handleRedo"
-      />
-      <button
-        type="button"
-        class="xl-btn xl-btn--sm"
-        :disabled="store.readOnly || store.saveStatus === 'saving'"
-        @click="persistSegments"
-      >
-        保存切分
-      </button>
-    </section>
-
     <div v-if="store.loading" class="wb-loading">正在按契约载入标注工作台…</div>
 
-    <section v-else class="wb-columns">
-      <!-- 左栏：原文切分 -->
-      <GlassCard
-        title="一、裁判理由与切分（UC-07）"
-        subtitle="UTF-16 零基左闭右开区间 · 点击片段联动命题"
-        variant="elevated"
-      >
-        <div class="seg-list">
-          <button
-            v-for="(seg, idx) in store.segments"
-            :key="seg.id"
-            type="button"
-            class="seg-item"
-            :class="{ 'seg-item--selected': store.selectedSegmentId === seg.id }"
-            @click="selectSegment(seg.id)"
-          >
-            <span class="seg-meta">S{{ idx + 1 }} · [{{ seg.charStart }}, {{ seg.charEnd }})</span>
-            <span class="seg-text">{{ store.textSnapshot.slice(seg.charStart, seg.charEnd) }}</span>
-          </button>
+    <!-- 加载失败阻断态：绝不保留旧文书或允许写入 -->
+    <GlassCard v-else-if="!store.ready" variant="elevated" padding="lg" class="alert-card alert-card--danger">
+      <div class="alert-row">
+        <div>
+          <strong>工作台载入失败（已禁止写入操作）</strong>
+          <p class="alert-desc">{{ store.lastError || '无法获取文书草稿，请稍后重试。' }}</p>
         </div>
-      </GlassCard>
+        <button type="button" class="xl-btn xl-btn--primary xl-btn--sm" @click="loadData">
+          重新载入
+        </button>
+      </div>
+    </GlassCard>
 
-      <!-- 中栏：命题要素 + 论证关系 -->
-      <div class="wb-middle">
-        <GlassCard
-          title="二、命题要素标注（UC-08）"
-          subtitle="标签动态取自任务快照 · 非论证要素不参与关系端点"
+    <template v-else>
+      <section class="wb-toolbar">
+        <SegTools
+          :can-split="canSplitSelected"
+          :can-merge="canMergeSelected"
+          :undo-count="store.undoStack.length"
+          :redo-count="store.redoStack.length"
+          :disabled="!store.canEditSegmentsAndPropositions"
+          v-model:quote-protect="quoteProtect"
+          @split="handleSplit"
+          @merge="handleMerge"
+          @undo="handleUndo"
+          @redo="handleRedo"
+        />
+        <button
+          type="button"
+          class="xl-btn xl-btn--sm"
+          :disabled="!store.canEditSegmentsAndPropositions || !store.hasUnsavedChanges || store.saveStatus === 'saving'"
+          @click="persistSegmentsAndPropositions"
         >
-          <template #actions>
-            <button
-              type="button"
-              class="xl-btn xl-btn--primary xl-btn--sm"
-              :disabled="store.readOnly || store.saveStatus === 'saving'"
-              @click="persistPropositions"
-            >
-              保存命题
-            </button>
-          </template>
+          保存切分与命题
+        </button>
+      </section>
 
-          <ul class="prop-list">
-            <li
-              v-for="prop in store.propositions"
-              :key="prop.id"
-              class="prop-row"
-              :class="{ 'prop-row--selected': store.selectedPropositionId === prop.id }"
-              @click="selectProposition(prop.id)"
-            >
-              <div class="prop-row__head">
-                <span class="prop-code">{{ prop.code }}</span>
-                <select
-                  class="prop-select"
-                  :disabled="store.readOnly"
-                  :value="currentLabelSelectValue(prop)"
-                  :aria-label="`${prop.code} 要素标签`"
-                  @change="onLabelChange(prop, ($event.target as HTMLSelectElement).value)"
-                >
-                  <option value="">-- 未标注 --</option>
-                  <optgroup label="论证要素">
-                    <option v-for="lbl in propositionLabels" :key="lbl.code" :value="lbl.code">
-                      {{ lbl.code }} · {{ lbl.displayName }}
-                    </option>
-                  </optgroup>
-                  <optgroup label="非论证要素（v1.2）">
-                    <option v-for="lbl in nonPropositionLabels" :key="lbl.code" :value="lbl.code">
-                      {{ lbl.code }} · {{ lbl.displayName }}
-                    </option>
-                  </optgroup>
-                </select>
-              </div>
-              <p class="prop-text">{{ prop.text }}</p>
-            </li>
-          </ul>
-        </GlassCard>
-
+      <section class="wb-columns">
+        <!-- 左栏：原文切分 -->
         <GlassCard
-          title="三、论证关系标注（UC-09）"
-          subtitle="支持嵌套关系节点（RELATION）与集合关系 I"
+          title="一、裁判理由与切分（UC-07）"
+          :subtitle="
+            store.canEditSegmentsAndPropositions
+              ? `工作台范围 [${store.charStart}, ${store.charEnd}) · 切分自动同步命题`
+              : '当前轮次命题集合已冻结或只读，切分不可修改'
+          "
+          variant="elevated"
         >
-          <ul class="rel-list">
-            <li
-              v-for="rel in store.relations"
-              :key="rel.id"
-              class="rel-item"
-              :class="{ 'rel-item--selected': store.selectedRelationId === rel.id }"
-              @click="selectRelation(rel.id)"
-            >
-              <span class="rel-expr">{{ formatRelationExpr(rel) }}</span>
-              <button
-                type="button"
-                class="xl-btn xl-btn--ghost xl-btn--sm"
-                :disabled="store.readOnly"
-                @click.stop="removeRelation(rel.id)"
-              >
-                移除
-              </button>
-            </li>
-          </ul>
-
-          <div v-if="!store.readOnly && store.relationsEditable" class="rel-form">
-            <div class="rel-form__row">
-              <label class="rel-field">
-                <span>关系类型</span>
-                <select v-model="newRelType">
-                  <option value="S">S · 支持</option>
-                  <option value="A">A · 反对</option>
-                  <option value="J">J · 组合</option>
-                  <option value="M">M · 匹配</option>
-                  <option value="I">I · 同一（集合）</option>
-                </select>
-              </label>
-
-              <template v-if="newRelType !== 'I'">
-                <label class="rel-field">
-                  <span>起点（fromRef）</span>
-                  <select v-model="newFromKey">
-                    <option v-for="ep in selectableEndpoints" :key="ep.key" :value="ep.key">
-                      {{ ep.label }}
-                    </option>
-                  </select>
-                </label>
-                <label class="rel-field">
-                  <span>终点（toRef）</span>
-                  <select v-model="newToKey">
-                    <option v-for="ep in selectableEndpoints" :key="ep.key" :value="ep.key">
-                      {{ ep.label }}
-                    </option>
-                  </select>
-                </label>
-              </template>
-            </div>
-
-            <div v-if="newRelType === 'I'" class="identity-picker">
-              <span class="identity-title">选择同一关系成员（至少 2 项）：</span>
-              <div class="identity-checks">
-                <label v-for="ep in selectableEndpoints" :key="ep.key" class="identity-check">
-                  <input v-model="newIdentityMembers" type="checkbox" :value="ep.key" />
-                  <span>{{ ep.label }}</span>
-                </label>
-              </div>
-            </div>
-
+          <div class="seg-list">
             <button
+              v-for="(seg, idx) in store.segments"
+              :key="seg.id"
               type="button"
-              class="xl-btn xl-btn--primary xl-btn--sm"
-              :disabled="store.saveStatus === 'saving'"
-              @click="addAndSaveRelation"
+              class="seg-item"
+              :class="{ 'seg-item--selected': store.selectedSegmentId === seg.id }"
+              @click="selectSegment(seg.id)"
             >
-              新增并保存关系
+              <span class="seg-meta">S{{ idx + 1 }} · [{{ seg.charStart }}, {{ seg.charEnd }})</span>
+              <span class="seg-text">
+                {{ sliceSegmentText(store.textSnapshot, store.charStart, store.charEnd, seg.charStart, seg.charEnd) }}
+              </span>
             </button>
           </div>
         </GlassCard>
-      </div>
 
-      <!-- 右栏：实时 SVG 图示 -->
-      <GlassCard
-        title="四、实时论证图示（UC-10）"
-        subtitle="纯前端消费 propositions + relations 零延迟分层绘制"
-        variant="elevated"
-      >
-        <ArgumentDiagram
-          :propositions="store.propositions"
-          :relations="store.relations"
-          :non-proposition-codes="store.nonPropositionCodes"
-          :selected-proposition-id="store.selectedPropositionId"
-          :selected-relation-id="store.selectedRelationId"
-          @select-proposition="selectProposition"
-          @select-relation="selectRelation"
-        />
-      </GlassCard>
-    </section>
+        <!-- 中栏：命题要素 + 论证关系 -->
+        <div class="wb-middle">
+          <GlassCard
+            title="二、命题要素标注（UC-08）"
+            :subtitle="
+              store.canEditSegmentsAndPropositions
+                ? '标签动态取自任务快照 · 非论证要素不参与关系端点'
+                : '命题集合已冻结或只读，作为关系标注基准'
+            "
+          >
+            <template #actions>
+              <button
+                type="button"
+                class="xl-btn xl-btn--primary xl-btn--sm"
+                :disabled="!store.canEditSegmentsAndPropositions || store.saveStatus === 'saving'"
+                @click="persistPropositions"
+              >
+                保存命题
+              </button>
+            </template>
+
+            <ul class="prop-list">
+              <li
+                v-for="prop in store.propositions"
+                :key="prop.id"
+                class="prop-row"
+                :class="{ 'prop-row--selected': store.selectedPropositionId === prop.id }"
+                @click="selectProposition(prop.id)"
+              >
+                <div class="prop-row__head">
+                  <span class="prop-code">{{ prop.code }}</span>
+                  <select
+                    class="prop-select"
+                    :disabled="!store.canEditSegmentsAndPropositions"
+                    :value="currentLabelSelectValue(prop)"
+                    :aria-label="`${prop.code} 要素标签`"
+                    @change="onLabelChange(prop, ($event.target as HTMLSelectElement).value)"
+                  >
+                    <option value="">-- 未标注 --</option>
+                    <optgroup label="论证要素">
+                      <option v-for="lbl in propositionLabels" :key="lbl.code" :value="lbl.code">
+                        {{ lbl.code }} · {{ lbl.displayName }}
+                      </option>
+                    </optgroup>
+                    <optgroup label="非论证要素（v1.2）">
+                      <option v-for="lbl in nonPropositionLabels" :key="lbl.code" :value="lbl.code">
+                        {{ lbl.code }} · {{ lbl.displayName }}
+                      </option>
+                    </optgroup>
+                  </select>
+                </div>
+                <p class="prop-text">{{ prop.text }}</p>
+              </li>
+            </ul>
+          </GlassCard>
+
+          <GlassCard
+            title="三、论证关系标注（UC-09）"
+            :subtitle="
+              store.canEditRelations
+                ? '支持嵌套关系节点（RELATION）与集合关系 I · 双图拓扑判环'
+                : '关系入口以命题集合冻结为前提，当前轮次不可编辑关系'
+            "
+          >
+            <p v-if="store.relations.length === 0" class="rel-empty">
+              {{ store.canEditRelations ? '暂未建立论证关系，可在下方新增。' : '命题轮定稿冻结后进入关系轮方可建立论证关系。' }}
+            </p>
+
+            <ul v-else class="rel-list">
+              <li
+                v-for="rel in store.relations"
+                :key="rel.id"
+                class="rel-item"
+                :class="{ 'rel-item--selected': store.selectedRelationId === rel.id }"
+                @click="selectRelation(rel.id)"
+              >
+                <span class="rel-expr">{{ formatRelationExpr(rel) }}</span>
+                <button
+                  type="button"
+                  class="xl-btn xl-btn--ghost xl-btn--sm"
+                  :disabled="!store.canEditRelations || store.saveStatus === 'saving'"
+                  @click.stop="removeRelation(rel.id)"
+                >
+                  移除
+                </button>
+              </li>
+            </ul>
+
+            <div v-if="store.canEditRelations" class="rel-form">
+              <div class="rel-form__row">
+                <label class="rel-field">
+                  <span>关系类型</span>
+                  <select v-model="newRelType">
+                    <option value="S">S · 支持</option>
+                    <option value="A">A · 反对</option>
+                    <option value="J">J · 组合</option>
+                    <option value="M">M · 匹配</option>
+                    <option value="I">I · 同一（集合）</option>
+                  </select>
+                </label>
+
+                <template v-if="newRelType !== 'I'">
+                  <label class="rel-field">
+                    <span>起点（fromRef）</span>
+                    <select v-model="newFromKey">
+                      <option v-for="ep in selectableEndpoints" :key="ep.key" :value="ep.key">
+                        {{ ep.label }}
+                      </option>
+                    </select>
+                  </label>
+                  <label class="rel-field">
+                    <span>终点（toRef）</span>
+                    <select v-model="newToKey">
+                      <option v-for="ep in selectableEndpoints" :key="ep.key" :value="ep.key">
+                        {{ ep.label }}
+                      </option>
+                    </select>
+                  </label>
+                </template>
+              </div>
+
+              <div v-if="newRelType === 'I'" class="identity-picker">
+                <span class="identity-title">选择同一关系成员（至少 2 项）：</span>
+                <div class="identity-checks">
+                  <label v-for="ep in selectableEndpoints" :key="ep.key" class="identity-check">
+                    <input v-model="newIdentityMembers" type="checkbox" :value="ep.key" />
+                    <span>{{ ep.label }}</span>
+                  </label>
+                </div>
+              </div>
+
+              <button
+                type="button"
+                class="xl-btn xl-btn--primary xl-btn--sm"
+                :disabled="store.saveStatus === 'saving'"
+                @click="addAndSaveRelation"
+              >
+                新增并保存关系
+              </button>
+            </div>
+          </GlassCard>
+        </div>
+
+        <!-- 右栏：实时 SVG 图示 -->
+        <GlassCard
+          title="四、实时论证图示（UC-10）"
+          subtitle="纯前端消费 propositions + relations 零延迟分层绘制"
+          variant="elevated"
+        >
+          <ArgumentDiagram
+            :propositions="store.propositions"
+            :relations="store.relations"
+            :non-proposition-codes="store.nonPropositionCodes"
+            :selected-proposition-id="store.selectedPropositionId"
+            :selected-relation-id="store.selectedRelationId"
+            @select-proposition="selectProposition"
+            @select-relation="selectRelation"
+          />
+        </GlassCard>
+      </section>
+    </template>
 
     <GuideDrawer v-model="guideOpen" />
 
     <Modal
       v-model="submitModalOpen"
       title="确认提交本轮标注？"
-      description="提交将携带当前共享版本号进行原子校验并生成不可变快照，草稿转为只读态并进入待裁定清单。"
-      confirm-text="确认提交"
+      description="系统会先自动保存所有未落盘改动，再以最新共享版本号进行原子校验并生成不可变快照，提交后草稿转为只读态。"
+      confirm-text="保存并提交"
       @confirm="confirmSubmit"
     />
 
     <Modal
       v-model="withdrawModalOpen"
       title="确认撤回本人提交？"
-      description="仅当裁定尚未开始时允许撤回；撤回后恢复可编辑状态，原提交记录仍保留在历史中。"
+      description="仅当裁定尚未开始时允许撤回；撤回后恢复可编辑状态、从待裁定队列移除并保留提交历史。"
       tone="danger"
       confirm-text="确认撤回"
       @confirm="confirmWithdraw"
+    />
+
+    <Modal
+      v-model="discardModalOpen"
+      title="放弃本地草稿并刷新？"
+      description="此操作将丢弃当前尚未落盘的本地修改，并重新载入服务端最新数据，不可恢复。"
+      tone="danger"
+      confirm-text="确认放弃并刷新"
+      @confirm="confirmDiscardAndReload"
     />
   </main>
 </template>
@@ -956,6 +961,12 @@ async function handleDebugAction(key: string): Promise<void> {
   list-style: none;
   display: grid;
   gap: var(--space-2);
+}
+
+.rel-empty {
+  margin: 0;
+  font-size: var(--text-xs);
+  color: var(--text-muted);
 }
 
 .prop-row {

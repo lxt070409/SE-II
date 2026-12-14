@@ -1,18 +1,18 @@
 <script setup lang="ts">
-import { computed, onMounted, ref } from 'vue';
-import { GlassCard, GuideDrawer, useToast } from '@/components';
+import { defineAsyncComponent, onMounted, ref } from 'vue';
+import { GlassCard, GuideDrawer } from '@/components';
 import { AnnotationRound } from '@/api/generated';
-import { getAnnotationMockController } from '@/mocks/annotationMockBridge';
 import { useAnnotationStore } from '@/stores/annotation';
 
+const DevToggle = import.meta.env.DEV
+  ? defineAsyncComponent(() => import('./QueueDevToggle.vue'))
+  : null;
+
 const store = useAnnotationStore();
-const toast = useToast();
 
 const taskIdInput = ref('');
 const causeInput = ref('');
 const guideOpen = ref(false);
-const mockCtrl = computed(() => getAnnotationMockController());
-const unavailableSim = ref(mockCtrl.value?.isUnavailable() ?? false);
 
 async function queryQueue(page = 1): Promise<void> {
   const parsedTask = taskIdInput.value.trim() ? Number(taskIdInput.value.trim()) : undefined;
@@ -30,15 +30,6 @@ function resetFilters(): void {
   void queryQueue(1);
 }
 
-function toggleUnavailable(): void {
-  const ctrl = mockCtrl.value;
-  if (!ctrl) return;
-  unavailableSim.value = !unavailableSim.value;
-  ctrl.setUnavailable(unavailableSim.value);
-  toast.info(unavailableSim.value ? '已开启 501/3005 模拟' : '已恢复 MSW 正常列表');
-  void queryQueue(1);
-}
-
 onMounted(() => {
   void queryQueue(1);
 });
@@ -53,9 +44,7 @@ onMounted(() => {
       </div>
       <div class="queue-actions">
         <button type="button" class="xl-btn xl-btn--sm" @click="guideOpen = true">指南速查</button>
-        <button v-if="mockCtrl" type="button" class="xl-btn xl-btn--sm" @click="toggleUnavailable">
-          {{ unavailableSim ? '关闭 501 模拟' : '模拟 501/3005' }}
-        </button>
+        <component :is="DevToggle" v-if="DevToggle" @toggled="queryQueue(1)" />
         <RouterLink to="/" class="xl-btn xl-btn--ghost xl-btn--sm">返回首页</RouterLink>
       </div>
     </header>

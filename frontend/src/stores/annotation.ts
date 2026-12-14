@@ -1,4 +1,4 @@
-import { computed, ref } from 'vue';
+import { computed, reactive, ref } from 'vue';
 import { defineStore } from 'pinia';
 import {
   getWorkbench,
@@ -25,14 +25,23 @@ import {
 } from '@/api/errorMessages';
 import { AnnotationRound, LabelConfigItem as LabelConfigNamespace } from '@/api/generated';
 import { ApiError } from '@/api/http';
+import {
+  cloneDraftTriplet,
+  mergeSegmentsWithSync,
+  splitSegmentWithSync,
+  type DraftTriplet,
+} from '@/utils/draftIntegrity';
+import { findRecommendedSplitOffset } from '@/utils/segmentation';
 
 export type SaveStatus = 'idle' | 'saving' | 'saved' | 'conflict' | 'error';
+type CollectionKey = 'segments' | 'propositions' | 'relations';
 
 const MAX_UNDO_STEPS = 20;
 
 export const useAnnotationStore = defineStore('annotation', () => {
-  // 工作台元数据
+  // 工作台加载态与元数据
   const loading = ref(false);
+  const ready = ref(false);
   const taskId = ref(1);
   const docId = ref(101);
   const assignmentId = ref(0);
@@ -40,6 +49,8 @@ export const useAnnotationStore = defineStore('annotation', () => {
   const docVersion = ref<string | null>(null);
   const uniformTextVersion = ref<string | null>(null);
   const textSnapshot = ref('');
+  const charStart = ref(0);
+  const charEnd = ref(0);
   const round = ref<AnnotationRound>(AnnotationRound.PROPOSITION);
   const version = ref(0);
   const readOnly = ref(false);
@@ -51,9 +62,21 @@ export const useAnnotationStore = defineStore('annotation', () => {
   const propositions = ref<AnnotationProposition[]>([]);
   const relations = ref<AnnotationRelation[]>([]);
 
-  // 20 步切分撤销/重做栈
-  const segmentUndoStack = ref<AnnotationSegment[][]>([]);
-  const segmentRedoStack = ref<AnnotationSegment[][]>([]);
+  // 20 步三元组撤销/重做栈（同步恢复切分/命题/关系）
+  const undoStack = ref<DraftTriplet[]>([]);
+  const redoStack = ref<DraftTriplet[]>([]);
+
+  // 脏标记与编辑序号（防迟到响应覆盖本地新编辑）
+  const dirty = reactive<Record<CollectionKey, boolean>>({
+    segments: false,
+    propositions: false,
+    relations: false,
+  });
+  const editSeq: Record<CollectionKey, number> = {
+    segments: 0,
+    propositions: 0,
+    relations: 0,
+  };
 
   // 提交、冲突与校验状态
   const saveStatus = ref<SaveStatus>('idle');
@@ -75,6 +98,11 @@ export const useAnnotationStore = defineStore('annotation', () => {
   const queueSize = ref(20);
   const queueError = ref('');
 
+  // 加载批次隔离与真正串行写入链
+  let loadEpoch = 0;
+  let writeChain: Promise<unknown> = Promise.resolve();
+  let pendingWrites = 0;
+
   const nonPropositionCodes = computed(
     () =>
       new Set(
@@ -84,11 +112,64 @@ export const useAnnotationStore = defineStore('annotation', () => {
       ),
   );
 
-  function cloneSegments(list: AnnotationSegment[]): AnnotationSegment[] {
-    return list.map((s) => ({ ...s }));
+  const hasUnsavedChanges = computed(
+    () => dirty.segments || dirty.propositions || dirty.relations,
+  );
+
+  const canEditSegmentsAndPropositions = computed(
+    () => ready.value && !readOnly.value && round.value === AnnotationRound.PROPOSITION,
+  );
+
+  const canEditRelations = computed(
+    () =>
+      ready.value &&
+      !readOnly.value &&
+      relationsEditable.value &&
+      round.value === AnnotationRound.RELATION,
+  );
+
+  function markDirty(key: CollectionKey): void {
+    editSeq[key] += 1;
+    dirty[key] = true;
   }
 
-  function handleMutationError(error: unknown): string {
+  function resetDocumentState(nextTaskId: number, nextDocId: number): void {
+    ready.value = false;
+    taskId.value = nextTaskId;
+    docId.value = nextDocId;
+    assignmentId.value = 0;
+    docVersion.value = null;
+    uniformTextVersion.value = null;
+    textSnapshot.value = '';
+    charStart.value = 0;
+    charEnd.value = 0;
+    version.value = 0;
+    readOnly.value = true;
+    relationsEditable.value = false;
+    labels.value = [];
+    segments.value = [];
+    propositions.value = [];
+    relations.value = [];
+    undoStack.value = [];
+    redoStack.value = [];
+    dirty.segments = false;
+    dirty.propositions = false;
+    dirty.relations = false;
+    editSeq.segments = 0;
+    editSeq.propositions = 0;
+    editSeq.relations = 0;
+    conflictInfo.value = null;
+    submissionIssues.value = [];
+    latestSubmission.value = null;
+    selectedSegmentId.value = null;
+    selectedPropositionId.value = null;
+    selectedRelationId.value = null;
+    lastError.value = '';
+    saveStatus.value = 'idle';
+  }
+
+  function handleMutationError(error: unknown, epoch: number): string {
+    if (epoch !== loadEpoch) return '';
     const conflict = extractVersionConflict(error);
     if (conflict) {
       saveStatus.value = 'conflict';
@@ -116,13 +197,32 @@ export const useAnnotationStore = defineStore('annotation', () => {
     return msg;
   }
 
+  /** 将所有写操作排入按 loadEpoch 隔离的严格串行队列。 */
+  function enqueueWrite<T>(task: (epoch: number) => Promise<T>, fallback: T): Promise<T> {
+    const epoch = loadEpoch;
+    pendingWrites += 1;
+    const next = writeChain.then(async () => {
+      if (epoch !== loadEpoch || !ready.value) {
+        return fallback;
+      }
+      saveStatus.value = 'saving';
+      return task(epoch);
+    });
+    writeChain = next.catch(() => undefined).finally(() => {
+      pendingWrites = Math.max(0, pendingWrites - 1);
+    });
+    return next;
+  }
+
   async function loadWorkbench(nextTaskId: number, nextDocId: number): Promise<void> {
+    const epoch = ++loadEpoch;
     loading.value = true;
-    lastError.value = '';
-    conflictInfo.value = null;
-    submissionIssues.value = [];
+    resetDocumentState(nextTaskId, nextDocId);
+    writeChain = Promise.resolve();
+
     try {
       const data = await getWorkbench(nextTaskId, nextDocId);
+      if (epoch !== loadEpoch) return;
       taskId.value = data.taskId;
       docId.value = data.docId;
       assignmentId.value = data.assignmentId;
@@ -130,6 +230,8 @@ export const useAnnotationStore = defineStore('annotation', () => {
       docVersion.value = data.docVersion;
       uniformTextVersion.value = data.uniformTextVersion;
       textSnapshot.value = data.textSnapshot;
+      charStart.value = data.charStart;
+      charEnd.value = data.charEnd;
       round.value = data.round;
       version.value = data.version;
       readOnly.value = data.readOnly;
@@ -138,136 +240,326 @@ export const useAnnotationStore = defineStore('annotation', () => {
       segments.value = data.segments;
       propositions.value = data.propositions;
       relations.value = data.relations;
-      segmentUndoStack.value = [];
-      segmentRedoStack.value = [];
+      ready.value = true;
       saveStatus.value = 'idle';
     } catch (error: unknown) {
-      handleMutationError(error);
+      if (epoch !== loadEpoch) return;
+      ready.value = false;
+      handleMutationError(error, epoch);
       throw error;
     } finally {
-      loading.value = false;
+      if (epoch === loadEpoch) {
+        loading.value = false;
+      }
     }
   }
 
-  function pushSegmentUndoSnapshot(): void {
-    const next = [...segmentUndoStack.value, cloneSegments(segments.value)];
-    if (next.length > MAX_UNDO_STEPS) {
-      next.shift();
-    }
-    segmentUndoStack.value = next;
-    segmentRedoStack.value = [];
+  function pushUndoTriplet(): void {
+    const snap = cloneDraftTriplet({
+      segments: segments.value,
+      propositions: propositions.value,
+      relations: relations.value,
+    });
+    const next = [...undoStack.value, snap];
+    if (next.length > MAX_UNDO_STEPS) next.shift();
+    undoStack.value = next;
+    redoStack.value = [];
   }
 
-  function undoSegmentsLocal(): boolean {
-    if (segmentUndoStack.value.length === 0) return false;
-    const prev = segmentUndoStack.value[segmentUndoStack.value.length - 1];
-    segmentRedoStack.value = [...segmentRedoStack.value, cloneSegments(segments.value)];
-    segmentUndoStack.value = segmentUndoStack.value.slice(0, -1);
-    segments.value = prev;
+  function splitSegmentLocal(segId: string, quoteProtect: boolean): boolean {
+    if (!canEditSegmentsAndPropositions.value) return false;
+    const seg = segments.value.find((s) => s.id === segId);
+    if (!seg) return false;
+    const offset = findRecommendedSplitOffset(
+      textSnapshot.value,
+      seg,
+      quoteProtect,
+      charStart.value,
+      charEnd.value,
+    );
+    if (offset === null) return false;
+
+    pushUndoTriplet();
+    const result = splitSegmentWithSync(
+      { segments: segments.value, propositions: propositions.value, relations: relations.value },
+      segId,
+      offset,
+      textSnapshot.value,
+      charStart.value,
+      charEnd.value,
+    );
+    if (!result) return false;
+
+    segments.value = result.next.segments;
+    propositions.value = result.next.propositions;
+    relations.value = result.next.relations;
+    markDirty('segments');
+    markDirty('propositions');
     return true;
   }
 
-  function redoSegmentsLocal(): boolean {
-    if (segmentRedoStack.value.length === 0) return false;
-    const next = segmentRedoStack.value[segmentRedoStack.value.length - 1];
-    segmentUndoStack.value = [...segmentUndoStack.value, cloneSegments(segments.value)];
-    segmentRedoStack.value = segmentRedoStack.value.slice(0, -1);
-    segments.value = next;
+  function mergeSegmentLocal(segId: string): boolean {
+    if (!canEditSegmentsAndPropositions.value) return false;
+    const prevRelCount = relations.value.length;
+    pushUndoTriplet();
+    const result = mergeSegmentsWithSync(
+      { segments: segments.value, propositions: propositions.value, relations: relations.value },
+      segId,
+      textSnapshot.value,
+      charStart.value,
+      charEnd.value,
+    );
+    if (!result) {
+      undoStack.value = undoStack.value.slice(0, -1);
+      return false;
+    }
+
+    segments.value = result.next.segments;
+    propositions.value = result.next.propositions;
+    relations.value = result.next.relations;
+    markDirty('segments');
+    markDirty('propositions');
+    if (relations.value.length !== prevRelCount) {
+      markDirty('relations');
+    }
     return true;
   }
 
-  async function saveSegments(nextSegments = segments.value): Promise<boolean> {
-    saveStatus.value = 'saving';
+  function undoDraftLocal(): boolean {
+    if (!canEditSegmentsAndPropositions.value || undoStack.value.length === 0) return false;
+    const prev = undoStack.value[undoStack.value.length - 1];
+    redoStack.value = [
+      ...redoStack.value,
+      cloneDraftTriplet({
+        segments: segments.value,
+        propositions: propositions.value,
+        relations: relations.value,
+      }),
+    ];
+    undoStack.value = undoStack.value.slice(0, -1);
+    segments.value = prev.segments;
+    propositions.value = prev.propositions;
+    relations.value = prev.relations;
+    markDirty('segments');
+    markDirty('propositions');
+    return true;
+  }
+
+  function redoDraftLocal(): boolean {
+    if (!canEditSegmentsAndPropositions.value || redoStack.value.length === 0) return false;
+    const next = redoStack.value[redoStack.value.length - 1];
+    undoStack.value = [
+      ...undoStack.value,
+      cloneDraftTriplet({
+        segments: segments.value,
+        propositions: propositions.value,
+        relations: relations.value,
+      }),
+    ];
+    redoStack.value = redoStack.value.slice(0, -1);
+    segments.value = next.segments;
+    propositions.value = next.propositions;
+    relations.value = next.relations;
+    markDirty('segments');
+    markDirty('propositions');
+    return true;
+  }
+
+  function updatePropositionLabelLocal(propId: string, labelCode: string | null, subLabelCode: string | null): boolean {
+    if (!canEditSegmentsAndPropositions.value) return false;
+    const target = propositions.value.find((p) => p.id === propId);
+    if (!target) return false;
+    target.labelCode = labelCode;
+    target.subLabelCode = subLabelCode;
+    markDirty('propositions');
+    return true;
+  }
+
+  function addRelationLocal(rel: AnnotationRelation): boolean {
+    if (!canEditRelations.value) return false;
+    relations.value = [...relations.value, rel];
+    markDirty('relations');
+    return true;
+  }
+
+  function removeRelationLocal(relId: string): boolean {
+    if (!canEditRelations.value) return false;
+    const next = relations.value.filter((r) => r.id !== relId);
+    if (next.length === relations.value.length) return false;
+    relations.value = next;
+    markDirty('relations');
+    return true;
+  }
+
+  async function persistCollectionNow(key: CollectionKey, epoch: number): Promise<boolean> {
+    if (epoch !== loadEpoch || !ready.value) return false;
+    const capturedDocId = docId.value;
+    const capturedSeq = editSeq[key];
     conflictInfo.value = null;
+
     try {
-      const res = await saveSegmentsApi(docId.value, {
-        expectedVersion: version.value,
-        segments: nextSegments,
-      });
-      version.value = res.version;
-      segments.value = res.segments;
-      saveStatus.value = 'saved';
+      if (key === 'segments') {
+        const payload = segments.value.map((s) => ({ ...s }));
+        const res = await saveSegmentsApi(capturedDocId, {
+          expectedVersion: version.value,
+          segments: payload,
+        });
+        if (epoch !== loadEpoch) return false;
+        version.value = res.version;
+        if (editSeq.segments === capturedSeq) {
+          segments.value = res.segments;
+          dirty.segments = false;
+        }
+      } else if (key === 'propositions') {
+        const payload = propositions.value.map((p) => ({ ...p }));
+        const res = await savePropositionsApi(capturedDocId, {
+          expectedVersion: version.value,
+          propositions: payload,
+        });
+        if (epoch !== loadEpoch) return false;
+        version.value = res.version;
+        if (editSeq.propositions === capturedSeq) {
+          propositions.value = res.propositions;
+          dirty.propositions = false;
+        }
+      } else {
+        const payload = relations.value.slice();
+        const res = await saveRelationsApi(capturedDocId, {
+          expectedVersion: version.value,
+          relations: payload,
+        });
+        if (epoch !== loadEpoch) return false;
+        version.value = res.version;
+        if (editSeq.relations === capturedSeq) {
+          relations.value = res.relations;
+          dirty.relations = false;
+        }
+      }
+      saveStatus.value = pendingWrites <= 1 ? 'saved' : 'saving';
       return true;
     } catch (error: unknown) {
-      handleMutationError(error);
+      handleMutationError(error, epoch);
       return false;
     }
   }
 
-  async function savePropositions(nextPropositions = propositions.value): Promise<boolean> {
-    saveStatus.value = 'saving';
-    conflictInfo.value = null;
-    try {
-      const res = await savePropositionsApi(docId.value, {
-        expectedVersion: version.value,
-        propositions: nextPropositions,
-      });
-      version.value = res.version;
-      propositions.value = res.propositions;
-      saveStatus.value = 'saved';
-      return true;
-    } catch (error: unknown) {
-      handleMutationError(error);
-      return false;
+  function saveSegments(nextSegments?: AnnotationSegment[]): Promise<boolean> {
+    if (!canEditSegmentsAndPropositions.value) {
+      lastError.value = getErrorMessage(2002);
+      return Promise.resolve(false);
     }
+    if (nextSegments) {
+      segments.value = nextSegments.map((s) => ({ ...s }));
+      markDirty('segments');
+    }
+    return enqueueWrite((epoch) => persistCollectionNow('segments', epoch), false);
   }
 
-  async function saveRelations(nextRelations = relations.value): Promise<boolean> {
-    saveStatus.value = 'saving';
-    conflictInfo.value = null;
-    try {
-      const res = await saveRelationsApi(docId.value, {
-        expectedVersion: version.value,
-        relations: nextRelations,
-      });
-      version.value = res.version;
-      relations.value = res.relations;
-      saveStatus.value = 'saved';
-      return true;
-    } catch (error: unknown) {
-      handleMutationError(error);
-      return false;
+  function savePropositions(nextPropositions?: AnnotationProposition[]): Promise<boolean> {
+    if (!canEditSegmentsAndPropositions.value) {
+      lastError.value = getErrorMessage(2002);
+      return Promise.resolve(false);
     }
+    if (nextPropositions) {
+      propositions.value = nextPropositions.map((p) => ({ ...p }));
+      markDirty('propositions');
+    }
+    return enqueueWrite((epoch) => persistCollectionNow('propositions', epoch), false);
   }
 
-  async function submitCurrentRound(): Promise<boolean> {
-    saveStatus.value = 'saving';
-    conflictInfo.value = null;
-    submissionIssues.value = [];
-    try {
-      const res = await submitAnnotationApi(docId.value, {
-        expectedVersion: version.value,
-        round: round.value,
-      });
-      version.value = res.version;
-      latestSubmission.value = res.submission;
-      readOnly.value = true;
-      saveStatus.value = 'saved';
-      return true;
-    } catch (error: unknown) {
-      handleMutationError(error);
-      return false;
+  function saveRelations(nextRelations?: AnnotationRelation[]): Promise<boolean> {
+    if (!canEditRelations.value) {
+      lastError.value = getErrorMessage(2002);
+      return Promise.resolve(false);
     }
+    if (nextRelations) {
+      relations.value = nextRelations.slice();
+      markDirty('relations');
+    }
+    return enqueueWrite((epoch) => persistCollectionNow('relations', epoch), false);
   }
 
-  async function withdrawLatestSubmission(): Promise<boolean> {
-    if (!latestSubmission.value) return false;
-    saveStatus.value = 'saving';
-    conflictInfo.value = null;
-    try {
-      const res = await withdrawAnnotationApi(docId.value, {
-        submissionId: latestSubmission.value.submissionId,
-        expectedVersion: version.value,
-      });
-      version.value = res.version;
-      latestSubmission.value = res.submission;
-      readOnly.value = false;
-      saveStatus.value = 'saved';
-      return true;
-    } catch (error: unknown) {
-      handleMutationError(error);
-      return false;
+  /** 按当前轮次落盘所有未保存集合（严格串行，任一失败即中止）。 */
+  async function flushDirtyCollectionsNow(epoch: number): Promise<boolean> {
+    if (round.value === AnnotationRound.PROPOSITION) {
+      if (dirty.segments && !(await persistCollectionNow('segments', epoch))) return false;
+      if (dirty.propositions && !(await persistCollectionNow('propositions', epoch))) return false;
+    } else if (round.value === AnnotationRound.RELATION) {
+      if (dirty.relations && !(await persistCollectionNow('relations', epoch))) return false;
     }
+    return true;
+  }
+
+  function saveAllDirty(): Promise<boolean> {
+    if (!ready.value || readOnly.value) return Promise.resolve(false);
+    return enqueueWrite((epoch) => flushDirtyCollectionsNow(epoch), false);
+  }
+
+  function submitCurrentRound(): Promise<boolean> {
+    if (!ready.value || readOnly.value) return Promise.resolve(false);
+    return enqueueWrite(async (epoch) => {
+      submissionIssues.value = [];
+      conflictInfo.value = null;
+
+      // 提交前强制先保存所有未落盘修改，任一失败即中止提交
+      const flushed = await flushDirtyCollectionsNow(epoch);
+      if (!flushed || epoch !== loadEpoch) return false;
+
+      try {
+        const res = await submitAnnotationApi(docId.value, {
+          expectedVersion: version.value,
+          round: round.value,
+        });
+        if (epoch !== loadEpoch) return false;
+        version.value = res.version;
+        latestSubmission.value = res.submission;
+        readOnly.value = true;
+        saveStatus.value = 'saved';
+        return true;
+      } catch (error: unknown) {
+        handleMutationError(error, epoch);
+        return false;
+      }
+    }, false);
+  }
+
+  function withdrawLatestSubmission(): Promise<boolean> {
+    if (!ready.value || !latestSubmission.value) return Promise.resolve(false);
+    const targetSubmissionId = latestSubmission.value.submissionId;
+    return enqueueWrite(async (epoch) => {
+      conflictInfo.value = null;
+      try {
+        const res = await withdrawAnnotationApi(docId.value, {
+          submissionId: targetSubmissionId,
+          expectedVersion: version.value,
+        });
+        if (epoch !== loadEpoch) return false;
+        version.value = res.version;
+        latestSubmission.value = res.submission;
+        readOnly.value = false;
+        saveStatus.value = 'saved';
+        return true;
+      } catch (error: unknown) {
+        handleMutationError(error, epoch);
+        return false;
+      }
+    }, false);
+  }
+
+  /** 冲突恢复方式 1：用户明确选择基于服务端最新版本重放当前保留的本地草稿。 */
+  function replayDraftOnLatestVersion(): Promise<boolean> {
+    if (!conflictInfo.value || !ready.value) return Promise.resolve(false);
+    const targetVersion = conflictInfo.value.currentVersion;
+    return enqueueWrite(async (epoch) => {
+      version.value = targetVersion;
+      conflictInfo.value = null;
+      return flushDirtyCollectionsNow(epoch);
+    }, false);
+  }
+
+  /** 冲突恢复方式 2：用户明确放弃本地草稿并重新拉取服务端最新快照。 */
+  function discardDraftAndReload(): Promise<void> {
+    return loadWorkbench(taskId.value, docId.value);
   }
 
   async function fetchAdjudicationQueue(query: AdjudicationQueueQuery = {}): Promise<void> {
@@ -307,6 +599,7 @@ export const useAnnotationStore = defineStore('annotation', () => {
 
   return {
     loading,
+    ready,
     taskId,
     docId,
     assignmentId,
@@ -314,6 +607,8 @@ export const useAnnotationStore = defineStore('annotation', () => {
     docVersion,
     uniformTextVersion,
     textSnapshot,
+    charStart,
+    charEnd,
     round,
     version,
     readOnly,
@@ -322,8 +617,12 @@ export const useAnnotationStore = defineStore('annotation', () => {
     segments,
     propositions,
     relations,
-    segmentUndoStack,
-    segmentRedoStack,
+    undoStack,
+    redoStack,
+    dirty,
+    hasUnsavedChanges,
+    canEditSegmentsAndPropositions,
+    canEditRelations,
     saveStatus,
     lastError,
     conflictInfo,
@@ -340,14 +639,21 @@ export const useAnnotationStore = defineStore('annotation', () => {
     queueError,
     nonPropositionCodes,
     loadWorkbench,
-    pushSegmentUndoSnapshot,
-    undoSegmentsLocal,
-    redoSegmentsLocal,
+    splitSegmentLocal,
+    mergeSegmentLocal,
+    undoDraftLocal,
+    redoDraftLocal,
+    updatePropositionLabelLocal,
+    addRelationLocal,
+    removeRelationLocal,
     saveSegments,
     savePropositions,
     saveRelations,
+    saveAllDirty,
     submitCurrentRound,
     withdrawLatestSubmission,
+    replayDraftOnLatestVersion,
+    discardDraftAndReload,
     fetchAdjudicationQueue,
     clearConflict,
     clearSubmissionIssues,
