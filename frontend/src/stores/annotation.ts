@@ -13,7 +13,6 @@ import {
   type AnnotationProposition,
   type AnnotationRelation,
   type AnnotationSegment,
-  type AnnotationSubmission,
   type AnnotationSubmissionIssue,
   type LabelConfigItem,
 } from '@/api/annotation';
@@ -23,11 +22,13 @@ import {
   getErrorMessage,
   type VersionConflictData,
 } from '@/api/errorMessages';
-import { AnnotationRound, LabelConfigItem as LabelConfigNamespace } from '@/api/generated';
+import { AnnotationRound, LabelConfigItem as LabelConfigNamespace, SubmissionStatus } from '@/api/generated';
+import { validateRelationsGraph } from '@/utils/relationGraph';
 import { ApiError } from '@/api/http';
 import {
   cloneDraftTriplet,
   mergeSegmentsWithSync,
+  recoverPropositions,
   splitSegmentWithSync,
   type DraftTriplet,
 } from '@/utils/draftIntegrity';
@@ -83,7 +84,9 @@ export const useAnnotationStore = defineStore('annotation', () => {
   const lastError = ref('');
   const conflictInfo = ref<VersionConflictData | null>(null);
   const submissionIssues = ref<AnnotationSubmissionIssue[]>([]);
-  const latestSubmission = ref<AnnotationSubmission | null>(null);
+  const activeSubmissionId = ref<number | null>(null);
+  const submitting = ref(false);
+  const recoveredDraft = ref(false);
 
   // 原文与 SVG 图示双向选中态
   const selectedSegmentId = ref<string | null>(null);
@@ -101,7 +104,6 @@ export const useAnnotationStore = defineStore('annotation', () => {
   // 加载批次隔离与真正串行写入链
   let loadEpoch = 0;
   let writeChain: Promise<unknown> = Promise.resolve();
-  let pendingWrites = 0;
 
   const nonPropositionCodes = computed(
     () =>
@@ -117,13 +119,14 @@ export const useAnnotationStore = defineStore('annotation', () => {
   );
 
   const canEditSegmentsAndPropositions = computed(
-    () => ready.value && !readOnly.value && round.value === AnnotationRound.PROPOSITION,
+    () => ready.value && !submitting.value && !readOnly.value && round.value === AnnotationRound.PROPOSITION,
   );
 
   const canEditRelations = computed(
     () =>
       ready.value &&
       !readOnly.value &&
+      !submitting.value &&
       relationsEditable.value &&
       round.value === AnnotationRound.RELATION,
   );
@@ -160,7 +163,9 @@ export const useAnnotationStore = defineStore('annotation', () => {
     editSeq.relations = 0;
     conflictInfo.value = null;
     submissionIssues.value = [];
-    latestSubmission.value = null;
+    activeSubmissionId.value = null;
+    submitting.value = false;
+    recoveredDraft.value = false;
     selectedSegmentId.value = null;
     selectedPropositionId.value = null;
     selectedRelationId.value = null;
@@ -200,17 +205,21 @@ export const useAnnotationStore = defineStore('annotation', () => {
   /** 将所有写操作排入按 loadEpoch 隔离的严格串行队列。 */
   function enqueueWrite<T>(task: (epoch: number) => Promise<T>, fallback: T): Promise<T> {
     const epoch = loadEpoch;
-    pendingWrites += 1;
     const next = writeChain.then(async () => {
       if (epoch !== loadEpoch || !ready.value) {
         return fallback;
       }
       saveStatus.value = 'saving';
-      return task(epoch);
+      try {
+        const result = await task(epoch);
+        if (epoch === loadEpoch && saveStatus.value === 'saving') saveStatus.value = 'saved';
+        return result;
+      } catch (error: unknown) {
+        handleMutationError(error, epoch);
+        return fallback;
+      }
     });
-    writeChain = next.catch(() => undefined).finally(() => {
-      pendingWrites = Math.max(0, pendingWrites - 1);
-    });
+    writeChain = next;
     return next;
   }
 
@@ -235,11 +244,22 @@ export const useAnnotationStore = defineStore('annotation', () => {
       round.value = data.round;
       version.value = data.version;
       readOnly.value = data.readOnly;
+      activeSubmissionId.value = data.activeSubmissionId;
       relationsEditable.value = data.relationsEditable;
       labels.value = data.labels;
       segments.value = data.segments;
       propositions.value = data.propositions;
       relations.value = data.relations;
+      if (!data.readOnly && data.round === AnnotationRound.PROPOSITION && data.segments.length) {
+        const repaired = recoverPropositions(
+          data.segments, data.propositions, data.textSnapshot, data.charStart, data.charEnd,
+        );
+        if (repaired) {
+          propositions.value = repaired;
+          recoveredDraft.value = true;
+          markDirty('propositions');
+        }
+      }
       ready.value = true;
       saveStatus.value = 'idle';
     } catch (error: unknown) {
@@ -375,20 +395,29 @@ export const useAnnotationStore = defineStore('annotation', () => {
     return true;
   }
 
-  function addRelationLocal(rel: AnnotationRelation): boolean {
-    if (!canEditRelations.value) return false;
-    relations.value = [...relations.value, rel];
+  function applyRelationEdit(next: AnnotationRelation[]): boolean {
+    const error = validateRelationsGraph(next, {
+      propositions: propositions.value,
+      nonPropositionCodes: nonPropositionCodes.value,
+    });
+    if (error) {
+      lastError.value = error.message;
+      return false;
+    }
+    relations.value = next;
     markDirty('relations');
     return true;
+  }
+
+  function addRelationLocal(rel: AnnotationRelation): boolean {
+    return canEditRelations.value && applyRelationEdit([...relations.value, rel]);
   }
 
   function removeRelationLocal(relId: string): boolean {
     if (!canEditRelations.value) return false;
     const next = relations.value.filter((r) => r.id !== relId);
     if (next.length === relations.value.length) return false;
-    relations.value = next;
-    markDirty('relations');
-    return true;
+    return applyRelationEdit(next);
   }
 
   async function persistCollectionNow(key: CollectionKey, epoch: number): Promise<boolean> {
@@ -421,6 +450,7 @@ export const useAnnotationStore = defineStore('annotation', () => {
         if (editSeq.propositions === capturedSeq) {
           propositions.value = res.propositions;
           dirty.propositions = false;
+          recoveredDraft.value = false;
         }
       } else {
         const payload = relations.value.slice();
@@ -435,7 +465,6 @@ export const useAnnotationStore = defineStore('annotation', () => {
           dirty.relations = false;
         }
       }
-      saveStatus.value = pendingWrites <= 1 ? 'saved' : 'saving';
       return true;
     } catch (error: unknown) {
       handleMutationError(error, epoch);
@@ -491,12 +520,15 @@ export const useAnnotationStore = defineStore('annotation', () => {
   }
 
   function saveAllDirty(): Promise<boolean> {
-    if (!ready.value || readOnly.value) return Promise.resolve(false);
+    if (!ready.value || readOnly.value || submitting.value) return Promise.resolve(false);
     return enqueueWrite((epoch) => flushDirtyCollectionsNow(epoch), false);
   }
 
   function submitCurrentRound(): Promise<boolean> {
-    if (!ready.value || readOnly.value) return Promise.resolve(false);
+    if (!ready.value || readOnly.value || submitting.value) return Promise.resolve(false);
+    // 入队时就锁定快照，覆盖等待前序保存、落盘及提交请求的整个时间段。
+    const submitEpoch = loadEpoch;
+    submitting.value = true;
     return enqueueWrite(async (epoch) => {
       submissionIssues.value = [];
       conflictInfo.value = null;
@@ -512,7 +544,9 @@ export const useAnnotationStore = defineStore('annotation', () => {
         });
         if (epoch !== loadEpoch) return false;
         version.value = res.version;
-        latestSubmission.value = res.submission;
+        activeSubmissionId.value = res.submission.status === SubmissionStatus.SUBMITTED
+          ? res.submission.submissionId
+          : null;
         readOnly.value = true;
         saveStatus.value = 'saved';
         return true;
@@ -520,13 +554,18 @@ export const useAnnotationStore = defineStore('annotation', () => {
         handleMutationError(error, epoch);
         return false;
       }
-    }, false);
+    }, false).finally(() => {
+      if (submitEpoch === loadEpoch) submitting.value = false;
+    });
   }
 
   function withdrawLatestSubmission(): Promise<boolean> {
-    if (!ready.value || !latestSubmission.value) return Promise.resolve(false);
-    const targetSubmissionId = latestSubmission.value.submissionId;
+    if (!ready.value || !readOnly.value || !activeSubmissionId.value || saveStatus.value === 'saving') {
+      return Promise.resolve(false);
+    }
+    const targetSubmissionId = activeSubmissionId.value;
     return enqueueWrite(async (epoch) => {
+      if (activeSubmissionId.value !== targetSubmissionId) return false;
       conflictInfo.value = null;
       try {
         const res = await withdrawAnnotationApi(docId.value, {
@@ -535,7 +574,7 @@ export const useAnnotationStore = defineStore('annotation', () => {
         });
         if (epoch !== loadEpoch) return false;
         version.value = res.version;
-        latestSubmission.value = res.submission;
+        activeSubmissionId.value = null;
         readOnly.value = false;
         saveStatus.value = 'saved';
         return true;
@@ -548,7 +587,11 @@ export const useAnnotationStore = defineStore('annotation', () => {
 
   /** 冲突恢复方式 1：用户明确选择基于服务端最新版本重放当前保留的本地草稿。 */
   function replayDraftOnLatestVersion(): Promise<boolean> {
-    if (!conflictInfo.value || !ready.value) return Promise.resolve(false);
+    if (!conflictInfo.value || !ready.value || submitting.value) return Promise.resolve(false);
+    // 没有本地改动时无法重放。重新读取整份快照，交由用户核对后再次提交。
+    if (!hasUnsavedChanges.value) {
+      return discardDraftAndReload().then(() => true, () => false);
+    }
     const targetVersion = conflictInfo.value.currentVersion;
     return enqueueWrite(async (epoch) => {
       version.value = targetVersion;
@@ -627,7 +670,9 @@ export const useAnnotationStore = defineStore('annotation', () => {
     lastError,
     conflictInfo,
     submissionIssues,
-    latestSubmission,
+    activeSubmissionId,
+    submitting,
+    recoveredDraft,
     selectedSegmentId,
     selectedPropositionId,
     selectedRelationId,

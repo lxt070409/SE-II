@@ -6,6 +6,7 @@ export interface SegToolsProps {
   redoCount?: number;
   maxUndo?: number;
   quoteProtect?: boolean;
+  lockQuoteProtect?: boolean;
   disabled?: boolean;
 }
 
@@ -76,7 +77,7 @@ const emit = defineEmits<{
       <input
         type="checkbox"
         :checked="quoteProtect"
-        :disabled="disabled"
+        :disabled="disabled || lockQuoteProtect"
         @change="emit('update:quoteProtect', ($event.target as HTMLInputElement).checked)"
       />
       <span>引号/括号边界保护</span>

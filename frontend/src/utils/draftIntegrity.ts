@@ -155,3 +155,27 @@ export function mergeSegmentsWithSync(
 
   return { next: cloned, removedPropIds, removedRelationIds };
 }
+
+/** 切分已落盘但命题 PUT 中断时，沿用有效 ID，变更过的文本必须重新标注。 */
+export function recoverPropositions(
+  segments: AnnotationSegment[],
+  propositions: AnnotationProposition[],
+  text: string,
+  start: number,
+  end: number,
+): AnnotationProposition[] | null {
+  const bySegment = new Map(propositions.map((p) => [p.segmentId, p]));
+  const used = new Set(propositions.map((p) => p.id));
+  let seq = nextCodeNumber(propositions, 'P');
+  let changed = segments.length !== propositions.length;
+  const next = segments.map((seg) => {
+    const original = bySegment.get(seg.id);
+    const value = sliceSegmentText(text, start, end, seg.charStart, seg.charEnd);
+    if (original?.text === value) return original;
+    changed = true;
+    while (used.has(`prop_${seq}`)) seq++;
+    const identity = original ?? { id: `prop_${seq}`, code: `P${seq++}`, segmentId: seg.id };
+    return { ...identity, text: value, labelCode: null, subLabelCode: null };
+  });
+  return changed ? next : null;
+}

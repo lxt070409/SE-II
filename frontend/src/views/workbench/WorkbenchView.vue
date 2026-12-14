@@ -35,7 +35,6 @@ const guideOpen = ref(false);
 const submitModalOpen = ref(false);
 const withdrawModalOpen = ref(false);
 const discardModalOpen = ref(false);
-const quoteProtect = ref(true);
 
 const newRelType = ref<'S' | 'A' | 'J' | 'M' | 'I'>('S');
 const newFromKey = ref('');
@@ -84,7 +83,7 @@ const canSplitSelected = computed(() => {
     findRecommendedSplitOffset(
       store.textSnapshot,
       seg,
-      quoteProtect.value,
+      true,
       store.charStart,
       store.charEnd,
     ) !== null
@@ -176,7 +175,7 @@ function selectRelation(relId: string): void {
 
 function handleSplit(): void {
   if (!store.selectedSegmentId) return;
-  if (store.splitSegmentLocal(store.selectedSegmentId, quoteProtect.value)) {
+  if (store.splitSegmentLocal(store.selectedSegmentId, true)) {
     toast.info('已同步拆分片段与命题（未保存），点击「保存切分与命题」或提交时自动落盘');
   } else {
     toast.warning('当前片段无安全切点或受引号/代理对保护');
@@ -272,7 +271,10 @@ async function addAndSaveRelation(): Promise<void> {
   }
 
   // 先写入本地草稿再保存：若触发 409/3001，候选关系完整保留在草稿中可重放
-  store.addRelationLocal(nextRel);
+  if (!store.addRelationLocal(nextRel)) {
+    toast.warning(store.lastError);
+    return;
+  }
   const ok = await store.saveRelations();
   if (ok) {
     newIdentityMembers.value = [];
@@ -280,9 +282,6 @@ async function addAndSaveRelation(): Promise<void> {
   } else if (store.conflictInfo) {
     toast.warning('版本冲突（3001），新增的候选关系已保留在本地草稿中');
   } else {
-    // 校验错误（如成环 3002）自动回退非法候选，避免本地残留非法环
-    store.removeRelationLocal(newId);
-    store.dirty.relations = false;
     toast.error(store.lastError);
   }
 }
@@ -290,7 +289,10 @@ async function addAndSaveRelation(): Promise<void> {
 async function removeRelation(relId: string): Promise<void> {
   if (!store.canEditRelations) return;
   const removed = store.removeRelationLocal(relId);
-  if (!removed) return;
+  if (!removed) {
+    toast.warning(store.lastError || '无法删除关系，请先处理依赖它的关系');
+    return;
+  }
   const ok = await store.saveRelations();
   if (ok) {
     toast.success(`已移除关系并保存（v${store.version}）`);
@@ -322,9 +324,11 @@ async function confirmWithdraw(): Promise<void> {
 }
 
 async function handleReplayDraft(): Promise<void> {
+  const hasChanges = store.hasUnsavedChanges;
   const ok = await store.replayDraftOnLatestVersion();
   if (ok) {
-    toast.success(`已基于最新版本重放并保存本地草稿（v${store.version}）`);
+    if (hasChanges) toast.success(`已基于最新版本重放并保存本地草稿（v${store.version}）`);
+    else toast.info(`已重新载入 v${store.version}，请核对后再操作`);
   } else {
     toast.warning(store.lastError);
   }
@@ -394,7 +398,7 @@ function locateIssue(issue: AnnotationSubmissionIssue): void {
           v-if="!store.readOnly"
           type="button"
           class="xl-btn xl-btn--primary xl-btn--sm"
-          :disabled="!store.ready || store.loading || store.saveStatus === 'saving'"
+          :disabled="!store.ready || store.submitting || store.loading || store.saveStatus === 'saving'"
           @click="submitModalOpen = true"
         >
           提交本轮
@@ -403,7 +407,7 @@ function locateIssue(issue: AnnotationSubmissionIssue): void {
           v-else
           type="button"
           class="xl-btn xl-btn--danger xl-btn--sm"
-          :disabled="!store.ready || !store.latestSubmission || store.saveStatus === 'saving'"
+          :disabled="!store.ready || !store.activeSubmissionId || store.saveStatus === 'saving'"
           @click="withdrawModalOpen = true"
         >
           撤回提交
@@ -424,9 +428,9 @@ function locateIssue(issue: AnnotationSubmissionIssue): void {
         </div>
         <div class="alert-actions">
           <button type="button" class="xl-btn xl-btn--primary xl-btn--sm" @click="handleReplayDraft">
-            以本地草稿覆盖（基于 v{{ store.conflictInfo.currentVersion }}）
+            {{ store.hasUnsavedChanges ? '以本地草稿覆盖' : '刷新最新版本并核对' }}
           </button>
-          <button type="button" class="xl-btn xl-btn--danger xl-btn--sm" @click="discardModalOpen = true">
+          <button v-if="store.hasUnsavedChanges" type="button" class="xl-btn xl-btn--danger xl-btn--sm" @click="discardModalOpen = true">
             放弃本地并刷新
           </button>
           <button type="button" class="xl-btn xl-btn--sm" @click="store.clearConflict">
@@ -434,6 +438,10 @@ function locateIssue(issue: AnnotationSubmissionIssue): void {
           </button>
         </div>
       </div>
+    </GlassCard>
+
+    <GlassCard v-if="store.recoveredDraft" class="alert-card alert-card--warn" role="status">
+      上次保存的切分与命题不一致。已按当前片段在本地恢复命题，请核对文本并补齐缺失的标签后再保存。
     </GlassCard>
 
     <!-- 400 / 3004 提交校验逐项问题定位 -->
@@ -482,7 +490,7 @@ function locateIssue(issue: AnnotationSubmissionIssue): void {
           :undo-count="store.undoStack.length"
           :redo-count="store.redoStack.length"
           :disabled="!store.canEditSegmentsAndPropositions"
-          v-model:quote-protect="quoteProtect"
+          :quote-protect="true" lock-quote-protect
           @split="handleSplit"
           @merge="handleMerge"
           @undo="handleUndo"

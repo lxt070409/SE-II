@@ -18,7 +18,7 @@ import {
   type WithdrawAnnotationRequest,
 } from '@/api/generated';
 import { validateRelationsGraph } from '@/utils/relationGraph';
-import { validateSegmentsCoverage } from '@/utils/segmentation';
+import { sliceSegmentText, validateSegmentsCoverage } from '@/utils/segmentation';
 import { registerAnnotationMockController } from './annotationMockBridge';
 
 interface MockDocumentDraft {
@@ -55,8 +55,7 @@ interface MockQueueEntry {
   round: AnnotationRound;
   uniformTextVersion: string | null;
   assignedCount: number;
-  activeSubmitters: Set<number>;
-  latestSubmittedAt: string;
+  submittedAtByUser: Map<number, string>;
 }
 
 const ID_PATTERN = /^[A-Za-z0-9_-]{1,64}$/;
@@ -193,8 +192,7 @@ function buildInitialQueueMap(): Map<string, MockQueueEntry> {
       round: AnnotationRound.PROPOSITION,
       uniformTextVersion: 'ut-2026-101',
       assignedCount: 2,
-      activeSubmitters: new Set([101, 102]),
-      latestSubmittedAt: '2026-12-14T09:30:00+08:00',
+      submittedAtByUser: new Map([[101, '2026-12-14T09:30:00+08:00']]),
     },
     {
       taskId: 1,
@@ -204,8 +202,7 @@ function buildInitialQueueMap(): Map<string, MockQueueEntry> {
       round: AnnotationRound.RELATION,
       uniformTextVersion: 'ut-2026-102',
       assignedCount: 3,
-      activeSubmitters: new Set([101, 102]),
-      latestSubmittedAt: '2026-12-14T11:15:00+08:00',
+      submittedAtByUser: new Map([[101, '2026-12-14T11:15:00+08:00'], [102, '2026-12-14T11:15:00+08:00']]),
     },
     {
       taskId: 2,
@@ -215,8 +212,7 @@ function buildInitialQueueMap(): Map<string, MockQueueEntry> {
       round: AnnotationRound.PROPOSITION,
       uniformTextVersion: 'ut-2026-201',
       assignedCount: 3,
-      activeSubmitters: new Set([101, 102, 103]),
-      latestSubmittedAt: '2026-12-14T14:20:00+08:00',
+      submittedAtByUser: new Map([[101, '2026-12-14T14:20:00+08:00'], [102, '2026-12-14T14:20:00+08:00']]),
     },
   ];
   const map = new Map<string, MockQueueEntry>();
@@ -227,7 +223,8 @@ function buildInitialQueueMap(): Map<string, MockQueueEntry> {
 }
 
 const drafts = new Map<string, MockDocumentDraft>();
-const activeTaskByUserDoc = new Map<string, number>();
+// 对齐 res_document 的全局主键。打开另一个工作台不能改变已发出写请求的目标。
+const taskByDocument = new Map<number, number>([[101, 1], [102, 1], [103, 1], [104, 1], [201, 2]]);
 let queueMap = buildInitialQueueMap();
 let nextSubmissionId = 9001;
 let simulateUnavailable = false;
@@ -240,8 +237,9 @@ function queueKey(taskId: number, docId: number, round: AnnotationRound): string
   return `${taskId}:${docId}:${round}`;
 }
 
-function resolveTaskIdForUserDoc(userId: number, docId: number): number {
-  return activeTaskByUserDoc.get(`${userId}:${docId}`) ?? 1;
+// 其它临时演示文书（如 999）默认归入任务 1。
+function resolveTaskId(docId: number): number {
+  return taskByDocument.get(docId) ?? 1;
 }
 
 function getOrCreateDraft(userId: number, taskId: number, docId: number): MockDocumentDraft {
@@ -350,6 +348,26 @@ function collectSubmissionIssues(
     issues.push({ kind: AnnotationSubmissionIssue.kind.SEGMENT, id: null, message: segErr });
   }
 
+  // 两次 PUT 之间可能中断。按切分反查，空命题数组也不能绕过提交校验。
+  const bySegment = new Map(draft.propositions.map((p) => [p.segmentId, p]));
+  for (const segment of draft.segments) {
+    const prop = bySegment.get(segment.id);
+    if (!prop) {
+      issues.push({
+        kind: AnnotationSubmissionIssue.kind.SEGMENT,
+        id: segment.id,
+        message: `片段 ${segment.id} 缺少对应命题，请重新载入并补齐标注`,
+      });
+    } else if (prop.text !== sliceSegmentText(
+      draft.textSnapshot, draft.charStart, draft.charEnd, segment.charStart, segment.charEnd,
+    )) {
+      issues.push({
+        kind: AnnotationSubmissionIssue.kind.PROPOSITION,
+        id: prop.id,
+        message: `命题 ${prop.code} 与当前片段原文不一致，请重新载入并核对`,
+      });
+    }
+  }
   const segIds = new Set(draft.segments.map((s) => s.id));
   for (const prop of draft.propositions) {
     if (!segIds.has(prop.segmentId)) {
@@ -415,7 +433,7 @@ function isValidRound(r: unknown): r is AnnotationRound {
 
 /** 仅供 DEV 联调面板与回归测试使用：模拟他人并发写入导致服务端 version + 1 */
 export function simulateRemoteVersionBump(docId: number, taskId?: number, userId = 2): number {
-  const resolvedTask = taskId ?? resolveTaskIdForUserDoc(userId, docId);
+  const resolvedTask = taskId ?? resolveTaskId(docId);
   const draft = getOrCreateDraft(userId, resolvedTask, docId);
   draft.version += 1;
   draft.updatedBy = 99;
@@ -433,7 +451,6 @@ export function isSimulateAnnotationUnavailable(): boolean {
 
 export function resetAnnotationMockState(): void {
   drafts.clear();
-  activeTaskByUserDoc.clear();
   queueMap = buildInitialQueueMap();
   nextSubmissionId = 9001;
   simulateUnavailable = false;
@@ -455,7 +472,7 @@ export const annotationHandlers = [
     if (!taskId || !docId) return fail(9002, 'taskId 或 docId 必须为正整数', 400);
 
     const userId = extractUserId(request);
-    activeTaskByUserDoc.set(`${userId}:${docId}`, taskId);
+    if (resolveTaskId(docId) !== taskId) return fail(2004, '文书不属于当前任务', 404);
     const draft = getOrCreateDraft(userId, taskId, docId);
     return ok({
       taskId: draft.taskId,
@@ -470,6 +487,10 @@ export const annotationHandlers = [
       round: draft.round,
       version: draft.version,
       readOnly: draft.readOnly,
+      activeSubmissionId: draft.submissions.find((submission) =>
+        submission.submittedBy === userId && submission.round === draft.round &&
+        submission.status === SubmissionStatus.SUBMITTED,
+      )?.submissionId ?? null,
       relationsEditable: draft.relationsEditable,
       labels: draft.labels,
       segments: draft.segments,
@@ -484,7 +505,7 @@ export const annotationHandlers = [
     const docId = parsePositiveInt(params.docId);
     if (!docId) return fail(9002, 'docId 非法', 400);
     const userId = extractUserId(request);
-    const draft = getOrCreateDraft(userId, resolveTaskIdForUserDoc(userId, docId), docId);
+    const draft = getOrCreateDraft(userId, resolveTaskId(docId), docId);
     return ok({ version: draft.version, segments: draft.segments });
   }),
 
@@ -495,7 +516,7 @@ export const annotationHandlers = [
     if (!docId) return fail(9002, 'docId 非法', 400);
 
     const userId = extractUserId(request);
-    const draft = getOrCreateDraft(userId, resolveTaskIdForUserDoc(userId, docId), docId);
+    const draft = getOrCreateDraft(userId, resolveTaskId(docId), docId);
     if (draft.readOnly || draft.round === AnnotationRound.RELATION) {
       return fail(2002, '当前轮次或提交状态禁止修改切分', 409);
     }
@@ -525,7 +546,7 @@ export const annotationHandlers = [
     const docId = parsePositiveInt(params.docId);
     if (!docId) return fail(9002, 'docId 非法', 400);
     const userId = extractUserId(request);
-    const draft = getOrCreateDraft(userId, resolveTaskIdForUserDoc(userId, docId), docId);
+    const draft = getOrCreateDraft(userId, resolveTaskId(docId), docId);
     return ok({ version: draft.version, propositions: draft.propositions });
   }),
 
@@ -536,7 +557,7 @@ export const annotationHandlers = [
     if (!docId) return fail(9002, 'docId 非法', 400);
 
     const userId = extractUserId(request);
-    const draft = getOrCreateDraft(userId, resolveTaskIdForUserDoc(userId, docId), docId);
+    const draft = getOrCreateDraft(userId, resolveTaskId(docId), docId);
     if (draft.readOnly || draft.round === AnnotationRound.RELATION) {
       return fail(2002, '当前轮次或提交状态禁止修改命题', 409);
     }
@@ -562,7 +583,7 @@ export const annotationHandlers = [
     const docId = parsePositiveInt(params.docId);
     if (!docId) return fail(9002, 'docId 非法', 400);
     const userId = extractUserId(request);
-    const draft = getOrCreateDraft(userId, resolveTaskIdForUserDoc(userId, docId), docId);
+    const draft = getOrCreateDraft(userId, resolveTaskId(docId), docId);
     return ok({ version: draft.version, relations: draft.relations });
   }),
 
@@ -573,7 +594,7 @@ export const annotationHandlers = [
     if (!docId) return fail(9002, 'docId 非法', 400);
 
     const userId = extractUserId(request);
-    const draft = getOrCreateDraft(userId, resolveTaskIdForUserDoc(userId, docId), docId);
+    const draft = getOrCreateDraft(userId, resolveTaskId(docId), docId);
     if (draft.readOnly || !draft.relationsEditable) {
       return fail(2002, '当前轮次或只读状态禁止编辑关系', 409);
     }
@@ -603,7 +624,7 @@ export const annotationHandlers = [
     if (!docId) return fail(9002, 'docId 非法', 400);
 
     const userId = extractUserId(request);
-    const draft = getOrCreateDraft(userId, resolveTaskIdForUserDoc(userId, docId), docId);
+    const draft = getOrCreateDraft(userId, resolveTaskId(docId), docId);
     const body = (await request.json().catch(() => null)) as Partial<SubmitAnnotationRequest> | null;
     if (!body || !isValidVersion(body.expectedVersion) || !isValidRound(body.round)) {
       return fail(9002, '缺少有效的 expectedVersion 或合法 round 枚举', 400);
@@ -613,6 +634,12 @@ export const annotationHandlers = [
       return fail(2002, `当前工作台处于 ${draft.round} 轮，不可提交 ${body.round} 轮`, 409);
     }
     if (body.expectedVersion !== draft.version) return versionConflictResponse(draft);
+
+    const qk = queueKey(draft.taskId, draft.docId, body.round);
+    const entry = queueMap.get(qk);
+    if (entry && entry.submittedAtByUser.size >= entry.assignedCount) {
+      return fail(2002, '本轮分配的标注员已全部提交', 409);
+    }
 
     const issues = collectSubmissionIssues(draft, body.round);
     if (issues.length > 0) {
@@ -635,11 +662,8 @@ export const annotationHandlers = [
     draft.updatedBy = userId;
     draft.updatedAt = now;
 
-    const qk = queueKey(draft.taskId, draft.docId, body.round);
-    const entry = queueMap.get(qk);
     if (entry) {
-      entry.activeSubmitters.add(userId);
-      entry.latestSubmittedAt = now;
+      entry.submittedAtByUser.set(userId, now);
     } else {
       queueMap.set(qk, {
         taskId: draft.taskId,
@@ -649,8 +673,7 @@ export const annotationHandlers = [
         round: body.round,
         uniformTextVersion: draft.uniformTextVersion,
         assignedCount: 2,
-        activeSubmitters: new Set([userId]),
-        latestSubmittedAt: now,
+        submittedAtByUser: new Map([[userId, now]]),
       });
     }
     return ok({ submission, version: draft.version });
@@ -663,7 +686,7 @@ export const annotationHandlers = [
     if (!docId) return fail(9002, 'docId 非法', 400);
 
     const userId = extractUserId(request);
-    const draft = getOrCreateDraft(userId, resolveTaskIdForUserDoc(userId, docId), docId);
+    const draft = getOrCreateDraft(userId, resolveTaskId(docId), docId);
     const body = (await request.json().catch(() => null)) as Partial<WithdrawAnnotationRequest> | null;
     if (
       !body ||
@@ -692,8 +715,8 @@ export const annotationHandlers = [
     const qk = queueKey(draft.taskId, draft.docId, target.round);
     const entry = queueMap.get(qk);
     if (entry) {
-      entry.activeSubmitters.delete(userId);
-      if (entry.activeSubmitters.size === 0) {
+      entry.submittedAtByUser.delete(userId);
+      if (entry.submittedAtByUser.size === 0) {
         queueMap.delete(qk);
       }
     }
@@ -704,13 +727,16 @@ export const annotationHandlers = [
     await delay(100);
     if (simulateUnavailable) return unavailableResponse();
     const url = new URL(request.url);
-    const page = Math.max(1, Number(url.searchParams.get('page') ?? 1) || 1);
-    const size = Math.min(100, Math.max(1, Number(url.searchParams.get('size') ?? 20) || 20));
+    const page = parsePositiveInt(url.searchParams.get('page') ?? '1');
+    const size = parsePositiveInt(url.searchParams.get('size') ?? '20');
     const taskIdParam = url.searchParams.get('taskId');
+    if (!page || !size || size > 100 || (taskIdParam !== null && !parsePositiveInt(taskIdParam))) {
+      return fail(9002, '分页或任务参数非法', 400);
+    }
     const causeParam = (url.searchParams.get('cause') ?? '').trim();
 
     let filtered: AdjudicationQueueItem[] = [...queueMap.values()]
-      .filter((entry) => entry.activeSubmitters.size > 0)
+      .filter((entry) => entry.submittedAtByUser.size > 0)
       .map((entry) => ({
         taskId: entry.taskId,
         docId: entry.docId,
@@ -718,17 +744,14 @@ export const annotationHandlers = [
         cause: entry.cause,
         round: entry.round,
         uniformTextVersion: entry.uniformTextVersion,
-        submittedCount: entry.activeSubmitters.size,
+        submittedCount: entry.submittedAtByUser.size,
         assignedCount: entry.assignedCount,
-        latestSubmittedAt: entry.latestSubmittedAt,
+        latestSubmittedAt: [...entry.submittedAtByUser.values()].reduce((latest, time) =>
+          Date.parse(time) > Date.parse(latest) ? time : latest,
+        ),
       }));
 
-    if (taskIdParam) {
-      const targetTaskId = Number(taskIdParam);
-      if (Number.isFinite(targetTaskId)) {
-        filtered = filtered.filter((item) => item.taskId === targetTaskId);
-      }
-    }
+    if (taskIdParam) filtered = filtered.filter((item) => item.taskId === Number(taskIdParam));
     if (causeParam) {
       filtered = filtered.filter(
         (item) => item.cause.includes(causeParam) || (item.caseNo ?? '').includes(causeParam),

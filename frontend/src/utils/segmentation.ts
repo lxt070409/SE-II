@@ -79,11 +79,14 @@ export function isProtectedSplitOffset(
   return quoteProtect ? isInsidePairedDelimiter(text, localOffset) : false;
 }
 
-/** 寻找合法且不截断代理对的推荐切点（优先标点后，其次中点附近安全位置）。 */
+/**
+ * 推荐切点必须能通过保存校验。保留旧调用的开关参数以兼容工作台，
+ * 但关闭提示也不能绕过契约规定的引号、括号和代理对保护。
+ */
 export function findRecommendedSplitOffset(
   text: string,
   segment: AnnotationSegment,
-  quoteProtect: boolean,
+  _quoteProtect: boolean,
   rangeStart = 0,
   rangeEnd = text.length,
 ): number | null {
@@ -92,7 +95,7 @@ export function findRecommendedSplitOffset(
   const candidates: number[] = [];
 
   for (let offset = segment.charStart + 1; offset < segment.charEnd; offset++) {
-    if (isProtectedSplitOffset(text, offset, quoteProtect, rangeStart, rangeEnd)) {
+    if (isProtectedSplitOffset(text, offset, true, rangeStart, rangeEnd)) {
       continue;
     }
     const localPrev = toLocalIndex(text.length, rangeStart, rangeEnd, offset) - 1;
@@ -108,13 +111,13 @@ export function findRecommendedSplitOffset(
   for (let delta = 0; delta < segment.charEnd - segment.charStart; delta++) {
     const right = mid + delta;
     if (right > segment.charStart && right < segment.charEnd) {
-      if (!isProtectedSplitOffset(text, right, quoteProtect, rangeStart, rangeEnd)) {
+      if (!isProtectedSplitOffset(text, right, true, rangeStart, rangeEnd)) {
         return right;
       }
     }
     const left = mid - delta;
     if (delta > 0 && left > segment.charStart && left < segment.charEnd) {
-      if (!isProtectedSplitOffset(text, left, quoteProtect, rangeStart, rangeEnd)) {
+      if (!isProtectedSplitOffset(text, left, true, rangeStart, rangeEnd)) {
         return left;
       }
     }
