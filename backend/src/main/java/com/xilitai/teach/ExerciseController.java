@@ -37,15 +37,20 @@ public class ExerciseController {
         return ApiResponse.ok(exerciseService.publishExercise(context.userId(), request));
     }
 
-    /** 练习列表（operationId: teach.listExercises）。 */
+    /** 练习列表（operationId: teach.listExercises）：教师看本人发布，学生看本人可作答练习。 */
     @GetMapping
     public ApiResponse<PageVO<ExerciseVO.ExerciseSummary>> list(
             AuthUserContext context,
             @RequestParam(defaultValue = "1") int page,
             @RequestParam(defaultValue = "20") int size) {
-        securityService.requireRole(context, "TEACHER");
-        long total = exerciseService.countExercises(context.userId());
-        var items = exerciseService.listExercises(context.userId(), page, size);
+        securityService.requireAnyRole(context, "TEACHER", "STUDENT");
+        boolean teacher = "TEACHER".equals(context.activeRole());
+        var items = teacher
+                ? exerciseService.listExercises(context.userId(), page, size)
+                : exerciseService.listExercisesForStudent(context.userId(), page, size);
+        long total = teacher
+                ? exerciseService.countExercises(context.userId())
+                : exerciseService.countExercisesForStudent(context.userId());
         return ApiResponse.ok(new PageVO<>(items, total, page, size));
     }
 
@@ -54,8 +59,9 @@ public class ExerciseController {
     public ApiResponse<ExerciseVO.ExerciseDetail> detail(
             AuthUserContext context,
             @PathVariable long exerciseId) {
-        securityService.requireAuthenticated(context);
-        return ApiResponse.ok(exerciseService.getExercise(exerciseId));
+        securityService.requireAnyRole(context, "TEACHER", "STUDENT");
+        return ApiResponse.ok(exerciseService.getExercise(
+                exerciseId, context.userId(), context.activeRole()));
     }
 
     /** 撤回发布。 */
@@ -64,7 +70,7 @@ public class ExerciseController {
             AuthUserContext context,
             @PathVariable long exerciseId) {
         securityService.requireRole(context, "TEACHER");
-        exerciseService.withdraw(exerciseId);
+        exerciseService.withdraw(exerciseId, context.userId());
         return ApiResponse.ok();
     }
 }

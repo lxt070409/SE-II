@@ -116,13 +116,15 @@ export function freezeSample(sampleId: number, payload: FreezeRequest): Promise<
 
 export type ExerciseStatus = 'DRAFT' | 'PUBLISHED' | 'WITHDRAWN' | 'CLOSED';
 
+export type FeedbackPolicy = 'N1' | 'N2' | 'S1' | 'S2' | 'F1' | 'F2';
+
 export interface ExerciseSummary {
   exerciseId: number;
   title: string;
   openAt: string | null;
   closeAt: string | null;
   maxAttempts: number;
-  feedbackPolicy: string | null;
+  feedbackPolicy: FeedbackPolicy | null;
   status: ExerciseStatus;
 }
 
@@ -134,13 +136,13 @@ export interface ExerciseDetail {
   openAt: string | null;
   closeAt: string | null;
   maxAttempts: number;
-  feedbackPolicy: string | null;
+  feedbackPolicy: FeedbackPolicy | null;
   status: ExerciseStatus;
   answerItems: SampleItem[];
 }
 
 export interface PublishTarget {
-  targetType: 'CLASS' | 'STUDENT';
+  targetType: 'C' | 'S';
   classId?: number;
   studentId?: number;
 }
@@ -151,22 +153,22 @@ export interface PublishExerciseRequest {
   openAt: string;
   closeAt: string;
   maxAttempts: number;
-  feedbackPolicy?: string;
+  feedbackPolicy?: FeedbackPolicy;
   targets: PublishTarget[];
 }
 
 export interface TargetResult {
   targetId: number;
-  targetType: string;
+  targetType: 'C' | 'S';
   classId: number | null;
   studentId: number | null;
-  success: boolean;
   failReason: string | null;
 }
 
 export interface PublishResult {
   exerciseId: number;
-  results: TargetResult[];
+  succeeded: TargetResult[];
+  failed: TargetResult[];
 }
 
 export function listExercises(page = 1, size = 20): Promise<PageVO<ExerciseSummary>> {
@@ -223,6 +225,7 @@ export interface ComparisonItem {
   keyRef: string | null;
   conclusion: string;
   explanationRef: string | null;
+  explanation: string | null;
 }
 
 export interface ComparisonDetail {
@@ -260,11 +263,23 @@ export interface ConclusionCount {
   count: number;
 }
 
+export type WeakPointDimension = 'L1' | 'L2' | 'REL_TYPE';
+
+export interface TypicalError {
+  conclusion: string;
+  count: number;
+}
+
 export interface WeakPoint {
+  dimension: WeakPointDimension;
+  code: string;
   labelL1: string | null;
   labelL2: string | null;
   relType: string | null;
+  totalCount: number;
   errorCount: number;
+  errorRate: number;
+  typicalErrors: TypicalError[];
 }
 
 export interface ClassStats {
@@ -273,6 +288,8 @@ export interface ClassStats {
   expectedStudents: number;
   submittedStudents: number;
   unsubmittedStudentIds: number[];
+  averageCompleteness: number;
+  sampleInsufficient: boolean;
   conclusionCounts: ConclusionCount[];
   weakPoints: WeakPoint[];
 }

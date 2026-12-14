@@ -23,8 +23,10 @@
         WHERE user_id = #{userId}
     </select>
 
-    <select id="findPasswordHash" resultType="java.lang.String">
-        SELECT password_hash
+    <select id="findCredential" resultType="com.xilitai.auth.AuthMapper$CredentialRow">
+        SELECT password_hash         AS passwordHash,
+               failed_login_attempts AS failedLoginAttempts,
+               locked_until          AS lockedUntil
         FROM sys_user_credential
         WHERE user_id = #{userId}
     </select>
@@ -39,6 +41,20 @@
     <update id="updateLastLoginAt">
         UPDATE sys_user
         SET last_login_at = #{at}
+        WHERE user_id = #{userId}
+    </update>
+
+    <update id="updateLoginFailure">
+        UPDATE sys_user_credential
+        SET failed_login_attempts = #{failedAttempts},
+            locked_until = #{lockedUntil}
+        WHERE user_id = #{userId}
+    </update>
+
+    <update id="resetLoginFailure">
+        UPDATE sys_user_credential
+        SET failed_login_attempts = 0,
+            locked_until = NULL
         WHERE user_id = #{userId}
     </update>
 

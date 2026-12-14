@@ -5,7 +5,13 @@ import com.xilitai.common.web.ErrorCode;
 import org.springframework.stereotype.Service;
 import org.springframework.transaction.annotation.Transactional;
 
+import java.time.OffsetDateTime;
+import java.util.ArrayList;
+import java.util.LinkedHashSet;
 import java.util.List;
+import java.util.Set;
+import java.util.regex.Matcher;
+import java.util.regex.Pattern;
 
 /**
  * 教学样例服务（D 域，UC-19）。
@@ -15,6 +21,10 @@ import java.util.List;
  */
 @Service
 public class SampleService {
+
+    private static final Pattern NUMBER_PATTERN = Pattern.compile("\\d+");
+    private static final int MIN_TEXT_LENGTH = 201;
+    private static final int MIN_PROPOSITION_COUNT = 3;
 
     private final SampleMapper sampleMapper;
 
@@ -64,11 +74,14 @@ public class SampleService {
         return sampleMapper.countSamples(teacherId);
     }
 
-    /** 取样例详情（含最新版本与条目）。 */
-    public SampleVO.SampleDetail getSample(long sampleId) {
+    /** 取样例详情（含最新版本与条目）；仅样例 owner 可查看。 */
+    public SampleVO.SampleDetail getSample(long sampleId, long teacherId) {
         var sample = sampleMapper.findSample(sampleId);
         if (sample == null) {
             throw new BusinessException(ErrorCode.SAMPLE_NOT_FOUND, "样例不存在");
+        }
+        if (sample.createdBy() != teacherId) {
+            throw new BusinessException(ErrorCode.FORBIDDEN, "只能查看本人创建的样例");
         }
         var version = sampleMapper.findLatestVersion(sampleId);
         if (version == null) {
@@ -86,7 +99,7 @@ public class SampleService {
                 sample.status(), versionDetail);
     }
 
-    /** 固化样例版本：校验五项完整（原文、命题、关系、解释、指南版本），置只读。 */
+    /** 固化样例版本：校验表 8-3 五项完整，置只读并写入指南版本。 */
     @Transactional
     public void freezeSample(long sampleId, long teacherId, String guideVersion) {
         var sample = sampleMapper.findSample(sampleId);
@@ -100,19 +113,128 @@ public class SampleService {
         if (version == null) {
             throw new BusinessException(ErrorCode.SAMPLE_NOT_FOUND, "样例版本不存在");
         }
-        List<SampleMapper.SampleItemRow> items = sampleMapper.listItems(version.sampleVersionId());
-        boolean hasProp = items.stream().anyMatch(i -> "P".equals(i.itemType()));
-        boolean hasRel = items.stream().anyMatch(i -> "R".equals(i.itemType()));
-        boolean hasExplanation = items.stream().anyMatch(i -> i.explanation() != null && !i.explanation().isBlank());
-        boolean textOk = version.textSnapshot() != null && !version.textSnapshot().isBlank();
-        boolean guideOk = guideVersion != null && !guideVersion.isBlank();
-
-        if (!(textOk && hasProp && hasRel && hasExplanation && guideOk)) {
-            throw new BusinessException(ErrorCode.SAMPLE_NOT_FROZEN,
-                    "样例固化须具备原文、命题、关系、解释说明与指南版本五项内容");
+        if (version.frozenAt() != null) {
+            throw new BusinessException(ErrorCode.SAMPLE_NOT_FROZEN, "样例版本已固化，不可重复固化");
         }
-        sampleMapper.freezeVersion(version.sampleVersionId(), teacherId, java.time.OffsetDateTime.now());
+        List<SampleMapper.SampleItemRow> items = sampleMapper.listItems(version.sampleVersionId());
+        List<String> issues = new ArrayList<>();
+
+        // ① 原文快照：非空且长度 > 200 字
+        String text = version.textSnapshot();
+        if (text == null || text.isBlank()) {
+            issues.add("原文快照不能为空，请补充或重新复制");
+        } else if (text.length() < MIN_TEXT_LENGTH) {
+            issues.add("原文快照须超过 200 字（当前 " + text.length() + " 字），请补充或重新复制");
+        }
+
+        List<SampleMapper.SampleItemRow> props = items.stream()
+                .filter(i -> "P".equals(i.itemType()))
+                .toList();
+        List<SampleMapper.SampleItemRow> rels = items.stream()
+                .filter(i -> "R".equals(i.itemType()))
+                .toList();
+        Set<Integer> propSeqNos = new LinkedHashSet<>();
+        for (SampleMapper.SampleItemRow p : props) {
+            propSeqNos.add(p.seqNo());
+        }
+
+        // ② 命题与标签：至少 3 条命题，全部有一级标签，GM 有二级
+        List<String> propProblems = new ArrayList<>();
+        if (props.size() < MIN_PROPOSITION_COUNT) {
+            propProblems.add("至少 3 条命题（当前 " + props.size() + " 条）");
+        }
+        List<Integer> missingL1 = new ArrayList<>();
+        List<Integer> missingGmL2 = new ArrayList<>();
+        for (SampleMapper.SampleItemRow p : props) {
+            if (p.labelL1() == null || p.labelL1().isBlank()) {
+                missingL1.add(p.seqNo());
+            } else if ("GM".equals(p.labelL1()) && (p.labelL2() == null || p.labelL2().isBlank())) {
+                missingGmL2.add(p.seqNo());
+            }
+        }
+        if (!missingL1.isEmpty()) {
+            propProblems.add("缺一级标签的命题序号 " + missingL1);
+        }
+        if (!missingGmL2.isEmpty()) {
+            propProblems.add("GM 缺二级标签的命题序号 " + missingGmL2);
+        }
+        if (!propProblems.isEmpty()) {
+            issues.add("命题与标签：" + String.join("，", propProblems));
+        }
+
+        // ③ 关系：至少 1 条，端点均有效（引用存在于同版本命题序号）
+        List<String> relProblems = new ArrayList<>();
+        if (rels.isEmpty()) {
+            relProblems.add("至少 1 条关系");
+        }
+        for (SampleMapper.SampleItemRow r : rels) {
+            List<String> invalidEnds = new ArrayList<>();
+            validateEndpoint(r.fromSeq(), "起点", propSeqNos, invalidEnds);
+            validateEndpoint(r.toSeq(), "终点", propSeqNos, invalidEnds);
+            if (!invalidEnds.isEmpty()) {
+                relProblems.add("关系 #" + r.seqNo() + " " + String.join("、", invalidEnds));
+            }
+        }
+        if (!relProblems.isEmpty()) {
+            issues.add("关系：" + String.join("，", relProblems));
+        }
+
+        // ④ 解释说明：每条命题与关系均需非空
+        List<String> missingPropExp = new ArrayList<>();
+        List<String> missingRelExp = new ArrayList<>();
+        for (SampleMapper.SampleItemRow p : props) {
+            if (p.explanation() == null || p.explanation().isBlank()) {
+                missingPropExp.add("#" + p.seqNo());
+            }
+        }
+        for (SampleMapper.SampleItemRow r : rels) {
+            if (r.explanation() == null || r.explanation().isBlank()) {
+                missingRelExp.add("#" + r.seqNo());
+            }
+        }
+        if (!missingPropExp.isEmpty() || !missingRelExp.isEmpty()) {
+            List<String> parts = new ArrayList<>();
+            if (!missingPropExp.isEmpty()) {
+                parts.add("命题 " + missingPropExp);
+            }
+            if (!missingRelExp.isEmpty()) {
+                parts.add("关系 " + missingRelExp);
+            }
+            issues.add("缺少解释说明的条目：" + String.join("，", parts));
+        }
+
+        // ⑤ 指南版本非空
+        if (guideVersion == null || guideVersion.isBlank()) {
+            issues.add("指南版本不能为空，请从下拉选择");
+        }
+
+        if (!issues.isEmpty()) {
+            throw new BusinessException(ErrorCode.SAMPLE_NOT_FROZEN, String.join("；", issues));
+        }
+        sampleMapper.freezeVersion(version.sampleVersionId(), guideVersion.trim(),
+                teacherId, OffsetDateTime.now());
         sampleMapper.updateSampleStatus(sampleId, TeachStatus.SAMPLE_SOLIDIFIED);
+    }
+
+    private void validateEndpoint(String expression, String endName, Set<Integer> propSeqNos,
+                                  List<String> invalidEnds) {
+        if (expression == null || expression.isBlank()) {
+            invalidEnds.add(endName + "为空");
+            return;
+        }
+        Matcher matcher = NUMBER_PATTERN.matcher(expression);
+        List<Integer> refs = new ArrayList<>();
+        while (matcher.find()) {
+            refs.add(Integer.parseInt(matcher.group()));
+        }
+        if (refs.isEmpty()) {
+            invalidEnds.add(endName + "无效(" + expression + ")");
+            return;
+        }
+        List<Integer> invalid = refs.stream().filter(seq -> !propSeqNos.contains(seq)).toList();
+        if (!invalid.isEmpty()) {
+            invalidEnds.add(endName + "无效(" + expression + "，不存在的命题序号 " + invalid + ")");
+        }
     }
 
     private SampleMapper.SampleItemEntity toEntity(long versionId, SampleRequest.SampleItem it) {

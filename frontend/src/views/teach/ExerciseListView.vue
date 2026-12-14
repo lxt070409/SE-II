@@ -7,7 +7,9 @@ import {
   publishExercise,
   withdrawExercise,
   type ExerciseSummary,
+  type FeedbackPolicy,
   type PublishExerciseRequest,
+  type PublishResult,
   type PublishTarget,
 } from '@/api/teach';
 
@@ -66,10 +68,20 @@ const pubSampleVersionId = ref<number | ''>('');
 const pubOpenAt = ref('');
 const pubCloseAt = ref('');
 const pubMaxAttempts = ref(1);
-const pubFeedback = ref('AFTER_SUBMIT');
-const pubTargetType = ref<'CLASS' | 'STUDENT'>('CLASS');
+const pubFeedback = ref<FeedbackPolicy>('N1');
+const pubTargetType = ref<'C' | 'S'>('C');
 const pubClassId = ref<number | ''>('');
 const pubStudentId = ref<number | ''>('');
+const publishResult = ref<PublishResult | null>(null);
+
+const FEEDBACK_OPTIONS: { value: FeedbackPolicy; label: string }[] = [
+  { value: 'N1', label: 'N1 不开放 · 提交后' },
+  { value: 'N2', label: 'N2 不开放 · 截止后' },
+  { value: 'S1', label: 'S1 仅统计 · 提交后' },
+  { value: 'S2', label: 'S2 仅统计 · 截止后' },
+  { value: 'F1', label: 'F1 完整反馈 · 提交后' },
+  { value: 'F2', label: 'F2 完整反馈 · 截止后' },
+];
 
 function openPublish(): void {
   pubTitle.value = '';
@@ -77,10 +89,11 @@ function openPublish(): void {
   pubOpenAt.value = new Date().toISOString().slice(0, 16);
   pubCloseAt.value = new Date(Date.now() + 7 * 24 * 3600 * 1000).toISOString().slice(0, 16);
   pubMaxAttempts.value = 1;
-  pubFeedback.value = 'AFTER_SUBMIT';
-  pubTargetType.value = 'CLASS';
+  pubFeedback.value = 'N1';
+  pubTargetType.value = 'C';
   pubClassId.value = '';
   pubStudentId.value = '';
+  publishResult.value = null;
   showPublish.value = true;
 }
 
@@ -95,21 +108,25 @@ async function doPublish(): Promise<void> {
     error.value = '练习标题不能为空';
     return;
   }
+  if (pubTitle.value.trim().length > 128) {
+    error.value = '练习标题不能超过 128 个字';
+    return;
+  }
   if (pubSampleVersionId.value === '') {
     error.value = '请填写样例版本 ID';
     return;
   }
 
   const target: PublishTarget =
-    pubTargetType.value === 'CLASS'
-      ? { targetType: 'CLASS', classId: Number(pubClassId.value) || undefined }
-      : { targetType: 'STUDENT', studentId: Number(pubStudentId.value) || undefined };
+    pubTargetType.value === 'C'
+      ? { targetType: 'C', classId: Number(pubClassId.value) || undefined }
+      : { targetType: 'S', studentId: Number(pubStudentId.value) || undefined };
 
-  if (pubTargetType.value === 'CLASS' && !target.classId) {
+  if (pubTargetType.value === 'C' && !target.classId) {
     error.value = '请填写班级 ID';
     return;
   }
-  if (pubTargetType.value === 'STUDENT' && !target.studentId) {
+  if (pubTargetType.value === 'S' && !target.studentId) {
     error.value = '请填写学生 ID';
     return;
   }
@@ -126,8 +143,10 @@ async function doPublish(): Promise<void> {
 
   publishing.value = true;
   try {
-    await publishExercise(payload);
-    showPublish.value = false;
+    publishResult.value = await publishExercise(payload);
+    if (publishResult.value.failed.length === 0) {
+      showPublish.value = false;
+    }
     await load();
   } catch (e: unknown) {
     error.value = e instanceof Error ? e.message : '发布失败';
@@ -147,12 +166,7 @@ async function doWithdraw(exerciseId: number): Promise<void> {
 }
 
 function openExercise(exerciseId: number): void {
-  if (isTeacher.value) {
-    // 教师端当前无练习详情页，学生端复用作答视图
-    void router.push({ name: 'teach-exercise-detail', params: { exerciseId } });
-  } else {
-    void router.push({ name: 'teach-exercise-detail', params: { exerciseId } });
-  }
+  void router.push({ name: 'teach-exercise-detail', params: { exerciseId } });
 }
 
 onMounted(load);
@@ -222,7 +236,8 @@ onMounted(load);
 
         <div class="field">
           <label for="pubTitle">练习标题</label>
-          <input id="pubTitle" v-model="pubTitle" class="input" />
+          <input id="pubTitle" v-model="pubTitle" class="input" maxlength="128" />
+          <p class="field-hint">不超过 128 个字</p>
         </div>
         <div class="field">
           <label for="pubSampleVersionId">样例版本 ID</label>
@@ -246,23 +261,24 @@ onMounted(load);
           <div class="field">
             <label for="pubFeedback">反馈策略</label>
             <select id="pubFeedback" v-model="pubFeedback" class="input">
-              <option value="AFTER_SUBMIT">提交后反馈</option>
-              <option value="IMMEDIATE">即时反馈</option>
+              <option v-for="opt in FEEDBACK_OPTIONS" :key="opt.value" :value="opt.value">
+                {{ opt.label }}
+              </option>
             </select>
           </div>
         </div>
         <div class="field">
           <label for="pubTargetType">发布对象</label>
           <select id="pubTargetType" v-model="pubTargetType" class="input">
-            <option value="CLASS">班级</option>
-            <option value="STUDENT">单个学生</option>
+            <option value="C">班级</option>
+            <option value="S">单个学生</option>
           </select>
         </div>
         <div class="field">
-          <label v-if="pubTargetType === 'CLASS'" for="pubClassId">班级 ID</label>
+          <label v-if="pubTargetType === 'C'" for="pubClassId">班级 ID</label>
           <label v-else for="pubStudentId">学生 ID</label>
           <input
-            v-if="pubTargetType === 'CLASS'"
+            v-if="pubTargetType === 'C'"
             id="pubClassId"
             v-model.number="pubClassId"
             type="number"
@@ -275,6 +291,21 @@ onMounted(load);
             type="number"
             class="input"
           />
+        </div>
+
+        <div v-if="publishResult" class="publish-result">
+          <p v-if="publishResult.succeeded.length" class="notice">
+            已发布成功 {{ publishResult.succeeded.length }} 个对象。
+          </p>
+          <div v-if="publishResult.failed.length" class="failed-list">
+            <p class="hint danger">部分对象发布失败（{{ publishResult.failed.length }}）：</p>
+            <ul>
+              <li v-for="item in publishResult.failed" :key="item.targetId">
+                {{ item.targetType === 'C' ? `班级 #${item.classId ?? '—'}` : `学生 #${item.studentId ?? '—'}` }}：
+                {{ item.failReason || '发布失败' }}
+              </li>
+            </ul>
+          </div>
         </div>
 
         <div class="dialog-actions">
@@ -416,6 +447,33 @@ h1 {
 .ghost:hover {
   border-color: var(--accent);
   color: var(--accent-ink);
+}
+
+.field-hint {
+  margin: 5px 0 0;
+  font-size: 11.5px;
+  color: var(--ink-muted);
+}
+
+.publish-result {
+  margin-top: 12px;
+  padding: 10px 12px;
+  border: 1px solid var(--rule);
+  border-radius: var(--radius-sm);
+  background: var(--paper);
+}
+
+.failed-list ul {
+  margin: 6px 0 0;
+  padding-left: 18px;
+  font-size: 12.5px;
+  color: var(--danger);
+}
+
+.notice {
+  margin: 0;
+  color: var(--success);
+  font-size: 13px;
 }
 
 .danger-text {

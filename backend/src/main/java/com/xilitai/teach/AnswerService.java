@@ -10,8 +10,11 @@ import org.springframework.transaction.annotation.Transactional;
 import java.math.BigDecimal;
 import java.time.OffsetDateTime;
 import java.util.ArrayList;
+import java.util.HashMap;
+import java.util.HashSet;
 import java.util.List;
 import java.util.Map;
+import java.util.Set;
 import java.util.stream.Collectors;
 
 /**
@@ -38,42 +41,23 @@ public class AnswerService {
     /** 保存作答草稿（不触发比对）。 */
     @Transactional
     public long saveAnswer(long studentId, long exerciseId, AnswerRequest.SubmitAnswer req) {
-        var exercise = requirePublished(exerciseId);
-        var answer = answerMapper.findLatestAnswer(exerciseId, studentId);
-        long answerId;
-        if (answer == null || TeachStatus.ANSWER_SUBMITTED.equals(answer.status())) {
-            int attemptNo = answer == null ? 1 : answer.attemptNo() + 1;
-            AnswerMapper.AnswerEntity newAnswer = new AnswerMapper.AnswerEntity();
-            newAnswer.setExerciseId(exerciseId);
-            newAnswer.setStudentId(studentId);
-            newAnswer.setAttemptNo(attemptNo);
-            newAnswer.setStatus(TeachStatus.ANSWER_DRAFT);
-            newAnswer.setViewCount(0);
-            answerMapper.insertAnswer(newAnswer);
-            answerId = newAnswer.getAnswerId();
-        } else {
-            answerId = answer.answerId();
-            answerMapper.deleteItemsByAnswer(answerId);
-        }
-        if (req.items() != null) {
-            for (AnswerRequest.AnswerItem it : req.items()) {
-                answerMapper.insertAnswerItem(toEntity(answerId, it));
-            }
-        }
-        return answerId;
+        validateItems(req == null ? null : req.items());
+        requireExerciseAccessForStudent(exerciseId, studentId, true);
+        return saveAnswerInternal(studentId, exerciseId, req);
     }
 
     /** 提交作答：校验可重作次数与必填完整性，触发自动比对，返回作答 ID。 */
     @Transactional
     public AnswerVO.SubmitResult submitAnswer(long studentId, long exerciseId, AnswerRequest.SubmitAnswer req) {
-        var exercise = requirePublished(exerciseId);
+        validateItems(req == null ? null : req.items());
+        var exercise = requireExerciseAccessForStudent(exerciseId, studentId, true);
         // 可重作次数校验
         long submitted = answerMapper.countSubmitted(exerciseId, studentId);
         if (submitted >= exercise.maxAttempts()) {
             throw new BusinessException(ErrorCode.ATTEMPTS_EXHAUSTED, "可重作次数已用尽");
         }
 
-        long answerId = saveAnswer(studentId, exerciseId, req);
+        long answerId = saveAnswerInternal(studentId, exerciseId, req);
         var answer = answerMapper.findAnswer(answerId);
 
         // 完成度计算：已标注命题数 / 标准答案命题数
@@ -93,19 +77,30 @@ public class AnswerService {
         return new AnswerVO.SubmitResult(answerId, answer.attemptNo(), "SUBMITTED");
     }
 
-    /** 查看比对结果：校验已提交与反馈策略，返回逐条结论。 */
+    /** 查看比对结果：校验范围、已提交与反馈策略，按 N/S/F 与 1/2 时点裁剪。 */
     public AnswerVO.ComparisonDetail getComparison(long studentId, long exerciseId) {
+        var exercise = requireExerciseAccessForStudent(exerciseId, studentId, false);
         var answer = answerMapper.findLatestAnswer(exerciseId, studentId);
         if (answer == null || !TeachStatus.ANSWER_SUBMITTED.equals(answer.status())) {
             throw new BusinessException(ErrorCode.COMPARISON_NOT_READY, "提交后可查看比对结果");
         }
-        var exercise = exerciseMapper.findExercise(exerciseId);
-        if (exercise == null) {
-            throw new BusinessException(ErrorCode.EXERCISE_NOT_FOUND, "练习不存在");
+
+        String policy = exercise.feedbackPolicy() == null ? "N1" : exercise.feedbackPolicy();
+        if (policy.isEmpty()) {
+            policy = "N1";
         }
-        // 反馈策略校验：N* 不开放；S* 仅统计；F* 完整（此处后端返回完整数据，前端按策略裁剪）
-        if (exercise.feedbackPolicy().startsWith("N")) {
+        char contentLevel = policy.charAt(0);
+        if (contentLevel == 'N') {
             throw new BusinessException(ErrorCode.FEEDBACK_NOT_OPEN, "该练习未开放比对结果");
+        }
+        if (contentLevel != 'S' && contentLevel != 'F') {
+            throw new BusinessException(ErrorCode.FEEDBACK_NOT_OPEN, "该练习未开放比对结果");
+        }
+        char openPoint = policy.length() > 1 ? policy.charAt(1) : '1';
+        if (openPoint == '2') {
+            if (exercise.closeAt() == null || OffsetDateTime.now().isBefore(exercise.closeAt())) {
+                throw new BusinessException(ErrorCode.FEEDBACK_NOT_OPEN, "反馈将在截止后开放");
+            }
         }
 
         var comparison = answerMapper.findComparison(answer.answerId());
@@ -113,11 +108,25 @@ public class AnswerService {
             throw new BusinessException(ErrorCode.COMPARISON_NOT_READY, "比对结果尚未生成");
         }
 
-        List<AnswerMapper.ComparisonItemRow> rows = answerMapper.listComparisonItems(comparison.comparisonId());
-        List<AnswerVO.ComparisonItemVO> items = rows.stream()
-                .map(r -> new AnswerVO.ComparisonItemVO(
-                        r.itemType(), r.answerRef(), r.keyRef(), r.conclusion(), r.explanationRef()))
-                .toList();
+        List<AnswerVO.ComparisonItemVO> items;
+        if (contentLevel == 'S') {
+            // S 仅统计：只返回汇总计数，不返回逐条比对
+            items = List.of();
+        } else {
+            Map<String, String> explanationByKey = new HashMap<>();
+            for (SampleMapper.SampleItemRow sampleItem : sampleMapper.listItems(exercise.sampleVersionId())) {
+                if (sampleItem.explanation() != null && !sampleItem.explanation().isBlank()) {
+                    explanationByKey.put(sampleItem.itemType() + ":" + sampleItem.seqNo(),
+                            sampleItem.explanation());
+                }
+            }
+            List<AnswerMapper.ComparisonItemRow> rows = answerMapper.listComparisonItems(comparison.comparisonId());
+            items = rows.stream()
+                    .map(r -> new AnswerVO.ComparisonItemVO(
+                            r.itemType(), r.answerRef(), r.keyRef(), r.conclusion(), r.explanationRef(),
+                            r.keyRef() == null ? null : explanationByKey.get(r.itemType() + ":" + r.keyRef())))
+                    .toList();
+        }
 
         // 记录查看行为
         answerMapper.recordView(answer.answerId(), OffsetDateTime.now());
@@ -130,15 +139,73 @@ public class AnswerService {
 
     // ---- 内部 ----
 
-    private ExerciseMapper.ExerciseRow requirePublished(long exerciseId) {
+    private long saveAnswerInternal(long studentId, long exerciseId, AnswerRequest.SubmitAnswer req) {
+        var answer = answerMapper.findLatestAnswer(exerciseId, studentId);
+        long answerId;
+        if (answer == null || TeachStatus.ANSWER_SUBMITTED.equals(answer.status())) {
+            int attemptNo = answer == null ? 1 : answer.attemptNo() + 1;
+            AnswerMapper.AnswerEntity newAnswer = new AnswerMapper.AnswerEntity();
+            newAnswer.setExerciseId(exerciseId);
+            newAnswer.setStudentId(studentId);
+            newAnswer.setAttemptNo(attemptNo);
+            newAnswer.setStatus(TeachStatus.ANSWER_DRAFT);
+            newAnswer.setViewCount(0);
+            answerMapper.insertAnswer(newAnswer);
+            answerId = newAnswer.getAnswerId();
+        } else {
+            answerId = answer.answerId();
+            answerMapper.deleteItemsByAnswer(answerId);
+        }
+        if (req != null && req.items() != null) {
+            for (AnswerRequest.AnswerItem it : req.items()) {
+                answerMapper.insertAnswerItem(toEntity(answerId, it));
+            }
+        }
+        return answerId;
+    }
+
+    /** 学生作答/查看范围校验：练习存在、target 含本人；作答须 PUBLISHED，反馈允许 CLOSED。 */
+    private ExerciseMapper.ExerciseRow requireExerciseAccessForStudent(long exerciseId, long studentId,
+                                                                       boolean requirePublished) {
         var exercise = exerciseMapper.findExercise(exerciseId);
         if (exercise == null) {
             throw new BusinessException(ErrorCode.EXERCISE_NOT_FOUND, "练习不存在");
         }
-        if (!TeachStatus.EXERCISE_PUBLISHED.equals(exercise.status())) {
-            throw new BusinessException(ErrorCode.EXERCISE_NOT_PUBLISHED, "练习未发布");
+        if (exerciseMapper.countAccessibleTargetsForStudent(exerciseId, studentId) == 0) {
+            throw new BusinessException(ErrorCode.FORBIDDEN, "该练习未发布给当前学生");
+        }
+        if (requirePublished) {
+            if (!TeachStatus.EXERCISE_PUBLISHED.equals(exercise.status())) {
+                throw new BusinessException(ErrorCode.EXERCISE_NOT_PUBLISHED, "练习未发布或已撤回");
+            }
+        } else {
+            boolean readable = TeachStatus.EXERCISE_PUBLISHED.equals(exercise.status())
+                    || TeachStatus.EXERCISE_CLOSED.equals(exercise.status());
+            if (!readable) {
+                throw new BusinessException(ErrorCode.EXERCISE_NOT_PUBLISHED, "练习未发布或已撤回");
+            }
         }
         return exercise;
+    }
+
+    private void validateItems(List<AnswerRequest.AnswerItem> items) {
+        if (items == null) {
+            return;
+        }
+        Set<String> seen = new HashSet<>();
+        for (AnswerRequest.AnswerItem item : items) {
+            if (item == null || !("P".equals(item.itemType()) || "R".equals(item.itemType()))) {
+                throw new BusinessException(ErrorCode.VALIDATION_ERROR, "作答条目类型须为 P 或 R");
+            }
+            if (item.seqNo() == null || item.seqNo() < 1) {
+                throw new BusinessException(ErrorCode.VALIDATION_ERROR, "作答条目序号须为正整数");
+            }
+            String key = item.itemType() + ":" + item.seqNo();
+            if (!seen.add(key)) {
+                throw new BusinessException(ErrorCode.VALIDATION_ERROR,
+                        "同一类型作答条目序号不能重复：" + item.itemType() + " #" + item.seqNo());
+            }
+        }
     }
 
     /** 调用 CompareStrategy 生成比对结果并落库。 */
@@ -239,6 +306,9 @@ public class AnswerService {
         String inner = json.trim();
         if (inner.startsWith("{") && inner.endsWith("}")) {
             inner = inner.substring(1, inner.length() - 1);
+        }
+        if (inner.isBlank()) {
+            return entries;
         }
         for (String pair : inner.split(",")) {
             String[] kv = pair.split(":");

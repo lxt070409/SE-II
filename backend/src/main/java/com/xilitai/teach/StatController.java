@@ -31,6 +31,6 @@ public class StatController {
             @PathVariable long classId,
             @RequestParam long exerciseId) {
         securityService.requireRole(context, "TEACHER");
-        return ApiResponse.ok(statService.getClassStats(classId, exerciseId));
+        return ApiResponse.ok(statService.getClassStats(classId, exerciseId, context.userId()));
     }
 }

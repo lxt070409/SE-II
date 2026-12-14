@@ -27,6 +27,81 @@
         WHERE published_by = #{publishedBy}
     </select>
 
+    <sql id="StudentAccessibleExists">
+        e.status = 'PUBLISHED'
+        AND EXISTS (
+            SELECT 1 FROM tch_exercise_target t
+            WHERE t.exercise_id = e.exercise_id
+              AND t.status &lt;&gt; 'FAILED'
+              AND (
+                  (t.target_type = 'S' AND t.student_id = #{studentId})
+                  OR (t.target_type = 'C' AND EXISTS (
+                      SELECT 1 FROM tch_class_member m
+                      WHERE m.class_id = t.class_id
+                        AND m.student_id = #{studentId}
+                        AND m.left_at IS NULL
+                  ))
+              )
+        )
+    </sql>
+
+    <select id="listExercisesForStudent" resultType="com.xilitai.teach.ExerciseMapper$ExerciseRow">
+        SELECT e.exercise_id        AS exerciseId,
+               e.sample_version_id  AS sampleVersionId,
+               e.title              AS title,
+               e.open_at            AS openAt,
+               e.close_at           AS closeAt,
+               e.max_attempts       AS maxAttempts,
+               e.feedback_policy    AS feedbackPolicy,
+               e.published_by       AS publishedBy,
+               e.published_at       AS publishedAt,
+               e.status             AS status,
+               e.source_exercise_id AS sourceExerciseId
+        FROM tch_exercise e
+        WHERE <include refid="StudentAccessibleExists"/>
+        ORDER BY e.created_at DESC, e.exercise_id DESC
+        LIMIT #{size} OFFSET #{offset}
+    </select>
+
+    <select id="countExercisesForStudent" resultType="long">
+        SELECT COUNT(*)
+        FROM tch_exercise e
+        WHERE <include refid="StudentAccessibleExists"/>
+    </select>
+
+    <select id="countAccessibleTargetsForStudent" resultType="long">
+        SELECT COUNT(*)
+        FROM tch_exercise_target t
+        WHERE t.exercise_id = #{exerciseId}
+          AND t.status &lt;&gt; 'FAILED'
+          AND (
+              (t.target_type = 'S' AND t.student_id = #{studentId})
+              OR (t.target_type = 'C' AND EXISTS (
+                  SELECT 1 FROM tch_class_member m
+                  WHERE m.class_id = t.class_id
+                    AND m.student_id = #{studentId}
+                    AND m.left_at IS NULL
+              ))
+          )
+    </select>
+
+    <select id="countActiveMembershipInTeacherClass" resultType="long">
+        SELECT COUNT(*)
+        FROM tch_class_member m
+        JOIN tch_class c ON c.class_id = m.class_id
+        WHERE m.student_id = #{studentId}
+          AND m.left_at IS NULL
+          AND c.teacher_id = #{teacherId}
+    </select>
+
+    <select id="countAnyMembershipInTeacherClass" resultType="long">
+        SELECT COUNT(*)
+        FROM tch_class_member m
+        JOIN tch_class c ON c.class_id = m.class_id
+        WHERE m.student_id = #{studentId}
+          AND c.teacher_id = #{teacherId}
+    </select>
+
     <select id="findExercise" resultType="com.xilitai.teach.ExerciseMapper$ExerciseRow">
         SELECT exercise_id        AS exerciseId,
                sample_version_id  AS sampleVersionId,
