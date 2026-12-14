@@ -1,0 +1,318 @@
+import { request } from './http';
+
+export interface PageData<T> {
+  items: T[];
+  total: number;
+  page: number;
+  size: number;
+}
+
+export type TaskStatus = 'DRAFT' | 'ACTIVE' | 'FROZEN' | 'ARCHIVED';
+export type AssignmentRole = 'ANNOTATOR' | 'ADJUDICATOR';
+export type UserStatus = 'ACTIVE' | 'DISABLED' | 'LOCKED';
+export type MemberStatus = 'ACTIVE' | 'LEFT';
+
+export interface TaskVO {
+  taskId: number;
+  taskNo: string | null;
+  title: string;
+  cause: string;
+  description: string | null;
+  status: TaskStatus;
+  guideVersion: string;
+  documentCount: number;
+  confirmedDocumentCount: number;
+  annotatorCount: number;
+  startAt: string | null;
+  endAt: string | null;
+  createdAt: string | null;
+  publishedAt: string | null;
+}
+
+export interface DocumentVO {
+  docId: number;
+  taskId: number;
+  caseNo: string;
+  cause: string | null;
+  court: string | null;
+  docVersion: string;
+  sourceFormat: string;
+  rawFileName: string | null;
+  extractStatus: 'PENDING' | 'PARSED' | 'CONFIRMED' | 'FAILED';
+  charStart: number | null;
+  charEnd: number | null;
+  extractConfidence: number | null;
+  extractMessage: string | null;
+  createdAt: string | null;
+}
+
+export interface ExtractCandidate {
+  charStart: number;
+  charEnd: number;
+  confidence: number;
+  reason: string;
+}
+
+export interface ExtractVO {
+  docId: number;
+  charStart: number | null;
+  charEnd: number | null;
+  textPreview: string;
+  confidence: number | null;
+  extractStatus: DocumentVO['extractStatus'];
+  text: string;
+  textFingerprint: string;
+  extractMessage: string | null;
+  candidates: ExtractCandidate[];
+}
+
+export interface LabelItemVO {
+  code: string;
+  displayName: string;
+  level: 1 | 2;
+  parentCode: string | null;
+  category: 'PROPOSITION' | 'NON_PROPOSITION';
+  sortNo: number | null;
+}
+
+export interface LabelConfigVO {
+  taskId: number;
+  guideVersion: string;
+  frozen: boolean;
+  labels: LabelItemVO[];
+}
+
+export interface AssignmentVO {
+  assignmentId: number;
+  taskId: number;
+  docId: number;
+  assigneeId: number;
+  assigneeName: string | null;
+  assignmentRole: AssignmentRole;
+  assignedAt: string | null;
+}
+
+export interface AssignmentBatchResult {
+  createdCount: number;
+  assignments: AssignmentVO[];
+}
+
+export interface UserVO {
+  userId: number;
+  loginName: string;
+  displayName: string;
+  userType: string;
+  status: UserStatus;
+  roles: string[];
+  lastLoginAt: string | null;
+  createdAt: string | null;
+}
+
+export interface ClassVO {
+  classId: number;
+  className: string;
+  teacherId: number;
+  teacherName: string | null;
+  term: string | null;
+  description: string | null;
+  memberCount: number;
+  createdAt: string | null;
+}
+
+export interface ClassMemberVO {
+  memberId: number;
+  classId: number;
+  studentId: number;
+  displayName: string;
+  status: MemberStatus;
+  joinedAt: string | null;
+  leftAt: string | null;
+}
+
+type QueryValue = string | number | boolean | undefined | null;
+
+function withQuery(path: string, params: Record<string, QueryValue>): string {
+  const search = new URLSearchParams();
+  for (const [key, value] of Object.entries(params)) {
+    if (value !== undefined && value !== null && value !== '') {
+      search.set(key, String(value));
+    }
+  }
+  const query = search.toString();
+  return query ? path + '?' + query : path;
+}
+
+// ---------- 任务与文书（A 域 UC-01～04） ----------
+export function listTasks(params: { status?: string; cause?: string; keyword?: string; page?: number; size?: number } = {}) {
+  return request<PageData<TaskVO>>(withQuery('/tasks', params));
+}
+
+export function getTask(taskId: number) {
+  return request<TaskVO>('/tasks/' + taskId);
+}
+
+export interface TaskCreatePayload {
+  title: string;
+  cause: string;
+  description?: string;
+  guideVersion: string;
+  startAt?: string | null;
+  endAt?: string | null;
+}
+
+export function createTask(payload: TaskCreatePayload) {
+  return request<TaskVO>('/tasks', { method: 'POST', body: JSON.stringify(payload) });
+}
+
+export function updateTask(taskId: number, payload: Partial<TaskCreatePayload>) {
+  return request<TaskVO>('/tasks/' + taskId, { method: 'PUT', body: JSON.stringify(payload) });
+}
+
+export interface DocumentMeta {
+  caseNo?: string;
+  cause?: string;
+  court?: string;
+  docVersion?: string;
+}
+
+export function importDocumentFile(taskId: number, file: File, meta: DocumentMeta = {}) {
+  const body = new FormData();
+  body.append('file', file);
+  for (const key of ['caseNo', 'cause', 'court', 'docVersion'] as const) {
+    const value = meta[key];
+    if (value) {
+      body.append(key, value);
+    }
+  }
+  return request<DocumentVO>('/tasks/' + taskId + '/documents', { method: 'POST', body });
+}
+
+export function importDocumentText(taskId: number, payload: DocumentMeta & { text: string }) {
+  return request<DocumentVO>('/tasks/' + taskId + '/documents', {
+    method: 'POST',
+    body: JSON.stringify(payload),
+  });
+}
+
+export function listDocuments(taskId: number, params: { extractStatus?: string; keyword?: string; page?: number; size?: number } = {}) {
+  return request<PageData<DocumentVO>>(withQuery('/tasks/' + taskId + '/documents', params));
+}
+
+export function getExtract(taskId: number, docId: number) {
+  return request<ExtractVO>('/tasks/' + taskId + '/documents/' + docId + '/extract');
+}
+
+export function confirmExtract(taskId: number, docId: number, payload: { charStart: number; charEnd: number; text?: string; note?: string }) {
+  return request<ExtractVO>('/tasks/' + taskId + '/documents/' + docId + '/extract', {
+    method: 'PUT',
+    body: JSON.stringify(payload),
+  });
+}
+
+export function getLabels(taskId: number) {
+  return request<LabelConfigVO>('/tasks/' + taskId + '/labels');
+}
+
+export interface LabelConfigPayload {
+  guideVersion: string;
+  labels: Array<{ code: string; displayName: string; level: number; parentCode?: string | null; category: string; sortNo?: number | null }>;
+}
+
+export function setLabels(taskId: number, payload: LabelConfigPayload) {
+  return request<LabelConfigVO>('/tasks/' + taskId + '/labels', { method: 'PUT', body: JSON.stringify(payload) });
+}
+
+export interface AssignmentItemPayload {
+  docId: number;
+  annotatorIds: number[];
+  adjudicatorId: number;
+}
+
+export function listAssignments(taskId: number, docId?: number) {
+  return request<{ items: AssignmentVO[] }>(withQuery('/tasks/' + taskId + '/assignments', { docId }));
+}
+
+export function assignDocuments(taskId: number, assignments: AssignmentItemPayload[]) {
+  return request<AssignmentBatchResult>('/tasks/' + taskId + '/assignments', {
+    method: 'POST',
+    body: JSON.stringify({ assignments }),
+  });
+}
+
+export function updateAssignment(taskId: number, assignmentId: number, payload: { assigneeId: number; assignmentRole?: AssignmentRole }) {
+  return request<AssignmentVO>('/tasks/' + taskId + '/assignments/' + assignmentId, {
+    method: 'PUT',
+    body: JSON.stringify(payload),
+  });
+}
+
+export function publishTask(taskId: number) {
+  return request<TaskVO>('/tasks/' + taskId + '/publish', { method: 'POST' });
+}
+
+// ---------- 我的任务与领取（UC-06） ----------
+export function listMyTasks(params: { status?: string; page?: number; size?: number } = {}) {
+  return request<PageData<TaskVO>>(withQuery('/tasks/mine', params));
+}
+
+export function listMyDocuments(params: { taskId?: number; page?: number; size?: number } = {}) {
+  return request<PageData<DocumentVO>>(withQuery('/tasks/mine/documents', params));
+}
+
+export function claimDocument(taskId: number, docId: number) {
+  return request<DocumentVO>('/tasks/' + taskId + '/documents/' + docId + '/claim', { method: 'POST' });
+}
+
+// ---------- 用户与班级（UC-05） ----------
+export function listUsers(params: { roleCode?: string; status?: string; keyword?: string; page?: number; size?: number } = {}) {
+  return request<PageData<UserVO>>(withQuery('/users', params));
+}
+
+export interface UserCreatePayload {
+  loginName: string;
+  displayName: string;
+  userType: string;
+  roleCodes: string[];
+  initialPassword?: string;
+}
+
+export function createUser(payload: UserCreatePayload) {
+  return request<UserVO>('/users', { method: 'POST', body: JSON.stringify(payload) });
+}
+
+export function updateUserStatus(userId: number, status: 'ACTIVE' | 'DISABLED') {
+  return request<UserVO>('/users/' + userId + '/status', { method: 'PATCH', body: JSON.stringify({ status }) });
+}
+
+export function listClasses(params: { teacherId?: number; keyword?: string; page?: number; size?: number } = {}) {
+  return request<PageData<ClassVO>>(withQuery('/classes', params));
+}
+
+export interface ClassCreatePayload {
+  className: string;
+  teacherId: number;
+  term?: string;
+  description?: string;
+}
+
+export function createClass(payload: ClassCreatePayload) {
+  return request<ClassVO>('/classes', { method: 'POST', body: JSON.stringify(payload) });
+}
+
+export function listClassMembers(classId: number, params: { includeLeft?: boolean; page?: number; size?: number } = {}) {
+  return request<PageData<ClassMemberVO>>(withQuery('/classes/' + classId + '/members', params));
+}
+
+export function addClassMembers(classId: number, studentIds: number[]) {
+  return request<PageData<ClassMemberVO>>('/classes/' + classId + '/members', {
+    method: 'POST',
+    body: JSON.stringify({ studentIds }),
+  });
+}
+
+export function updateClassMemberStatus(classId: number, studentId: number, status: MemberStatus) {
+  return request<ClassMemberVO>('/classes/' + classId + '/members/' + studentId, {
+    method: 'PATCH',
+    body: JSON.stringify({ status }),
+  });
+}

@@ -1,11 +1,11 @@
 openapi: 3.0.3
 info:
   title: 法律论证标注与教学支持系统 API
-  version: 0.1.0
+  version: 0.2.0
   description: |
-    M0 契约 v0。M1 契约冻结前，B/C/D 的端点仅占位，请求/响应由各 owner 补全。
+    M1 A 域契约冻结版。A 负责的任务/用户/班级域已补全；B/C/D 的端点仍为占位，待各 owner 在 M1 补齐后合并为 v1.0.0。
     统一前缀 /api/v1；成功 code=0；错误码分段 10xx 认证、20xx 任务、30xx 标注、40xx 裁定、50xx 教学、90xx 通用。
-    端点总数 46，其中 A 的 20 个写全。契约唯一事实源为本文件，generated 目录只由生成命令写入。
+    端点总数 51，其中 A 的 25 个写全。契约唯一事实源为本文件，generated 目录只由生成命令写入。
 servers:
   - url: /api/v1
 tags:
@@ -125,6 +125,39 @@ paths:
             application/json:
               schema:
                 $ref: "#/components/schemas/TaskPageResponse"
+        '400':
+          $ref: "#/components/responses/BadRequest"
+        '401':
+          $ref: "#/components/responses/Unauthorized"
+        '403':
+          $ref: "#/components/responses/Forbidden"
+        '404':
+          $ref: "#/components/responses/NotFound"
+        '409':
+          $ref: "#/components/responses/Conflict"
+        '500':
+          $ref: "#/components/responses/ServerError"
+  /tasks/mine/documents:
+    get:
+      tags: [Task]
+      summary: 查看本人已分配的文书
+      operationId: task.listMyDocuments
+      x-owner: A
+      x-uc: UC-06
+      parameters:
+      - $ref: "#/components/parameters/Page"
+      - $ref: "#/components/parameters/Size"
+      - name: taskId
+        in: query
+        required: false
+        schema: {type: integer, format: int64}
+      responses:
+        '200':
+          description: 成功
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/DocumentPageResponse"
         '400':
           $ref: "#/components/responses/BadRequest"
         '401':
@@ -371,7 +404,62 @@ paths:
           $ref: "#/components/responses/Conflict"
         '500':
           $ref: "#/components/responses/ServerError"
+  /tasks/{taskId}/publish:
+    post:
+      tags: [Task]
+      summary: 发布任务（校验四类配置并生成任务号）
+      operationId: task.publish
+      x-owner: A
+      x-uc: UC-01
+      parameters:
+      - $ref: "#/components/parameters/TaskId"
+      responses:
+        '200':
+          description: 成功
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/TaskResponse"
+        '400':
+          $ref: "#/components/responses/BadRequest"
+        '401':
+          $ref: "#/components/responses/Unauthorized"
+        '403':
+          $ref: "#/components/responses/Forbidden"
+        '404':
+          $ref: "#/components/responses/NotFound"
+        '409':
+          $ref: "#/components/responses/Conflict"
+        '500':
+          $ref: "#/components/responses/ServerError"
   /tasks/{taskId}/labels:
+    get:
+      tags: [Task]
+      summary: 查看任务标签配置
+      operationId: task.getLabels
+      x-owner: A
+      x-uc: UC-03
+      parameters:
+      - $ref: "#/components/parameters/TaskId"
+      responses:
+        '200':
+          description: 成功
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/LabelConfigResponse"
+        '400':
+          $ref: "#/components/responses/BadRequest"
+        '401':
+          $ref: "#/components/responses/Unauthorized"
+        '403':
+          $ref: "#/components/responses/Forbidden"
+        '404':
+          $ref: "#/components/responses/NotFound"
+        '409':
+          $ref: "#/components/responses/Conflict"
+        '500':
+          $ref: "#/components/responses/ServerError"
     put:
       tags: [Task]
       summary: 配置任务标签与指南版本
@@ -406,6 +494,37 @@ paths:
         '500':
           $ref: "#/components/responses/ServerError"
   /tasks/{taskId}/assignments:
+    get:
+      tags: [Task]
+      summary: 查看任务分配
+      operationId: task.listAssignments
+      x-owner: A
+      x-uc: UC-04
+      parameters:
+      - $ref: "#/components/parameters/TaskId"
+      - name: docId
+        in: query
+        required: false
+        schema: {type: integer, format: int64}
+      responses:
+        '200':
+          description: 成功
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/AssignmentListResponse"
+        '400':
+          $ref: "#/components/responses/BadRequest"
+        '401':
+          $ref: "#/components/responses/Unauthorized"
+        '403':
+          $ref: "#/components/responses/Forbidden"
+        '404':
+          $ref: "#/components/responses/NotFound"
+        '409':
+          $ref: "#/components/responses/Conflict"
+        '500':
+          $ref: "#/components/responses/ServerError"
     post:
       tags: [Task]
       summary: 批量分配文书给标注员与裁定人
@@ -1747,6 +1866,7 @@ components:
         status: {type: string, enum: [DRAFT, ACTIVE, FROZEN, ARCHIVED]}
         guideVersion: {type: string}
         documentCount: {type: integer}
+        confirmedDocumentCount: {type: integer}
         annotatorCount: {type: integer}
         startAt: {type: string, format: date-time, nullable: true}
         endAt: {type: string, format: date-time, nullable: true}
@@ -1783,6 +1903,7 @@ components:
         charStart: {type: integer, nullable: true}
         charEnd: {type: integer, nullable: true}
         extractConfidence: {type: number, format: float, nullable: true}
+        extractMessage: {type: string, nullable: true}
         createdAt: {type: string, format: date-time}
     DocumentPage:
       type: object
@@ -1832,6 +1953,9 @@ components:
       properties:
         charStart: {type: integer, minimum: 0}
         charEnd: {type: integer, minimum: 1}
+        text:
+          type: string
+          description: 人工校正后的全文（可选，留空沿用解析文本）；仅写入文书副本，不修改原始文件
         note: {type: string, maxLength: 500}
     ExtractResponse:
       type: object
@@ -1848,6 +1972,9 @@ components:
             textPreview: {type: string}
             confidence: {type: number, format: float, nullable: true}
             extractStatus: {type: string, enum: [PENDING, PARSED, CONFIRMED, FAILED]}
+            text: {type: string, description: 文书全文（字符索引起点），供管理员确认或校正提取范围}
+            textFingerprint: {type: string, nullable: true}
+            extractMessage: {type: string, nullable: true}
             candidates:
               type: array
               items:
@@ -1945,6 +2072,18 @@ components:
         code: {type: integer, format: int32, example: 0}
         message: {type: string, example: 成功}
         data: {$ref: "#/components/schemas/AssignmentVO"}
+    AssignmentListResponse:
+      type: object
+      required: [code, message]
+      properties:
+        code: {type: integer, format: int32, example: 0}
+        message: {type: string, example: 成功}
+        data:
+          type: object
+          properties:
+            items:
+              type: array
+              items: {$ref: "#/components/schemas/AssignmentVO"}
     UserCreateRequest:
       type: object
       required: [loginName, displayName, userType, roleCodes]
