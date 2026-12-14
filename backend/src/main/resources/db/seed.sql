@@ -15,12 +15,12 @@ INSERT IGNORE INTO sys_user (user_id, login_name, display_name, user_type, statu
 
 -- 角色
 INSERT IGNORE INTO sys_user_role (user_role_id, user_id, role_code, granted_by, scope_note) VALUES
-  (1, 1, 'ADM', 1, '系统管理员'),
-  (2, 2, 'ANN', 1, '标注员'),
-  (3, 3, 'ADJ', 1, '裁定者'),
-  (4, 4, 'TCH', 1, '教师'),
-  (5, 5, 'STU', 1, '学生'),
-  (6, 6, 'ANN', 1, '标注员');
+  (1, 1, 'ADMIN', 1, '系统管理员'),
+  (2, 2, 'ANNOTATOR', 1, '标注员'),
+  (3, 3, 'ADJUDICATOR', 1, '裁定者'),
+  (4, 4, 'TEACHER', 1, '教师'),
+  (5, 5, 'STUDENT', 1, '学生'),
+  (6, 6, 'ANNOTATOR', 1, '标注员');
 
 -- 班级与成员
 INSERT IGNORE INTO tch_class (class_id, class_name, teacher_id, term, description) VALUES

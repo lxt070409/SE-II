@@ -29,7 +29,7 @@ CREATE TABLE IF NOT EXISTS sys_user (
 CREATE TABLE IF NOT EXISTS sys_user_role (
   user_role_id BIGINT NOT NULL AUTO_INCREMENT,
   user_id BIGINT NOT NULL,
-  role_code VARCHAR(20) NOT NULL COMMENT 'ADM/ANN/ADJ/TCH/STU',
+  role_code VARCHAR(20) NOT NULL COMMENT 'ADMIN/ANNOTATOR/ADJUDICATOR/TEACHER/STUDENT',
   granted_by BIGINT NULL COMMENT '授予人 user_id',
   granted_at DATETIME(3) NOT NULL DEFAULT CURRENT_TIMESTAMP(3),
   revoked_at DATETIME(3) NULL COMMENT '撤销时间，空表示有效',
@@ -39,7 +39,7 @@ CREATE TABLE IF NOT EXISTS sys_user_role (
   PRIMARY KEY (user_role_id),
   UNIQUE KEY uk_sys_user_role (user_id, role_code),
   KEY idx_sys_user_role_code (role_code),
-  CONSTRAINT ck_sys_user_role_code CHECK (role_code IN ('ADM','ANN','ADJ','TCH','STU'))
+  CONSTRAINT ck_sys_user_role_code CHECK (role_code IN ('ADMIN','ANNOTATOR','ADJUDICATOR','TEACHER','STUDENT'))
 ) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4 COLLATE=utf8mb4_0900_ai_ci COMMENT='用户角色';
 
 -- 3. 班级
