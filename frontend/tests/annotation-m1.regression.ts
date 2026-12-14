@@ -20,8 +20,10 @@ const storage = new Map<string, string>();
   },
 };
 
+import { http, HttpResponse } from 'msw';
 import { setupServer } from 'msw/node';
 import {
+  getWorkbench,
   listAdjudicationQueue,
   savePropositions,
   saveRelations,
@@ -94,6 +96,7 @@ test.after(() => {
 });
 
 test.beforeEach(() => {
+  server.resetHandlers();
   storage.clear();
   setMockToken('annotator');
   resetAnnotationMockState();
@@ -426,10 +429,14 @@ test('工程项：任务隔离、ErrorCode 文案与严格解包、SVG 纯函数
   assert.equal(await store.saveSegments(), true);
   assert.equal(store.version, 4);
 
-  // 切换到任务 9 的文书 101，必须独立隔离（taskId=9、version=3）
-  await store.loadWorkbench(9, 101);
-  assert.equal(store.taskId, 9);
+  // doc_id 是全局主键，不能将同一文书挂到另一任务下。
+  await assert.rejects(() => store.loadWorkbench(9, 101),
+    (err: unknown) => err instanceof ApiError && err.status === 404 && err.code === 2004);
+  assert.equal(store.ready, false);
+  await store.loadWorkbench(2, 201);
+  assert.equal(store.taskId, 2);
   assert.equal(store.version, 3);
+  assert.equal((await getWorkbench(1, 101)).version, 4);
 
   // 错误码与严格解包校验
   assert.match(ERROR_CODE_MESSAGES[1003], /登录已过期/);
@@ -464,4 +471,153 @@ test('工程项：任务隔离、ErrorCode 文案与严格解包、SVG 纯函数
   assert.equal(layout.excludedPropositions.length, 2); // IS + AS
   assert.ok(layout.nodes.some((n) => n.kind === 'RELATION' && n.id === 'rel_3'));
   assert.ok(layout.edges.length >= 6);
+});
+
+test('提交从排队起锁定编辑，保存和提交请求期间均不能改草稿', async () => {
+  const store = useAnnotationStore();
+  await store.loadWorkbench(1, 101);
+  store.updatePropositionLabelLocal('prop_2', 'GF', null);
+  const attempted: boolean[] = [];
+  const onRequest = ({ request }: { request: Request }) => {
+    if (request.method === 'PUT' || request.method === 'POST') {
+      attempted.push(store.updatePropositionLabelLocal('prop_2', null, null));
+    }
+  };
+  server.events.on('request:start', onRequest);
+  try {
+    const result = store.submitCurrentRound();
+    assert.equal(store.submitting, true);
+    assert.equal(store.mergeSegmentLocal('seg_1'), false);
+    assert.equal(await store.submitCurrentRound(), false);
+    assert.equal(await result, true);
+  } finally {
+    server.events.removeListener('request:start', onRequest);
+  }
+  assert.deepEqual(attempted, [false, false]);
+  assert.equal(store.hasUnsavedChanges, false);
+  assert.equal(store.submitting, false);
+  assert.equal(store.propositions[1].labelCode, 'GF');
+  assert.equal((await getWorkbench(1, 101)).propositions[1].labelCode, 'GF');
+});
+
+test('无本地编辑时冲突重载最新内容，解除保存状态，不自动重提', async () => {
+  const store = useAnnotationStore();
+  await store.loadWorkbench(1, 101);
+  const remote = await getWorkbench(1, 101);
+  remote.propositions[1].labelCode = 'GF';
+  remote.propositions[1].subLabelCode = null;
+  await savePropositions(101, { expectedVersion: remote.version, propositions: remote.propositions });
+  assert.equal(await store.submitCurrentRound(), false);
+  assert.equal(store.conflictInfo?.currentVersion, 4);
+  assert.equal(store.submitting, false);
+  assert.equal(await store.replayDraftOnLatestVersion(), true);
+  assert.equal(store.saveStatus, 'idle');
+  assert.equal(store.version, 4);
+  assert.equal(store.propositions[1].labelCode, 'GF');
+  assert.equal(store.readOnly, false);
+  assert.equal(store.conflictInfo, null);
+  assert.equal(await store.submitCurrentRound(), true);
+});
+
+test('删除被引用关系和添加自环均不改变草稿，也不清除先前的有效编辑', async () => {
+  const store = useAnnotationStore();
+  await store.loadWorkbench(1, 102);
+  assert.equal(store.removeRelationLocal('rel_1'), false);
+  assert.equal(store.relations.length, 3);
+  assert.equal(store.removeRelationLocal('rel_3'), true);
+  const ref = { kind: AnnotationRef.kind.PROPOSITION, id: 'prop_2' };
+  assert.equal(store.addRelationLocal({
+    id: 'bad', code: 'R4', type: DirectedAnnotationRelation.type.S, fromRef: ref, toRef: ref,
+  }), false);
+  assert.equal(store.dirty.relations, true);
+  assert.equal(await store.submitCurrentRound(), true);
+  assert.deepEqual((await getWorkbench(1, 102)).relations, store.relations);
+  assert.deepEqual(store.relations.map((r) => r.id), ['rel_1', 'rel_2']);
+});
+
+test('切分写入后命题 PUT 失败，服务端 3004 定位，重载修复后才能提交', async () => {
+  const store = useAnnotationStore();
+  await store.loadWorkbench(1, 101);
+  assert.equal(store.splitSegmentLocal('seg_2', true), true);
+  const missing = store.segments[2].id;
+  server.use(http.put('/api/v1/documents/:docId/propositions', () =>
+    HttpResponse.json({ code: 3005, message: '不可用', data: null }, { status: 501 }),
+  { once: true }));
+  assert.equal(await store.submitCurrentRound(), false);
+  assert.equal(store.canEditSegmentsAndPropositions, true);
+  assert.equal(store.version, 4);
+  const partial = await getWorkbench(1, 101);
+  assert.equal(partial.segments.length, 7);
+  assert.equal(partial.propositions.length, 6);
+  await assert.rejects(
+    () => submitAnnotation(101, { expectedVersion: 4, round: AnnotationRound.PROPOSITION }),
+    (e: unknown) => {
+      const issues = extractSubmissionIssues(e);
+      return issues.some((i) => i.kind === 'SEGMENT' && i.id === missing)
+        && issues.some((i) => i.kind === 'PROPOSITION' && i.id === 'prop_2');
+    },
+  );
+  await store.loadWorkbench(1, 101);
+  assert.equal(store.recoveredDraft, true);
+  assert.equal(store.propositions.length, 7);
+  assert.equal(store.propositions[0].labelCode, 'IS');
+  assert.equal(await store.submitCurrentRound(), false);
+  assert.equal(store.submissionIssues.length, 2);
+  for (const prop of store.propositions.filter((p) => !p.labelCode)) {
+    store.updatePropositionLabelLocal(prop.id, 'SF', null);
+  }
+  assert.equal(await store.submitCurrentRound(), true);
+  assert.equal(store.recoveredDraft, false);
+});
+
+test('命题集合清空后不能提交空快照', async () => {
+  const data = await getWorkbench(1, 101);
+  const saved = await savePropositions(101, { expectedVersion: data.version, propositions: [] });
+  await assert.rejects(
+    () => submitAnnotation(101, { expectedVersion: saved.version, round: data.round }),
+    (e: unknown) => extractSubmissionIssues(e).length === data.segments.length,
+  );
+});
+
+test('重载后按本人可撤回 ID 撤回，已有队列恢复原人数和时间', async () => {
+  const item = async () => (await listAdjudicationQueue()).items.find((i) => i.docId === 101)!;
+  const initial = await item();
+  const store = useAnnotationStore();
+  await store.loadWorkbench(1, 101);
+  assert.equal(store.activeSubmissionId, null);
+  assert.equal(await store.submitCurrentRound(), true);
+  const id = store.activeSubmissionId;
+  assert.ok(id);
+  const current = await item();
+  assert.equal(current.submittedCount, initial.submittedCount + 1);
+  assert.ok(current.submittedCount <= current.assignedCount);
+  setActivePinia(createPinia());
+  const reopened = useAnnotationStore();
+  await reopened.loadWorkbench(1, 101);
+  assert.equal(reopened.activeSubmissionId, id);
+  assert.equal(await reopened.withdrawLatestSubmission(), true);
+  assert.equal((await getWorkbench(1, 101)).activeSubmissionId, null);
+  assert.deepEqual(await item(), initial);
+  assert.equal(await reopened.withdrawLatestSubmission(), false);
+});
+
+test('错误任务无法重定向在途写入，分页拒绝非整数', async () => {
+  const data = await getWorkbench(1, 101);
+  const saving = saveSegments(101, { expectedVersion: data.version, segments: data.segments });
+  await assert.rejects(() => getWorkbench(9, 101), { status: 404, code: 2004 });
+  await saving;
+  assert.equal((await getWorkbench(1, 101)).version, 4);
+  await assert.rejects(() => listAdjudicationQueue({ page: 1.5 }), { status: 400, code: 9002 });
+});
+
+test('关闭偏好也不得推荐引号或括号中的非法切点', async () => {
+  const store = useAnnotationStore();
+  await store.loadWorkbench(1, 101);
+  let seg = store.segments[1];
+  for (let n = 0; n < 3; n++) {
+    assert.ok(store.splitSegmentLocal(seg.id, false));
+    seg = store.segments[store.segments.findIndex((s) => s.id === seg.id) + 1];
+    assert.equal(isProtectedSplitOffset(store.textSnapshot, seg.charStart), false);
+  }
+  assert.equal(await store.saveAllDirty(), true);
 });
