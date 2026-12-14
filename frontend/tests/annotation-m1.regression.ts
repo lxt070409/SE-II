@@ -1,0 +1,467 @@
+import assert from 'node:assert/strict';
+import test from 'node:test';
+import { createPinia, setActivePinia } from 'pinia';
+
+// MSW v2 相对路径在 Node 测试环境下通过 location.origin 解析
+(globalThis as unknown as { location: URL }).location = new URL('http://localhost/');
+const storage = new Map<string, string>();
+(globalThis as unknown as { localStorage: Storage }).localStorage = {
+  get length() {
+    return storage.size;
+  },
+  clear: () => storage.clear(),
+  getItem: (k: string) => storage.get(k) ?? null,
+  key: (i: number) => [...storage.keys()][i] ?? null,
+  removeItem: (k: string) => {
+    storage.delete(k);
+  },
+  setItem: (k: string, v: string) => {
+    storage.set(k, v);
+  },
+};
+
+import { setupServer } from 'msw/node';
+import {
+  listAdjudicationQueue,
+  savePropositions,
+  saveRelations,
+  saveSegments,
+  submitAnnotation,
+  withdrawAnnotation,
+} from '@/api/annotation';
+import {
+  ERROR_CODE_MESSAGES,
+  extractSubmissionIssues,
+  extractVersionConflict,
+} from '@/api/errorMessages';
+import {
+  AnnotationRef,
+  AnnotationRound,
+  DirectedAnnotationRelation,
+  IdentityAnnotationRelation,
+  SubmissionStatus,
+} from '@/api/generated';
+import { ApiError } from '@/api/http';
+import {
+  annotationHandlers,
+  resetAnnotationMockState,
+  setSimulateAnnotationUnavailable,
+  simulateRemoteVersionBump,
+} from '@/mocks/annotationHandlers';
+import { useAnnotationStore } from '@/stores/annotation';
+import { computeArgumentDiagramLayout } from '@/utils/diagramLayout';
+import { validateRelationsGraph } from '@/utils/relationGraph';
+import {
+  findRecommendedSplitOffset,
+  isProtectedSplitOffset,
+  sliceSegmentText,
+  validateSegmentsCoverage,
+} from '@/utils/segmentation';
+
+const server = setupServer(...annotationHandlers);
+
+function setMockToken(loginName = 'annotator'): void {
+  storage.set(
+    'xilitai.session',
+    JSON.stringify({
+      token: `mock.${loginName}.1`,
+      user: { id: 2, loginName, displayName: loginName },
+      roles: ['ANNOTATOR', 'ADJUDICATOR'],
+      activeRole: 'ANNOTATOR',
+    }),
+  );
+}
+
+async function rawFetch(path: string, init: RequestInit = {}) {
+  const res = await fetch(`http://localhost/api/v1${path}`, {
+    headers: {
+      'Content-Type': 'application/json',
+      Authorization: 'Bearer mock.annotator.1',
+      ...(init.headers ?? {}),
+    },
+    ...init,
+  });
+  const body = (await res.json()) as { code: number; message: string; data: any };
+  return { status: res.status, body };
+}
+
+test.before(() => {
+  server.listen({ onUnhandledRequest: 'error' });
+});
+
+test.after(() => {
+  server.close();
+});
+
+test.beforeEach(() => {
+  storage.clear();
+  setMockToken('annotator');
+  resetAnnotationMockState();
+  setActivePinia(createPinia());
+});
+
+test('阻断1a：并发 saveSegments 与 savePropositions 串行排队且双双成功', async () => {
+  const store = useAnnotationStore();
+  await store.loadWorkbench(1, 101);
+  assert.equal(store.version, 3);
+
+  const [r1, r2] = await Promise.all([store.saveSegments(), store.savePropositions()]);
+  assert.equal(r1, true);
+  assert.equal(r2, true);
+  assert.equal(store.version, 5);
+  assert.equal(store.conflictInfo, null);
+});
+
+test('阻断1b：保存请求在途未返回时本地继续修改标签为 GF，迟到回包不覆盖新编辑且保留脏标记', async () => {
+  const store = useAnnotationStore();
+  await store.loadWorkbench(1, 101);
+
+  store.updatePropositionLabelLocal('prop_3', 'SM', null);
+  const savePromise = store.savePropositions();
+  // 等 15ms 确保携带着 SM 的 HTTP 请求已真正发出在途（MSW 延迟 110ms）
+  await new Promise((resolve) => setTimeout(resolve, 15));
+  store.updatePropositionLabelLocal('prop_3', 'GF', null);
+
+  const ok = await savePromise;
+  assert.equal(ok, true);
+  assert.equal(store.propositions.find((p) => p.id === 'prop_3')?.labelCode, 'GF');
+  assert.equal(store.dirty.propositions, true);
+
+  // 再次保存应将最新的 GF 写入服务端并清除脏标记
+  assert.equal(await store.savePropositions(), true);
+  assert.equal(store.dirty.propositions, false);
+  const serverRes = await rawFetch('/documents/101/propositions');
+  assert.equal(serverRes.body.data.propositions.find((p: any) => p.id === 'prop_3')?.labelCode, 'GF');
+});
+
+test('阻断1c/1d：保存 101 后立即切 102 隔离迟到响应；切文书遇 501 清空旧文书并禁止写入', async () => {
+  const store = useAnnotationStore();
+  await store.loadWorkbench(1, 101);
+  const pSave101 = store.savePropositions();
+  await store.loadWorkbench(1, 102);
+  await pSave101;
+
+  assert.equal(store.docId, 102);
+  assert.equal(store.version, 3);
+  assert.equal(store.round, AnnotationRound.RELATION);
+
+  setSimulateAnnotationUnavailable(true);
+  await assert.rejects(() => store.loadWorkbench(1, 101));
+  assert.equal(store.ready, false);
+  assert.equal(store.segments.length, 0);
+  assert.equal(store.canEditSegmentsAndPropositions, false);
+  assert.equal(store.canEditRelations, false);
+  assert.equal(await store.saveSegments(), false);
+  assert.equal(await store.submitCurrentRound(), false);
+});
+
+test('阻断2：清空 P2 标签未先保存直接提交，提交前自动落盘并命中 400/3004 逐项定位', async () => {
+  const store = useAnnotationStore();
+  await store.loadWorkbench(1, 101);
+  store.updatePropositionLabelLocal('prop_2', null, null);
+  assert.equal(store.dirty.propositions, true);
+
+  const ok = await store.submitCurrentRound();
+  assert.equal(ok, false);
+  assert.equal(store.readOnly, false);
+  assert.equal(store.dirty.propositions, false);
+  assert.equal(store.submissionIssues.length, 1);
+  assert.equal(store.submissionIssues[0].id, 'prop_2');
+});
+
+test('阻断3：409/3001 冲突保留新增/删除关系与命题本地草稿，支持基于最新版本重放或显式放弃', async () => {
+  const store = useAnnotationStore();
+  await store.loadWorkbench(1, 102);
+  assert.equal(store.round, AnnotationRound.RELATION);
+
+  simulateRemoteVersionBump(102, 1);
+  store.addRelationLocal({
+    id: 'rel_candidate',
+    code: 'R4',
+    type: IdentityAnnotationRelation.type.I,
+    memberRefs: [
+      { kind: AnnotationRef.kind.PROPOSITION, id: 'prop_2' },
+      { kind: AnnotationRef.kind.PROPOSITION, id: 'prop_3' },
+    ],
+  });
+  const okAdd = await store.saveRelations();
+  assert.equal(okAdd, false);
+  assert.equal(store.conflictInfo?.currentVersion, 4);
+  assert.ok(store.relations.some((r) => r.id === 'rel_candidate'));
+
+  // 基于最新版本重放草稿后成功落盘
+  const replayed = await store.replayDraftOnLatestVersion();
+  assert.equal(replayed, true);
+  assert.equal(store.version, 5);
+  assert.ok(store.relations.some((r) => r.id === 'rel_candidate'));
+
+  // 删除关系遇冲突保留删除意向，显式放弃后恢复服务端快照
+  simulateRemoteVersionBump(102, 1);
+  store.removeRelationLocal('rel_candidate');
+  assert.equal(await store.saveRelations(), false);
+  assert.equal(store.conflictInfo?.currentVersion, 6);
+  assert.equal(store.relations.some((r) => r.id === 'rel_candidate'), false);
+
+  await store.discardDraftAndReload();
+  assert.equal(store.version, 6);
+  assert.ok(store.relations.some((r) => r.id === 'rel_candidate'));
+});
+
+test('阻断4：切分合并/拆分/撤销三元组同步完整，无悬空引用且严格落实轮次锁', async () => {
+  const store = useAnnotationStore();
+  await store.loadWorkbench(1, 101);
+
+  // 确认 GM 父标签存在且 P4 归属 GM / GM-L
+  assert.ok(store.labels.some((l) => l.code === 'GM' && l.level === 1));
+  const p4 = store.propositions.find((p) => p.id === 'prop_4');
+  assert.equal(p4?.labelCode, 'GM');
+  assert.equal(p4?.subLabelCode, 'GM-L');
+
+  // 合并前两段：P2 同步移除、P1 文本更新为两段合并全文，再保存并提交成功
+  assert.equal(store.mergeSegmentLocal('seg_1'), true);
+  assert.equal(store.segments.length, 5);
+  assert.equal(store.propositions.length, 5);
+  assert.equal(store.propositions.some((p) => p.segmentId === 'seg_2'), false);
+  assert.equal(await store.saveAllDirty(), true);
+
+  // 撤销同步恢复 6 段 + 6 命题
+  assert.equal(store.undoDraftLocal(), true);
+  assert.equal(store.segments.length, 6);
+  assert.equal(store.propositions.length, 6);
+  assert.equal(await store.saveAllDirty(), true);
+
+  // 命题轮拒绝编辑关系
+  assert.equal(store.canEditRelations, false);
+  await assert.rejects(
+    () =>
+      saveRelations(101, {
+        expectedVersion: store.version,
+        relations: [],
+      }),
+    (err: unknown) => err instanceof ApiError && err.status === 409 && err.code === 2002,
+  );
+
+  // 悬空 segmentId 与非法轮次 UNKNOWN 均被 MSW 拦截
+  const badProp = await rawFetch('/documents/101/propositions', {
+    method: 'PUT',
+    body: JSON.stringify({
+      expectedVersion: store.version,
+      propositions: [{ id: 'p_x', code: 'PX', segmentId: 'seg_missing', text: 'x', labelCode: 'SF', subLabelCode: null }],
+    }),
+  });
+  assert.equal(badProp.status, 400);
+  assert.equal(badProp.body.code, 9002);
+
+  const badRound = await rawFetch('/documents/101/submissions', {
+    method: 'POST',
+    body: JSON.stringify({ expectedVersion: store.version, round: 'UNKNOWN' }),
+  });
+  assert.equal(badRound.status, 400);
+  assert.equal(badRound.body.code, 9002);
+});
+
+test('阻断5a：UTF-16 代理对强保护、引号切点拒绝、重复片段 ID 拒绝及非零工作台范围支持', async () => {
+  // 关闭保护时 "甲😀乙" 也绝不能返回偏移 2（高代理与低代理之间）
+  const emojiText = '甲😀乙';
+  const offset = findRecommendedSplitOffset(
+    emojiText,
+    { id: 's1', charStart: 0, charEnd: emojiText.length },
+    false,
+  );
+  assert.notEqual(offset, 2);
+  assert.equal(isProtectedSplitOffset(emojiText, 2, false), true);
+
+  // 重复 ID 与引号内切点必须被拒绝
+  const quoteText = '甲“乙，丙”丁。';
+  assert.notEqual(
+    validateSegmentsCoverage(
+      [
+        { id: 's1', charStart: 0, charEnd: 3 },
+        { id: 's2', charStart: 3, charEnd: quoteText.length },
+      ],
+      quoteText,
+      { checkQuoteProtect: true },
+    ),
+    null,
+  );
+  assert.notEqual(
+    validateSegmentsCoverage(
+      [
+        { id: 'dup', charStart: 0, charEnd: 1 },
+        { id: 'dup', charStart: 1, charEnd: quoteText.length },
+      ],
+      quoteText,
+      { checkQuoteProtect: false },
+    ),
+    null,
+  );
+
+  // Doc 103 非零起始区间 [8, length) 正常切片与保存
+  const store = useAnnotationStore();
+  await store.loadWorkbench(1, 103);
+  assert.ok(store.charStart > 0);
+  const firstSlice = sliceSegmentText(
+    store.textSnapshot,
+    store.charStart,
+    store.charEnd,
+    store.segments[0].charStart,
+    store.segments[0].charEnd,
+  );
+  assert.ok(firstSlice.startsWith('本案争议焦点'));
+  assert.equal(await store.saveSegments(), true);
+});
+
+test('阻断5b：双图判环对齐 Java Validator（I(P2,P3)=R1 与 S(P2,R1) 不误报 3002）且拒绝非法结构', async () => {
+  const store = useAnnotationStore();
+  await store.loadWorkbench(1, 102);
+
+  // 核心反例：R1 = I(P2, P3) 与 R2 = S(P2, R1) 在双图下均无环，必须通过！
+  const validNested = [
+    {
+      id: 'rel_i',
+      code: 'R1',
+      type: IdentityAnnotationRelation.type.I,
+      memberRefs: [
+        { kind: AnnotationRef.kind.PROPOSITION, id: 'prop_2' },
+        { kind: AnnotationRef.kind.PROPOSITION, id: 'prop_3' },
+      ],
+    },
+    {
+      id: 'rel_s',
+      code: 'R2',
+      type: DirectedAnnotationRelation.type.S,
+      fromRef: { kind: AnnotationRef.kind.PROPOSITION, id: 'prop_2' },
+      toRef: { kind: AnnotationRef.kind.RELATION, id: 'rel_i' },
+    },
+  ];
+  assert.equal(validateRelationsGraph(validNested), null);
+  const saved = await saveRelations(102, { expectedVersion: store.version, relations: validNested });
+  assert.equal(saved.version, 4);
+
+  // 重复关系 ID、缺 fromRef/toRef 返回 400/9002 而非 500
+  const dupId = await rawFetch('/documents/102/relations', {
+    method: 'PUT',
+    body: JSON.stringify({
+      expectedVersion: 4,
+      relations: [validNested[0], { ...validNested[1], id: 'rel_i' }],
+    }),
+  });
+  assert.equal(dupId.status, 400);
+  assert.equal(dupId.body.code, 9002);
+
+  const missingFrom = await rawFetch('/documents/102/relations', {
+    method: 'PUT',
+    body: JSON.stringify({
+      expectedVersion: 4,
+      relations: [{ id: 'r_bad', code: 'R9', type: 'S' }],
+    }),
+  });
+  assert.equal(missingFrom.status, 400);
+  assert.equal(missingFrom.body.code, 9002);
+
+  // 嵌套依赖环返回 400/3002
+  const depCycle = await rawFetch('/documents/102/relations', {
+    method: 'PUT',
+    body: JSON.stringify({
+      expectedVersion: 4,
+      relations: [
+        {
+          id: 'r1',
+          code: 'R1',
+          type: 'I',
+          memberRefs: [
+            { kind: 'PROPOSITION', id: 'prop_2' },
+            { kind: 'RELATION', id: 'r2' },
+          ],
+        },
+        {
+          id: 'r2',
+          code: 'R2',
+          type: 'S',
+          fromRef: { kind: 'PROPOSITION', id: 'prop_3' },
+          toRef: { kind: 'RELATION', id: 'r1' },
+        },
+      ],
+    }),
+  });
+  assert.equal(depCycle.status, 400);
+  assert.equal(depCycle.body.code, 3002);
+});
+
+test('阻断6：文书 999 提交入队、撤回后移出队列且拒绝重复撤回', async () => {
+  const store = useAnnotationStore();
+  await store.loadWorkbench(1, 999);
+  const submitted = await submitAnnotation(999, {
+    expectedVersion: store.version,
+    round: AnnotationRound.PROPOSITION,
+  });
+  assert.equal(submitted.submission.status, SubmissionStatus.SUBMITTED);
+
+  const qAfterSubmit = await listAdjudicationQueue({ taskId: 1 });
+  assert.ok(qAfterSubmit.items.some((i) => i.docId === 999));
+
+  const withdrawn = await withdrawAnnotation(999, {
+    submissionId: submitted.submission.submissionId,
+    expectedVersion: submitted.version,
+  });
+  assert.equal(withdrawn.submission.status, SubmissionStatus.WITHDRAWN);
+
+  const qAfterWithdraw = await listAdjudicationQueue({ taskId: 1 });
+  assert.equal(qAfterWithdraw.items.some((i) => i.docId === 999), false);
+
+  // 重复撤回同一 submissionId 必须被拒绝（409/2002）
+  await assert.rejects(
+    () =>
+      withdrawAnnotation(999, {
+        submissionId: submitted.submission.submissionId,
+        expectedVersion: withdrawn.version,
+      }),
+    (err: unknown) => err instanceof ApiError && err.status === 409 && err.code === 2002,
+  );
+});
+
+test('工程项：任务隔离、ErrorCode 文案与严格解包、SVG 纯函数分层布局', async () => {
+  const store = useAnnotationStore();
+  await store.loadWorkbench(1, 101);
+  assert.equal(await store.saveSegments(), true);
+  assert.equal(store.version, 4);
+
+  // 切换到任务 9 的文书 101，必须独立隔离（taskId=9、version=3）
+  await store.loadWorkbench(9, 101);
+  assert.equal(store.taskId, 9);
+  assert.equal(store.version, 3);
+
+  // 错误码与严格解包校验
+  assert.match(ERROR_CODE_MESSAGES[1003], /登录已过期/);
+  assert.match(ERROR_CODE_MESSAGES[2003], /任务配置不完整/);
+  assert.match(ERROR_CODE_MESSAGES[2005], /提取尚未确认/);
+  assert.match(ERROR_CODE_MESSAGES[9003], /请求的资源不存在/);
+
+  // 缺少 updatedBy 不伪造 0
+  const badConflict = new ApiError(3001, 'conflict', 409, { currentVersion: 5, updatedAt: '2026-12-14T00:00:00Z' });
+  assert.equal(extractVersionConflict(badConflict), null);
+  const wrongStatusConflict = new ApiError(3001, 'conflict', 400, { currentVersion: 5, updatedBy: 2, updatedAt: '2026-12-14T00:00:00Z' });
+  assert.equal(extractVersionConflict(wrongStatusConflict), null);
+
+  // issues 过滤非法 kind
+  const mixedIssues = new ApiError(3004, 'invalid', 400, {
+    issues: [
+      { kind: 'PROPOSITION', id: 'prop_2', message: '缺标签' },
+      { kind: 'BOGUS', id: null, message: '非法种类' },
+    ],
+  });
+  const parsed = extractSubmissionIssues(mixedIssues);
+  assert.equal(parsed.length, 1);
+  assert.equal(parsed[0].id, 'prop_2');
+
+  // SVG 纯函数布局检查
+  await store.loadWorkbench(1, 102);
+  const layout = computeArgumentDiagramLayout(
+    store.propositions,
+    store.relations,
+    store.nonPropositionCodes,
+  );
+  assert.equal(layout.excludedPropositions.length, 2); // IS + AS
+  assert.ok(layout.nodes.some((n) => n.kind === 'RELATION' && n.id === 'rel_3'));
+  assert.ok(layout.edges.length >= 6);
+});
