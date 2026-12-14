@@ -65,7 +65,7 @@
 ### 7. 版本与修订记录
 
 - 文档版本保持 V1.1，不升版。
-- 表 70 修订记录追加一行校核说明，记录接口数、平台表、RD 口径与代码块排版变化。
+- 表 D-1 版本历史追加一行校核说明，记录接口数、平台表、RD 口径与代码块排版变化。
 - 理由：本次是同一版本的内部校核，不构成需求或设计范围的版本升级；但必须留痕，避免读者拿旧版 V1.1 对照。
 
 ## 执行清单
@@ -75,7 +75,7 @@
 - 设计说明书 4.5 新增表 4-3 平台异步接口，并在正文说明不计入业务接口总数。
 - 设计说明书 8.6 改写判定顺序与 RD 说明；表 8-5 的 RD 判定规则同步。
 - 设计说明书 6 处 1×1 代码块改为等宽段落。
-- 设计说明书表 70 追加 1.1 校核行。
+- 设计说明书表 D-1 追加 1.1 校核行。
 - 契约 contracts/openapi.yaml 新增 class.updateMemberStatus（PATCH /classes/{classId}/members/{studentId}），并补 StudentId 参数、ClassMemberStatusRequest 与 ClassMemberResponse。
 - 契约校验通过：35 paths、47 operations、47 unique operationIds、449 refs resolved。
 
