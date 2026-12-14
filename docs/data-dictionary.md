@@ -2,13 +2,13 @@
 
 Owner：C（数据负责人·裁定成果域）
 
-- 对应 DDL：`backend/src/main/resources/db/schema.sql`（schema v1，全库 33 张表：sys_ 3 张、res_ 17 张、tch_ 13 张）
+- 对应 DDL：`backend/src/main/resources/db/schema.sql`（schema v1，全库 34 张表：sys_ 4 张、res_ 17 张、tch_ 13 张）
 - 设计依据：《项目设计说明书 v1.1》第 3 章（表 3-2 全清单、3.3 详表、3.4 不变式、3.5 索引）
 - 维护规则：新增/修改表必须先改 `schema.sql` 并重建本文件对应小节；服务层校验与数据库约束的分工见 §6
 
 ## 1. 总览
 
-### 1.1 表清单（33 张）
+### 1.1 表清单（34 张）
 
 | # | 表 | 域 | 职责 | 主键 |
 |---|---|---|---|---|
@@ -45,18 +45,20 @@ Owner：C（数据负责人·裁定成果域）
 | 31 | `tch_comparison_item` | 教学域 | 逐条比对结论 | cmp_item_id |
 | 32 | `tch_followup` | 教学域 | 跟进练习与薄弱点 | followup_id |
 | 33 | `tch_report` | 教学域 | 学情报表快照 | report_id |
+| 34 | `sys_user_credential` | 用户与权限 | 用户凭证与登录锁定 | user_id |
 
 ### 1.2 域与 Owner
 
 | 域 | Owner | 表 |
 |---|---|---|
-| 用户与权限 | D | `sys_user`、`sys_user_role`、`sys_login_log` |
+| 用户与权限 | D | `sys_user`、`sys_user_role`、`sys_login_log`、`sys_user_credential` |
 | 任务与文书 | A | `res_task`、`res_label_config`、`res_document`、`res_assignment`、`res_guide` |
+| 班级与成员 | A | `tch_class`、`tch_class_member`（属用户/班级域，供教学域只读引用） |
 | 标注域 | B | `res_segment_version`、`res_segment`、`res_prop_set_version`、`res_proposition`、`res_relation`、`res_relation_layout`、`res_submission` |
 | 裁定与成果 | C | `res_adjudication`、`res_freeze_snapshot`、`res_export_log`、`res_quality_stat`、`res_audit_log` |
-| 教学域 | D | `tch_class`、`tch_class_member`、`tch_sample`、`tch_sample_version`、`tch_sample_item`、`tch_exercise`、`tch_exercise_target`、`tch_answer`、`tch_answer_item`、`tch_comparison`、`tch_comparison_item`、`tch_followup`、`tch_report` |
+| 教学域 | D | `tch_sample`、`tch_sample_version`、`tch_sample_item`、`tch_exercise`、`tch_exercise_target`、`tch_answer`、`tch_answer_item`、`tch_comparison`、`tch_comparison_item`、`tch_followup`、`tch_report` |
 
-域划分与《项目设计说明书 v1.1》14.2 分工一致：A 负责需求与用例、总体设计、接口契约与任务/文书域；B 负责标注核心（第 5/6 章）；C 负责裁定与成果域（第 7.1—7.8 节，含比对引擎、定稿冻结、导出与统计后端）；D 负责账号班级与教学域（第 8 章、测试与部署）。
+域划分对齐 SRS 附录 B 表 72 与分工文档：A 负责需求与用例、总体设计、接口契约、任务/文书域以及用户与班级（`tch_class`、`tch_class_member`，REQ-ADM-005）；B 负责标注核心（第 5/6 章）；C 负责裁定与成果域（第 7.1—7.8 节，含比对引擎、定稿冻结、导出与统计后端）；D 负责认证凭证（`sys_user_credential`）、教学业务表（第 8 章）与测试部署。
 
 ## 2. 通用约定
 
@@ -66,6 +68,7 @@ Owner：C（数据负责人·裁定成果域）
 - **字符集/排序**：建表 `ENGINE=InnoDB DEFAULT CHARSET=utf8mb4 COLLATE=utf8mb4_0900_ai_ci`，脚本首行 `SET NAMES utf8mb4`。
 - **时间**：`DATETIME(3)`，默认 `CURRENT_TIMESTAMP(3)`，更新列带 `ON UPDATE CURRENT_TIMESTAMP(3)`；时区为东八区。
 - **状态码与枚举**：一律用 `VARCHAR` 大写代码 + `CHECK` 约束（如 `ACTIVE/DISABLED/LOCKED`），便于阅读与追溯；不用数字状态码。
+- **与 SRS 附录 B 的映射**：SRS 表使用 TINYINT 数字状态（如 `tch_exercise.status` 0–3、`tch_answer.status` 0–3），本 schema 统一落为 VARCHAR 大写代码，逐项映射见 §4；契约、后端与前端一律使用大写代码。
 - **字符区间**：`char_start`/`char_end` 以 `res_document.text_snapshot` 为基准，0 基、左闭右开；单位是 Java `char`（UTF-16 码元）。
 - **外键**：不建跨 owner 外键（`SET FOREIGN_KEY_CHECKS = 0` 包裹建表）；引用完整性由服务层校验。
 - **删除**：不物理删除业务数据，用 `status`/`revoked_at`/`left_at`/`is_published` 等表达生命周期。
@@ -187,7 +190,7 @@ Owner：C（数据负责人·裁定成果域）
 | `display_name` | VARCHAR(100) | 是 | — | 显示名 |
 | `level` | TINYINT | 是 | — | 1 一级，2 二级 |
 | `parent_code` | VARCHAR(20) | 否 | — | 二级标签的父级 code |
-| `category` | VARCHAR(20) | 是 | — | PROPOSITION/NON_PROPOSITION/RELATION |
+| `category` | VARCHAR(20) | 是 | — | PROPOSITION/NON_PROPOSITION |
 | `sort_no` | INT | 是 | `0` | 排序号 |
 | `active` | TINYINT(1) | 是 | `1` | 是否启用 |
 | `frozen_at` | DATETIME(3) | 否 | — | 任务开始后标签快照冻结时间 |
@@ -200,7 +203,7 @@ Owner：C（数据负责人·裁定成果域）
 - `UNIQUE KEY uk_res_label_config (task_id, code)`
 - `KEY idx_res_label_config_parent (task_id, parent_code)`
 - `CONSTRAINT ck_res_label_config_level CHECK (level IN (1, 2))`
-- `CONSTRAINT ck_res_label_config_category CHECK (category IN ('PROPOSITION','NON_PROPOSITION','RELATION'))`
+- `CONSTRAINT ck_res_label_config_category CHECK (category IN ('PROPOSITION','NON_PROPOSITION'))`
 
 ### 3.6 `res_document`（文书）
 
@@ -210,6 +213,7 @@ Owner：C（数据负责人·裁定成果域）
 |---|---|---|---|---|
 | `doc_id` | BIGINT | 是 | AUTO_INCREMENT | 主键 |
 | `task_id` | BIGINT | 是 | — | 任务 res_task.task_id |
+| `source_doc_id` | BIGINT | 否 | — | 校正副本指向的原 res_document.doc_id；原件为空 |
 | `case_no` | VARCHAR(100) | 否 | — | 案号 |
 | `cause` | VARCHAR(200) | 否 | — | 案由 |
 | `court` | VARCHAR(200) | 否 | — | 法院 |
@@ -236,6 +240,7 @@ Owner：C（数据负责人·裁定成果域）
 - `UNIQUE KEY uk_res_document_case (task_id, case_no, doc_version)`
 - `KEY idx_res_document_task (task_id)`
 - `KEY idx_res_document_extract (task_id, extract_status)`
+- `KEY idx_res_document_source (source_doc_id)`
 - `CONSTRAINT ck_res_document_source CHECK (source_format IN ('PDF','DOCX','TXT','PASTE'))`
 - `CONSTRAINT ck_res_document_extract CHECK (extract_status IN ('PENDING','PARSED','CONFIRMED','FAILED'))`
 - `CONSTRAINT ck_res_document_range CHECK (char_start IS NULL OR char_end IS NULL OR char_end > char_start)`
@@ -291,17 +296,20 @@ Owner：C（数据负责人·裁定成果域）
 - `PRIMARY KEY (guide_id)`
 - `UNIQUE KEY uk_res_guide_version (guide_version)`
 
-### 3.9 `res_segment_version`（统一切分版本）
+### 3.9 `res_segment_version`（个人切分版本与统一切分版本）
 
-所属域：标注域（Owner：B）；职责：统一切分版本。
+所属域：标注域（Owner：B）；职责：个人切分版本（独立切分，`annotator_id` 非空）与统一切分版本（`annotator_id` 为空，仅一个 `is_published=1`）的统一载体。
 
 | 字段 | 类型 | 非空 | 默认 | 说明 |
 |---|---|---|---|---|
 | `segment_version_id` | BIGINT | 是 | AUTO_INCREMENT | 主键 |
 | `doc_id` | BIGINT | 是 | — | 文书 res_document.doc_id |
+| `annotator_id` | BIGINT | 否 | — | 所属标注员 user_id；个人切分版本必填，统一切分版本为空 |
 | `guide_version` | VARCHAR(32) | 是 | — | 指南版本号 |
-| `version_no` | INT | 是 | `1` | 同一文书的切分版本序号 |
+| `version_no` | INT | 是 | `1` | 同一文书（同一标注员）的切分版本序号 |
 | `is_published` | TINYINT(1) | 是 | `0` | 是否已发布 |
+| `status` | VARCHAR(20) | 是 | `'DRAFT'` | DRAFT/SUBMITTED/WITHDRAWN（个人切分）；PUBLISHED（统一切分） |
+| `submitted_at` | DATETIME(3) | 否 | — | 个人切分版本提交时间 |
 | `published_at` | DATETIME(3) | 否 | — | 发布时间 |
 | `published_by` | BIGINT | 否 | — | 发布人 user_id |
 | `consistency` | DECIMAL(5,2) | 否 | — | 统一切分一致率(%)，0-100 |
@@ -312,10 +320,13 @@ Owner：C（数据负责人·裁定成果域）
 索引与约束：
 
 - `PRIMARY KEY (segment_version_id)`
-- `UNIQUE KEY uk_res_segment_version (doc_id, version_no)`
+- `UNIQUE KEY uk_res_segment_version (doc_id, annotator_id, version_no)`
 - `UNIQUE KEY uk_res_segment_published ((CASE WHEN is_published = 1 THEN doc_id ELSE NULL END))`
 - `KEY idx_res_segment_version_doc (doc_id)`
+- `KEY idx_res_segment_version_annotator (doc_id, annotator_id, status)`
 - `CONSTRAINT ck_res_segment_published CHECK (is_published IN (0, 1))`
+- `CONSTRAINT ck_res_segment_status CHECK (status IN ('DRAFT','SUBMITTED','WITHDRAWN','PUBLISHED'))`
+- `CONSTRAINT ck_res_segment_status_published CHECK ((is_published = 1 AND status = 'PUBLISHED') OR (is_published = 0 AND status IN ('DRAFT','SUBMITTED','WITHDRAWN')))`
 
 ### 3.10 `res_segment`（切分片段）
 
@@ -520,7 +531,7 @@ Owner：C（数据负责人·裁定成果域）
 | `scope` | VARCHAR(20) | 是 | — | DOCUMENT/TASK/STAT |
 | `task_id` | BIGINT | 否 | — | 任务 res_task.task_id |
 | `doc_id` | BIGINT | 否 | — | 文书 res_document.doc_id |
-| `formats` | VARCHAR(64) | 是 | — | 导出格式列表，逗号分隔 |
+| `formats` | VARCHAR(64) | 是 | — | 导出格式列表，逗号分隔：JSON/XLSX/SVG/PNG/JPG/ZIP |
 | `guide_version` | VARCHAR(32) | 否 | — | 指南版本号 |
 | `file_name` | VARCHAR(255) | 否 | — | 导出文件名 |
 | `file_path` | VARCHAR(500) | 否 | — | 导出文件存储路径 |
@@ -540,6 +551,7 @@ Owner：C（数据负责人·裁定成果域）
 - `KEY idx_res_export_task_time (task_id, exported_at)`
 - `KEY idx_res_export_doc (doc_id)`
 - `CONSTRAINT ck_res_export_status CHECK (status IN ('PENDING','RUNNING','DONE','FAILED'))`
+- `CONSTRAINT ck_res_export_scope CHECK (scope IN ('DOCUMENT','TASK','STAT'))`
 
 ### 3.19 `res_quality_stat`（一致率与统计时点）
 
@@ -587,7 +599,7 @@ Owner：C（数据负责人·裁定成果域）
 
 ### 3.21 `tch_class`（班级）
 
-所属域：教学域（Owner：D）；职责：班级。
+所属域：用户/班级域（Owner：A）；职责：班级；教学域只读引用。
 
 | 字段 | 类型 | 非空 | 默认 | 说明 |
 |---|---|---|---|---|
@@ -609,11 +621,11 @@ Owner：C（数据负责人·裁定成果域）
 
 ### 3.22 `tch_class_member`（班级成员）
 
-所属域：教学域（Owner：D）；职责：班级成员。
+所属域：用户/班级域（Owner：A）；职责：班级成员；教学域只读引用。
 
 | 字段 | 类型 | 非空 | 默认 | 说明 |
 |---|---|---|---|---|
-| `member_id` | BIGINT | 是 | AUTO_INCREMENT | 主键 |
+| `member_id` | BIGINT | 是 | AUTO_INCREMENT | 稳定返回标识（唯一，非主键） |
 | `class_id` | BIGINT | 是 | — | 班级 tch_class.class_id |
 | `student_id` | BIGINT | 是 | — | 学生 user_id |
 | `joined_at` | DATETIME(3) | 是 | `CURRENT_TIMESTAMP(3)` | 加入时间 |
@@ -623,8 +635,8 @@ Owner：C（数据负责人·裁定成果域）
 
 索引与约束：
 
-- `PRIMARY KEY (member_id)`
-- `UNIQUE KEY uk_tch_class_member (class_id, student_id)`
+- `PRIMARY KEY (class_id, student_id)`
+- `UNIQUE KEY uk_tch_class_member_id (member_id)`
 - `KEY idx_tch_class_member_student (student_id)`
 
 ### 3.23 `tch_sample`（教学样例外壳）
@@ -687,8 +699,8 @@ Owner：C（数据负责人·裁定成果域）
 | `label_l1` | VARCHAR(8) | 否 | — | 一级标签代码 |
 | `label_l2` | VARCHAR(8) | 否 | — | 二级标签代码 |
 | `rel_type` | VARCHAR(2) | 否 | — | 关系类型 S/A/J/M/I |
-| `from_seq` | INT | 否 | — | 关系起点序号 |
-| `to_seq` | INT | 否 | — | 关系终点序号 |
+| `from_seq` | VARCHAR(32) | 否 | — | 关系起点：单序号 1、集合 {1,2} 或嵌套表达式 J(4,5) |
+| `to_seq` | VARCHAR(32) | 否 | — | 关系终点，语法同 from_seq |
 | `explanation` | TEXT | 否 | — | 教师解释说明 |
 | `created_at` | DATETIME(3) | 是 | `CURRENT_TIMESTAMP(3)` | 创建时间，插入时自动写入 |
 | `updated_at` | DATETIME(3) | 是 | `CURRENT_TIMESTAMP(3)` | 更新时间，行更新时自动刷新 |
@@ -707,11 +719,15 @@ Owner：C（数据负责人·裁定成果域）
 |---|---|---|---|---|
 | `exercise_id` | BIGINT | 是 | AUTO_INCREMENT | 主键 |
 | `sample_version_id` | BIGINT | 是 | — | 样例版本 tch_sample_version.sample_version_id |
-| `open_at` | DATETIME(3) | 否 | — | 开放时间 |
-| `close_at` | DATETIME(3) | 否 | — | 截止时间 |
-| `max_attempts` | INT | 是 | `1` | 最大作答轮次 |
-| `feedback_policy` | VARCHAR(8) | 是 | `'N1'` | N1/N2/S1/S2/F1/F2 |
-| `status` | VARCHAR(20) | 是 | `'DRAFT'` | DRAFT/PUBLISHED/CLOSED/ARCHIVED |
+| `title` | VARCHAR(128) | 是 | — | 练习标题 |
+| `open_at` | DATETIME(3) | 是 | — | 开放时间 |
+| `close_at` | DATETIME(3) | 是 | — | 截止时间，须晚于 open_at |
+| `max_attempts` | TINYINT | 是 | `1` | 可重作次数上限，1 表示只允许一次 |
+| `feedback_policy` | CHAR(2) | 是 | `'N1'` | 第1位 N不开放/S仅统计/F完整；第2位 1提交后/2截止后 |
+| `published_by` | BIGINT | 否 | — | 发布人 user_id；草稿为空 |
+| `published_at` | DATETIME(3) | 否 | — | 发布时间；为空表示尚未发布 |
+| `status` | VARCHAR(20) | 是 | `'DRAFT'` | DRAFT草稿(0)/PUBLISHED已发布(1)/WITHDRAWN已撤回(2)/CLOSED已结束(3) |
+| `source_exercise_id` | BIGINT | 否 | — | 针对性练习的来源练习 exercise_id |
 | `created_by` | BIGINT | 否 | — | 创建人 user_id |
 | `created_at` | DATETIME(3) | 是 | `CURRENT_TIMESTAMP(3)` | 创建时间，插入时自动写入 |
 | `updated_at` | DATETIME(3) | 是 | `CURRENT_TIMESTAMP(3)` | 更新时间，行更新时自动刷新 |
@@ -720,8 +736,11 @@ Owner：C（数据负责人·裁定成果域）
 
 - `PRIMARY KEY (exercise_id)`
 - `KEY idx_tch_exercise_sample (sample_version_id)`
+- `KEY idx_tch_exercise_source (source_exercise_id)`
 - `CONSTRAINT ck_tch_exercise_policy CHECK (feedback_policy IN ('N1','N2','S1','S2','F1','F2'))`
-- `CONSTRAINT ck_tch_exercise_status CHECK (status IN ('DRAFT','PUBLISHED','CLOSED','ARCHIVED'))`
+- `CONSTRAINT ck_tch_exercise_status CHECK (status IN ('DRAFT','PUBLISHED','WITHDRAWN','CLOSED'))`
+- `CONSTRAINT ck_tch_exercise_time CHECK (close_at > open_at)`
+- `CONSTRAINT ck_tch_exercise_attempts CHECK (max_attempts >= 1)`
 
 ### 3.27 `tch_exercise_target`（发布对象与结果）
 
@@ -757,9 +776,11 @@ Owner：C（数据负责人·裁定成果域）
 | `exercise_id` | BIGINT | 是 | — | 练习 tch_exercise.exercise_id |
 | `student_id` | BIGINT | 是 | — | 学生 user_id |
 | `attempt_no` | INT | 是 | `1` | 作答轮次，从 1 递增 |
-| `status` | VARCHAR(20) | 是 | `'DRAFT'` | DRAFT/SUBMITTED/TIMEOUT/LOCKED |
+| `status` | VARCHAR(20) | 是 | `'DRAFT'` | DRAFT草稿(0)/SUBMITTED已提交(1)/TIMEOUT超时(2)/LOCKED已锁定(3) |
 | `completeness` | DECIMAL(5,2) | 否 | — | 完整度(%)，0-100 |
 | `submitted_at` | DATETIME(3) | 否 | — | 提交时间 |
+| `view_count` | INT | 是 | `0` | 查看比对结果次数 |
+| `last_viewed_at` | DATETIME(3) | 否 | — | 最近一次查看比对结果时间 |
 | `created_at` | DATETIME(3) | 是 | `CURRENT_TIMESTAMP(3)` | 创建时间，插入时自动写入 |
 | `updated_at` | DATETIME(3) | 是 | `CURRENT_TIMESTAMP(3)` | 更新时间，行更新时自动刷新 |
 
@@ -777,21 +798,23 @@ Owner：C（数据负责人·裁定成果域）
 |---|---|---|---|---|
 | `answer_item_id` | BIGINT | 是 | AUTO_INCREMENT | 主键 |
 | `answer_id` | BIGINT | 是 | — | 作答 tch_answer.answer_id |
-| `item_seq` | INT | 是 | — | 作答条目序号 |
+| `item_type` | CHAR(1) | 是 | — | P 命题 / R 关系 |
+| `seq_no` | INT | 是 | — | 学生自编序号，同一作答内唯一 |
 | `char_start` | INT | 否 | — | 字符区间起点，0 基、左闭右开 |
 | `char_end` | INT | 否 | — | 字符区间终点，左闭右开 |
 | `label_l1` | VARCHAR(8) | 否 | — | 一级标签代码 |
 | `label_l2` | VARCHAR(8) | 否 | — | 二级标签代码 |
-| `rel_type` | VARCHAR(2) | 否 | — | 关系类型 S/A/J/M/I |
-| `from_seq` | INT | 否 | — | 关系起点序号 |
-| `to_seq` | INT | 否 | — | 关系终点序号 |
+| `rel_type` | CHAR(1) | 否 | — | 关系类型 S/A/J/M/I |
+| `from_seq` | VARCHAR(32) | 否 | — | 关系起点：单序号 1、集合 {1,2} 或嵌套表达式 J(4,5) |
+| `to_seq` | VARCHAR(32) | 否 | — | 关系终点，语法同 from_seq |
 | `created_at` | DATETIME(3) | 是 | `CURRENT_TIMESTAMP(3)` | 创建时间，插入时自动写入 |
 | `updated_at` | DATETIME(3) | 是 | `CURRENT_TIMESTAMP(3)` | 更新时间，行更新时自动刷新 |
 
 索引与约束：
 
 - `PRIMARY KEY (answer_item_id)`
-- `KEY idx_tch_answer_item (answer_id, item_seq)`
+- `UNIQUE KEY uk_tch_answer_item (answer_id, seq_no)`
+- `CONSTRAINT ck_tch_answer_item_type CHECK (item_type IN ('P','R'))`
 
 ### 3.30 `tch_comparison`（比对汇总）
 
@@ -844,10 +867,10 @@ Owner：C（数据负责人·裁定成果域）
 |---|---|---|---|---|
 | `followup_id` | BIGINT | 是 | AUTO_INCREMENT | 主键 |
 | `source_exercise_id` | BIGINT | 是 | — | 来源练习 tch_exercise.exercise_id |
-| `weak_point_code` | VARCHAR(32) | 是 | — | 薄弱点标签/关系类型代码 |
-| `target_class_id` | BIGINT | 否 | — | 目标班级 tch_class.class_id |
-| `target_student_id` | BIGINT | 否 | — | 目标学生 user_id |
-| `status` | VARCHAR(20) | 是 | `'OPEN'` | OPEN/CLOSED |
+| `new_exercise_id` | BIGINT | 是 | — | 由此派生的针对性练习 tch_exercise.exercise_id |
+| `weak_point_type` | CHAR(1) | 是 | — | L 标签 / R 关系类型 |
+| `weak_point_code` | VARCHAR(16) | 是 | — | 薄弱点代码，如 SM-C 或 M |
+| `target_scope` | VARCHAR(256) | 否 | — | 目标对象摘要，便于列表显示 |
 | `created_by` | BIGINT | 否 | — | 创建人 user_id |
 | `created_at` | DATETIME(3) | 是 | `CURRENT_TIMESTAMP(3)` | 创建时间，插入时自动写入 |
 | `updated_at` | DATETIME(3) | 是 | `CURRENT_TIMESTAMP(3)` | 更新时间，行更新时自动刷新 |
@@ -856,7 +879,8 @@ Owner：C（数据负责人·裁定成果域）
 
 - `PRIMARY KEY (followup_id)`
 - `KEY idx_tch_followup_source (source_exercise_id)`
-- `CONSTRAINT ck_tch_followup_status CHECK (status IN ('OPEN','CLOSED'))`
+- `KEY idx_tch_followup_new (new_exercise_id)`
+- `CONSTRAINT ck_tch_followup_weak_type CHECK (weak_point_type IN ('L','R'))`
 
 ### 3.33 `tch_report`（班级学情报表快照）
 
@@ -877,6 +901,28 @@ Owner：C（数据负责人·裁定成果域）
 - `PRIMARY KEY (report_id)`
 - `KEY idx_tch_report_class (class_id, stat_time)`
 
+### 3.34 `sys_user_credential`（用户凭证与登录锁定）
+
+所属域：用户与权限（Owner：D）；职责：认证凭证与连续失败锁定，与 `sys_user` 1:1，不进入用户列表查询；对应 SRS REQ-ADM-0805/0806 与 UC-24。
+
+| 字段 | 类型 | 非空 | 默认 | 说明 |
+|---|---|---|---|---|
+| `user_id` | BIGINT | 是 | — | 用户ID，对应 sys_user.user_id |
+| `password_hash` | VARCHAR(255) | 是 | — | 口令不可逆哈希 |
+| `hash_algorithm` | VARCHAR(20) | 是 | `'BCrypt'` | 哈希算法标识 |
+| `failed_login_attempts` | INT | 是 | `0` | 连续登录失败次数 |
+| `locked_until` | DATETIME(3) | 否 | — | 锁定截止时间，空表示未锁定 |
+| `must_change_password` | TINYINT(1) | 是 | `0` | 是否要求首次登录改密 |
+| `password_changed_at` | DATETIME(3) | 否 | — | 最近改密时间 |
+| `created_at` | DATETIME(3) | 是 | `CURRENT_TIMESTAMP(3)` | 创建时间，插入时自动写入 |
+| `updated_at` | DATETIME(3) | 是 | `CURRENT_TIMESTAMP(3)` | 更新时间，行更新时自动刷新 |
+
+索引与约束：
+
+- `PRIMARY KEY (user_id)`
+- `CONSTRAINT ck_sys_user_credential_attempts CHECK (failed_login_attempts >= 0)`
+- `CONSTRAINT ck_sys_user_credential_change CHECK (must_change_password IN (0,1))`
+
 ## 4. 代码表
 
 | 代码表 | 取值 | 约束 / 说明 |
@@ -884,24 +930,26 @@ Owner：C（数据负责人·裁定成果域）
 | `user_type` | A 管理员、N 标注员、J 裁定者、T 教师、S 学生 | 与 `sys_user_role.role_code` 并存，登录后确定主身份 |
 | `role_code` | ADMIN / ANNOTATOR / ADJUDICATOR / TEACHER / STUDENT | 一人可多角色；`sys_user_role` 唯一键 (user_id, role_code) |
 | `sys_user.status` | ACTIVE / DISABLED / LOCKED | 停用不删除，历史数据保留 |
-| `label_l1` | SF 事实命题、GF 规范命题、SM 规范—事实混合、GM 一般规范、IS 背景信息、AS 假设、SS 来源说明、JG 价值判断、JD 司法认知、Non-O 其他 | 一个命题仅一个一级标签；IS/AS/SS/JG/JD/Non-O 不作为关系端点 |
-| `label_l2` | GM-L 法律条文、GM-I 制度目的、GM-U 通常做法、GM-M 主流学说、GM-O 其他、SM-C 合同及合同解释 | GM 必选其一，SM 可选 SM-C，其余为空；**不建 CHECK**，由服务层 LabelValidator 按 label_l1 校验（设计说明书 §3.3.3 要求，指南升级可能新增二级代码） |
+| `label_l1` | SF 个别事实判断、GF 一般事实判断、SM 实质理由、GM 形式理由、IS 争议焦点、AS 主张、SS 支持性陈述、JG 裁判结论、JD 裁判理由说明、Non-O 其他非论证单元 | 一个命题仅一个一级标签；IS/AS/SS/JG/JD/Non-O 不作为关系端点（SRS 附录 B 表 93 / 用例 BR-B06） |
+| `label_l2` | GM-L 法律条文、GM-I 法律解释、GM-U 习惯与行业惯例、GM-M 道德与价值观念、GM-O 其他、SM-C 合同及合同解释 | GM 必选其一，SM 可选 SM-C，其余为空；**不建 CHECK**，由服务层 LabelValidator 按 label_l1 校验（设计说明书 §3.3.3 要求，指南升级可能新增二级代码） |
 | `rel_type` | S 支持、A 反对、J 组合、M 匹配、I 同一 | 固定五类，关系轮不新增类型 |
 | `round` | 1 命题轮、2 关系轮 | 顺序不可颠倒（INV-07） |
 | `res_document.extract_status` | PENDING / PARSED / CONFIRMED / FAILED | 对应设计表的 0/1/2/3 |
 | `res_submission.status` | DRAFT / SUBMITTED / WITHDRAWN / ADOPTED | 对应设计表的 0 草稿/1 已提交/2 已撤回/3 被采纳 |
+| `res_segment_version.status` | DRAFT / SUBMITTED / WITHDRAWN（个人切分）、PUBLISHED（统一切分） | 与 `is_published` 联动：`is_published=1` 时必须为 PUBLISHED，见 `ck_res_segment_status_published` |
 | `res_adjudication.item_type` | PROPOSITION / RELATION | 与契约 `AdjudicationRequest.itemType` 一致 |
 | `res_adjudication.decision` | SELECT_VERSION / MERGE / CREATE_NEW / EXCLUDE | 与契约 `AdjudicationDecisionItem.decision` 一致 |
-| `res_export_log.scope` | DOCUMENT / TASK / STAT | 单文书 / 任务批量 / 统计报表 |
+| `res_export_log.scope` | DOCUMENT / TASK / STAT | 单文书 / 任务批量 / 统计报表，默认 DOCUMENT；导出格式集合 JSON/XLSX/SVG/PNG/JPG/ZIP |
 | `res_export_log.status` | PENDING / RUNNING / DONE / FAILED | 异步导出状态机 |
 | `tch_sample.source_type` | F 复制、A 自编 | 复制自 `res_document` 或教师自编 |
 | `tch_sample.status` | DRAFT / PENDING_SOLIDIFY / SOLIDIFIED / ARCHIVED | 对应设计表的 0/1/2/3 |
 | `tch_sample_item.item_type` | P 命题、R 关系 | — |
-| `tch_exercise.feedback_policy` | N1 不反馈、N2 截止后反馈、S1 提交后立即反馈、S2 提交后次日反馈、F1 仅教师可见、F2 仅统计 | 决定学生端可见范围 |
-| `tch_exercise.status` | DRAFT / PUBLISHED / CLOSED / ARCHIVED | — |
+| `tch_exercise.feedback_policy` | 第1位 N 不开放 / S 仅统计 / F 完整；第2位 1 提交后 / 2 截止后；组合 N1/N2/S1/S2/F1/F2，默认 N1 | 正交语义：N 不开放比对（1 提交后、2 截止后），S 仅显示统计结果，F 显示逐条差异与解释说明（SRS 附录 B 代码表 / REQ-TCH） |
+| `tch_exercise.status` | DRAFT / PUBLISHED / WITHDRAWN / CLOSED | 对应 SRS 表 0 草稿/1 已发布/2 已撤回/3 已结束 |
 | `tch_exercise_target.target_type` | C 班级、S 学生 | — |
 | `tch_exercise_target.status` | PENDING / SUBMITTED / CLOSED / FAILED | 对应设计表的 0/1/2/3，失败必须写 `fail_reason` |
 | `tch_answer.status` | DRAFT / SUBMITTED / TIMEOUT / LOCKED | 对应设计表的 0/1/2/3 |
+| `tch_followup.weak_point_type` | L 标签 / R 关系类型 | 配合 `weak_point_code` 与 `new_exercise_id` 记录依据学情再练 |
 | 命题结论码 | OK 一致、MI 漏标、MU 多标、LD 标签不一致、RD 范围不一致 | 五类互斥，按优先级判定 |
 | 关系结论码 | RM 缺失、RX 多余、RT 类型不同、RR 方向相反 | S/A/J 才判定方向 |
 
@@ -915,6 +963,7 @@ Owner：C（数据负责人·裁定成果域）
 | `sys_user_role` | `idx_sys_user_role_code` | 按角色查用户 |
 | `sys_login_log` | `idx_sys_login_log_user` | 按用户查登录历史 |
 | `sys_login_log` | `idx_sys_login_log_time` | 按时间清理/审计登录流水 |
+| `sys_user_credential` | `PRIMARY KEY (user_id)` | 与 sys_user 1:1 取凭证与锁定状态 |
 | `res_task` | `UNIQUE uk_res_task_no` | 任务号唯一 |
 | `res_task` | `idx_res_task_status` | 任务列表按状态筛选 |
 | `res_task` | `idx_res_task_created_at` | 任务列表按时间排序 |
@@ -923,15 +972,17 @@ Owner：C（数据负责人·裁定成果域）
 | `res_document` | `UNIQUE uk_res_document_case` | 同一任务内案号+版本唯一 |
 | `res_document` | `idx_res_document_task` | 任务下的文书列表 |
 | `res_document` | `idx_res_document_extract` | 任务下的文书导入进度 |
+| `res_document` | `idx_res_document_source` | 由校正副本反查原件文书 |
 | `res_assignment` | `UNIQUE uk_res_assignment` | 同一文书同一人同一角色唯一 |
 | `res_assignment` | `UNIQUE uk_res_assignment_adjudicator` | 每份文书仅一名裁定责任人 |
 | `res_assignment` | `idx_res_assignment_task` | 任务分配列表 |
 | `res_assignment` | `idx_res_assignment_doc` | 文书分配列表 |
 | `res_assignment` | `idx_res_assignment_assignee` | 按人查分配 |
 | `res_guide` | `UNIQUE uk_res_guide_version` | 指南版本唯一（启动校验） |
-| `res_segment_version` | `UNIQUE uk_res_segment_version` | 文书内切分版本号唯一 |
+| `res_segment_version` | `UNIQUE uk_res_segment_version` | 同一文书同一标注员（或统一版本）的切分版本号唯一 |
 | `res_segment_version` | `UNIQUE uk_res_segment_published` | 每份文书至多一个已发布切分版本 |
 | `res_segment_version` | `idx_res_segment_version_doc` | 按文书取切分版本 |
+| `res_segment_version` | `idx_res_segment_version_annotator` | 按文书+标注员+状态取个人切分版本 |
 | `res_segment` | `UNIQUE uk_res_segment_seq` | 版本内片段序号唯一 |
 | `res_segment` | `idx_res_segment_range` | 按区间定位片段 |
 | `res_prop_set_version` | `UNIQUE uk_doc_round_final` | 每轮至多一个定稿版本（INV-01） |
@@ -952,19 +1003,21 @@ Owner：C（数据负责人·裁定成果域）
 | `res_audit_log` | `idx_res_audit_actor` | 按操作人查留痕 |
 | `tch_class` | `idx_tch_class_teacher` | 教师名下班级 |
 | `tch_class` | `idx_tch_class_status` | 班级列表按状态筛选 |
-| `tch_class_member` | `UNIQUE uk_tch_class_member` | 班级成员唯一 |
+| `tch_class_member` | `UNIQUE uk_tch_class_member_id` | 成员稳定返回标识 |
 | `tch_class_member` | `idx_tch_class_member_student` | 学生所在班级 |
 | `tch_sample` | `idx_tch_sample_status` | 样例按状态筛选 |
 | `tch_sample_version` | `UNIQUE uk_tch_sample_version` | 样例版本号唯一 |
 | `tch_sample_item` | `idx_tch_sample_item` | 按版本取样例条目 |
 | `tch_exercise` | `idx_tch_exercise_sample` | 按样例版本取练习 |
+| `tch_exercise` | `idx_tch_exercise_source` | 按来源练习取针对性练习 |
 | `tch_exercise_target` | `idx_tch_target_exercise` | 练习发布对象 |
 | `tch_exercise_target` | `idx_tch_target_class` | 按班级取发布对象 |
 | `tch_answer` | `UNIQUE uk_ex_stu_attempt` | 同一学生同一练习轮次唯一（取最新作答） |
-| `tch_answer_item` | `idx_tch_answer_item` | 按作答取条目 |
+| `tch_answer_item` | `UNIQUE uk_tch_answer_item` | 同一作答内条目序号唯一 |
 | `tch_comparison` | `UNIQUE uk_tch_comparison_answer` | 一次作答一条比对汇总 |
 | `tch_comparison_item` | `idx_tch_cmp_item` | 按比对取条目结论 |
 | `tch_followup` | `idx_tch_followup_source` | 按来源练习取跟进记录 |
+| `tch_followup` | `idx_tch_followup_new` | 按派生练习反查跟进记录 |
 | `tch_report` | `idx_tch_report_class` | 班级报表按时间倒序 |
 
 ## 6. 数据不变式与落地方式
@@ -981,26 +1034,35 @@ Owner：C（数据负责人·裁定成果域）
 | INV-08 | 已定稿文书的写接口返回业务码 4002 | 服务层：拦截器统一断言 |
 | INV-09 | `tch_answer.attempt_no` 单调递增且不超过 `max_attempts` | 数据库：唯一键 `uk_ex_stu_attempt`；服务层：提交时校验 |
 | INV-10 | 统计与报表必须记录 stat_time，且只读 | 表结构强制（`res_quality_stat`、`tch_report`）；无更新接口 |
+| INV-11 | 切分版本状态与发布标记一致：已发布即 PUBLISHED，未发布只能是 DRAFT/SUBMITTED/WITHDRAWN | 数据库：`ck_res_segment_status_published`；个人切分必须带 `annotator_id`，统一切分必须为空，由服务层与测试保证 |
+| INV-12 | 用户凭证与用户 1:1，凭证不随用户列表泄漏 | 数据库：`sys_user_credential` PK=user_id；服务层：用户查询不联表返回 password_hash |
+| INV-13 | 练习时间窗合法、可重作次数至少 1；发布/撤回仅改状态与 published_* | 数据库：`ck_tch_exercise_time`、`ck_tch_exercise_attempts`；服务层校验状态迁移（DRAFT→PUBLISHED→WITHDRAWN/CLOSED） |
 
-## 7. 与设计说明书 v1.1 的差异说明
+## 7. 与设计说明书的口径同步说明
 
-《项目设计说明书 v1.1》第 3 章 §3.2 写的是 CHAR(32) UUID 主键与 TINYINT 状态码；仓库既有 8 张表（A 的 M0/M1 已合入并被后端代码与契约依赖）是 BIGINT AUTO_INCREMENT 与 VARCHAR 大写代码。为避免破坏已合入代码，本 schema 统一沿用仓库既有约定，待 A 在下一版设计说明书中同步口径。逐项差异如下：
+《项目设计说明书 v1.1》第 3 章曾写 CHAR(32) UUID 主键与 TINYINT 状态码；仓库既有表（A 的 M0/M1 已合入并被后端代码与契约依赖）是 BIGINT AUTO_INCREMENT 与 VARCHAR 大写代码。设计说明书 v1.2 已按本 schema 同步主键、状态代码、DATETIME(3)、表数（34 张）、标签显示名、feedback_policy 正交语义、教学字段与 res_document.source_doc_id。v1.1 与本 schema 的原始差异及处理记录如下（未逐列展开的扩展列仍以 schema 与本字典为准）：
 
-| 项 | 设计说明书 v1.1 | 本 schema / 仓库现状 | 处理 |
+| 项 | 设计说明书 v1.1（v1.2 已修正） | 本 schema / 仓库现状 | 处理 |
 |---|---|---|---|
-| 主键类型 | CHAR(32) UUID 去连字符 | BIGINT AUTO_INCREMENT（A 的 8 张表已如此） | 沿用仓库约定；全部 33 张表统一 BIGINT |
-| 状态/枚举 | TINYINT 数字码（extract_status 0-3、submission.status 0-3 等） | VARCHAR 大写代码 + CHECK（res_task.status 等已是字符串） | 沿用仓库约定，映射见 §4 代码表 |
-| 指南版本长度 | VARCHAR(16) | `res_task.guide_version` 为 VARCHAR(32) | 新增表统一 VARCHAR(32) |
-| 字段命名 | `task_name`、`real_name`、`file_hash`、`cause` 等 | `res_task.title`、`sys_user.display_name`、`res_document.text_fingerprint`、`res_document.cause` | 保持已合入代码不动 |
+| 主键类型 | CHAR(32) UUID 去连字符 | BIGINT AUTO_INCREMENT（A 的 M0/M1 表已如此） | 沿用仓库约定；全部 34 张表统一 BIGINT（`tch_class_member` 主键为 (class_id, student_id)，`sys_user_credential` 为 user_id）；设计 v1.2 已同步 |
+| 状态/枚举 | TINYINT 数字码（extract_status 0-3、submission.status 0-3 等） | VARCHAR 大写代码 + CHECK（res_task.status 等已是字符串） | 沿用仓库约定，映射见 §4 代码表；设计 v1.2 已同步为大写状态代码 |
+| 指南版本长度 | VARCHAR(16) | `res_task.guide_version` 为 VARCHAR(32) | 新增表统一 VARCHAR(32)；设计 v1.2 已同步 |
+| 字段命名 | `task_name`、`real_name`、`file_hash`、`cause` 等 | `res_task.title`、`sys_user.display_name`、`res_document.text_fingerprint`、`res_document.cause` | 保持已合入代码不动；设计 v1.2 已同步为 title/display_name/text_fingerprint/cause |
 | label_l2 约束 | 不建 CHECK，由 LabelValidator 校验 | 同：仅 CHECK label_l1，label_l2 靠服务层 | 一致 |
-| 重复导入索引 | 表 3-11 列 `uk_filehash(file_hash)` | 仓库列名 `text_fingerprint` 且未建唯一索引；跨任务复用同一文书不应被全局唯一拦截 | 暂未落地该索引；由服务层按 (task_id, text_fingerprint) 判定，待 A 确认是否需要补索引 |
-| idx_doc_round_item | 表 3-11 列普通索引 | 建为 UNIQUE KEY（一条目一条结论，裁定结论按条目 upsert） | 唯一化，避免重复裁定行 |
-| res_adjudication 扩展列 | 表 3-7 仅列到 decided_by/decided_at | 增补 merged_text、label_code、relation_type、subject_key、object_key、comment，对应裁定 API 的 MERGE/CREATE_NEW 载荷 | 扩展，不影响主流程 |
+| 重复导入索引 | 表 3-11 曾列 `uk_filehash(file_hash)` | 仓库列名 `text_fingerprint` 且未建唯一索引；跨任务复用同一文书不应被全局唯一拦截 | v1.2 改为 `uk_res_document_case` + `idx_res_document_source`；指纹重复由服务层按 (task_id, text_fingerprint) 判定 |
+| idx_doc_round_item | 表 3-11 曾列普通索引 | 建为 UNIQUE KEY（一条目一条结论，裁定结论按条目 upsert） | 唯一化，避免重复裁定行；设计 v1.2 已改注为 UNIQUE |
+| res_adjudication 扩展列 | 表 3-7 仅列到 decided_by/decided_at | 增补 merged_text、label_code、relation_type、subject_key、object_key、comment，对应裁定 API 的 MERGE/CREATE_NEW 载荷 | 设计 v1.2 已补行同步，不影响主流程 |
 | res_freeze_snapshot 扩展列 | 表 3-4 未列 payload | 增补 payload（冻结快照 JSON） | 冻结内容必须可复现导出与统计 |
 | res_export_log 扩展列 | 表 3-2 仅列 export_id、scope、formats、guide_version、file_name、exported_at | 增补 task_id/doc_id/file_path/file_size/sha256/status/failure_reason/requested_by/expires_at | 支撑异步导出与审计 |
 | res_quality_stat 列 | 表 3-2 列 ok_count/total_count 等 | 按设计列实现，另加 rel_* 与 sample_size 以支撑关系一致率与样本下界提示 | 扩展 |
 | res_audit_log 列 | 表 3-2 列 audit_id、actor_id、action、target_type、target_id、detail | 同设计，另加 created_at/索引 | 一致 |
-| tch_followup 列 | 表 3-2 仅列 followup_id、source_exercise_id、weak_point_code | 增补 target_class_id/target_student_id/status/created_by | 支撑跟进发布对象与关闭状态 |
-| 流水表 | 设计 33 张 = 业务 31 + 流水 2 | `sys_login_log` 与 `res_audit_log` 作为流水表，均只追加 | 一致 |
+| tch_followup 列 | 表 3-2 仅列 followup_id、source_exercise_id、weak_point_code | 按 SRS 表 88 补齐 new_exercise_id、weak_point_type、weak_point_code VARCHAR(16)、target_scope、created_by | 支撑“依据学情再练”派生练习与薄弱点类型 |
+| 教学表字段 | SRS 附录 B 表 85/87/88/91 | tch_exercise 补齐 title/published_by/published_at/source_exercise_id 与时间/次数约束；tch_answer 补 view_count/last_viewed_at；tch_answer_item 补 item_type 并把 item_seq 改名 seq_no；from_seq/to_seq 全部 VARCHAR(32) 支持集合/嵌套表达式 | 逐项对齐 SRS 与契约；设计 v1.2 已同步 tch_exercise/tch_answer/tch_answer_item/tch_followup 摘要 |
+| 教学状态值 | SRS 为数字状态 0–3 | 沿用 VARCHAR 大写：tch_exercise 增加 WITHDRAWN（2）；tch_sample 保持 DRAFT/PENDING_SOLIDIFY/SOLIDIFIED/ARCHIVED | 映射见 §4，服务层按映射输出/接收 |
+| feedback_policy | SRS 正交：第1位 N/S/F、第2位 1/2 | schema CHAR(2)，取值 N1/N2/S1/S2/F1/F2；默认 N1 | schema、字典与设计 v1.2 同步修正 |
+| 标签显示名 | SRS 表 93 + 用例 BR-B06 | seed、TaskService、前端指南、本字典统一为：SF 个别事实判断 / GF 一般事实判断 / SM 实质理由 / SM-C 合同及合同解释 / GM 形式理由 / GM-L 法律条文 / GM-I 法律解释 / GM-U 习惯与行业惯例 / GM-M 道德与价值观念 / GM-O 其他 / IS 争议焦点 / AS 主张 / SS 支持性陈述 / JG 裁判结论 / JD 裁判理由说明 / Non-O 其他非论证单元 | seed、TaskService、前端指南、字典与设计 v1.2 统一，消除多套命名 |
+| 班级与凭证归属 | SRS 表 72：tch_class/tch_class_member 属 SYS（REQ-ADM-005 班级归 A）；认证凭证属 D | tch_class/tch_class_member 归 A，联合主键保留 member_id UNIQUE；新增 sys_user_credential 归 D | 与分工文档和 SRS 一致 |
+| 个人切分 | UC-07/BR-B01～B04 要求各标注员独立切分并可提交 | res_segment_version 增加 annotator_id/status/submitted_at，统一切分仍以 is_published=1 唯一 | 不新增平行表，统一释放给个人切分与统一切分；设计 v1.2 已同步 |
+| 流水表 | 设计 v1.1 为 33 张 = 业务 31 + 流水 2 | `sys_login_log` 与 `res_audit_log` 作为流水表，均只追加；当前 schema 共 34 张（另增 `sys_user_credential`） | 设计 v1.2 已改为 34 张（业务 32 + 流水 2） |
 
 以下与设计说明书一致、无需改动：表前缀（sys_/res_/tch_）、无跨 owner 外键、不物理删除、CHAR 索引基准 `char_start/char_end` 0 基左闭右开、JSON 仅快照不查询、比例用 DECIMAL(5,2)、`res_freeze_snapshot` 一文书一条、`res_submission` 同轮可多次提交保留历史（普通索引 `idx_doc_anno_round_time`）。
