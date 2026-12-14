@@ -7,7 +7,7 @@ SET NAMES utf8mb4;
 SET FOREIGN_KEY_CHECKS = 0;
 
 
--- 1. 用户（不含凭证；凭证与登录锁定见表 34 sys_user_credential，避免列表/详情查询触碰哈希）
+-- 1. 用户（不含凭证；凭证与登录锁定见表 37 sys_user_credential，避免列表/详情查询触碰哈希）
 CREATE TABLE IF NOT EXISTS sys_user (
   user_id BIGINT NOT NULL AUTO_INCREMENT COMMENT '用户ID',
   login_name VARCHAR(64) NOT NULL COMMENT '登录名，全局唯一',
@@ -186,16 +186,14 @@ CREATE TABLE IF NOT EXISTS res_guide (
 ) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4 COLLATE=utf8mb4_0900_ai_ci COMMENT='标注指南版本';
 
 
--- 9. 统一切分版本（同一文书仅一个已发布版本）
+-- 9. 统一切分版本（个人切分草稿由 res_annotation_draft 承载）
 CREATE TABLE IF NOT EXISTS res_segment_version (
   segment_version_id BIGINT NOT NULL AUTO_INCREMENT,
   doc_id BIGINT NOT NULL,
-  annotator_id BIGINT NULL COMMENT '所属标注员 user_id；个人切分版本必填，统一切分版本为空',
   guide_version VARCHAR(32) NOT NULL,
   version_no INT NOT NULL DEFAULT 1,
   is_published TINYINT(1) NOT NULL DEFAULT 0,
-  status VARCHAR(20) NOT NULL DEFAULT 'DRAFT' COMMENT 'DRAFT/SUBMITTED/WITHDRAWN（个人切分）；PUBLISHED（统一切分）',
-  submitted_at DATETIME(3) NULL COMMENT '个人切分版本提交时间',
+  status VARCHAR(20) NOT NULL DEFAULT 'DRAFT' COMMENT 'DRAFT/PUBLISHED',
   published_at DATETIME(3) NULL,
   published_by BIGINT NULL,
   consistency DECIMAL(5,2) NULL COMMENT '统一切分一致率(%)，0-100',
@@ -203,14 +201,13 @@ CREATE TABLE IF NOT EXISTS res_segment_version (
   created_at DATETIME(3) NOT NULL DEFAULT CURRENT_TIMESTAMP(3),
   updated_at DATETIME(3) NOT NULL DEFAULT CURRENT_TIMESTAMP(3) ON UPDATE CURRENT_TIMESTAMP(3),
   PRIMARY KEY (segment_version_id),
-  UNIQUE KEY uk_res_segment_version (doc_id, annotator_id, version_no),
+  UNIQUE KEY uk_res_segment_version (doc_id, version_no),
   UNIQUE KEY uk_res_segment_published ((CASE WHEN is_published = 1 THEN doc_id ELSE NULL END)),
   KEY idx_res_segment_version_doc (doc_id),
-  KEY idx_res_segment_version_annotator (doc_id, annotator_id, status),
   CONSTRAINT ck_res_segment_published CHECK (is_published IN (0, 1)),
-  CONSTRAINT ck_res_segment_status CHECK (status IN ('DRAFT','SUBMITTED','WITHDRAWN','PUBLISHED')),
-  CONSTRAINT ck_res_segment_status_published CHECK ((is_published = 1 AND status = 'PUBLISHED') OR (is_published = 0 AND status IN ('DRAFT','SUBMITTED','WITHDRAWN')))
-) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4 COLLATE=utf8mb4_0900_ai_ci COMMENT='统一切分版本（含个人切分版本与统一切分版本）';
+  CONSTRAINT ck_res_segment_status CHECK (status IN ('DRAFT','PUBLISHED')),
+  CONSTRAINT ck_res_segment_status_published CHECK ((is_published = 1 AND status = 'PUBLISHED') OR (is_published = 0 AND status = 'DRAFT'))
+) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4 COLLATE=utf8mb4_0900_ai_ci COMMENT='统一切分版本';
 
 
 -- 10. 切分片段（0 基左闭右开，覆盖全文）
@@ -230,7 +227,125 @@ CREATE TABLE IF NOT EXISTS res_segment (
 ) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4 COLLATE=utf8mb4_0900_ai_ci COMMENT='切分片段';
 
 
--- 11. 命题集版本（命题轮/关系轮共用；每轮仅一个定稿版本）
+-- 11. 标注工作草稿（每名标注员每份文书一份；version 是三个集合共享的 CAS 版本）
+CREATE TABLE IF NOT EXISTS res_annotation_draft (
+  draft_id BIGINT NOT NULL AUTO_INCREMENT,
+  task_id BIGINT NOT NULL,
+  doc_id BIGINT NOT NULL,
+  assignment_id BIGINT NOT NULL,
+  annotator_id BIGINT NOT NULL,
+  uniform_text_version VARCHAR(64) NULL COMMENT '统一切分版本标识；颗粒度统一前为空',
+  guide_version VARCHAR(32) NOT NULL,
+  round_type VARCHAR(16) NOT NULL COMMENT 'PROPOSITION/RELATION',
+  draft_status VARCHAR(16) NOT NULL DEFAULT 'DRAFT' COMMENT 'DRAFT/SUBMITTED/FROZEN',
+  version INT NOT NULL DEFAULT 0 COMMENT '三个集合共享的 CAS 版本',
+  segments_json JSON NOT NULL COMMENT '有序 [{id,charStart,charEnd}]；相对原文快照，UTF-16 左闭右开',
+  created_by BIGINT NOT NULL,
+  updated_by BIGINT NOT NULL,
+  created_at DATETIME(3) NOT NULL DEFAULT CURRENT_TIMESTAMP(3),
+  updated_at DATETIME(3) NOT NULL DEFAULT CURRENT_TIMESTAMP(3) ON UPDATE CURRENT_TIMESTAMP(3),
+  PRIMARY KEY (draft_id),
+  UNIQUE KEY uk_res_annotation_draft_doc_annotator (doc_id, annotator_id),
+  KEY idx_res_annotation_draft_assignment (assignment_id),
+  KEY idx_res_annotation_draft_task (task_id),
+  CONSTRAINT ck_res_annotation_draft_round CHECK (round_type IN ('PROPOSITION','RELATION')),
+  CONSTRAINT ck_res_annotation_draft_status CHECK (draft_status IN ('DRAFT','SUBMITTED','FROZEN')),
+  CONSTRAINT ck_res_annotation_draft_version CHECK (version >= 0),
+  CONSTRAINT ck_res_annotation_draft_segments CHECK (JSON_TYPE(segments_json) = 'ARRAY')
+) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4 COLLATE=utf8mb4_0900_ai_ci COMMENT='标注工作草稿及共享 CAS 版本';
+
+
+-- 12. 标注草稿命题（稳定 API ID；移除后保留行，不再分配给其他命题）
+CREATE TABLE IF NOT EXISTS res_annotation_proposition (
+  proposition_id BIGINT NOT NULL AUTO_INCREMENT,
+  draft_id BIGINT NOT NULL,
+  stable_id VARCHAR(64) CHARACTER SET ascii COLLATE ascii_bin NOT NULL COMMENT 'API id，删除后不分配给其他命题',
+  code VARCHAR(32) NOT NULL,
+  segment_ref VARCHAR(64) CHARACTER SET ascii COLLATE ascii_bin NOT NULL,
+  proposition_text TEXT NOT NULL,
+  label_code VARCHAR(8) NULL,
+  sub_label_code VARCHAR(8) NULL,
+  revoked_at DATETIME(3) NULL COMMENT '从当前草稿移除的时间',
+  active_segment_ref VARCHAR(64) CHARACTER SET ascii COLLATE ascii_bin GENERATED ALWAYS AS
+    (CASE WHEN revoked_at IS NULL THEN segment_ref END) STORED,
+  created_at DATETIME(3) NOT NULL DEFAULT CURRENT_TIMESTAMP(3),
+  updated_at DATETIME(3) NOT NULL DEFAULT CURRENT_TIMESTAMP(3) ON UPDATE CURRENT_TIMESTAMP(3),
+  PRIMARY KEY (proposition_id),
+  UNIQUE KEY uk_res_ann_prop_stable (draft_id, stable_id),
+  UNIQUE KEY uk_res_ann_prop_segment (draft_id, active_segment_ref)
+) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4 COLLATE=utf8mb4_0900_ai_ci COMMENT='标注草稿命题与任务快照标签';
+
+
+-- 13. 标注草稿关系（嵌套有向关系及同一关系）
+CREATE TABLE IF NOT EXISTS res_annotation_relation (
+  relation_id BIGINT NOT NULL AUTO_INCREMENT,
+  draft_id BIGINT NOT NULL,
+  stable_id VARCHAR(64) CHARACTER SET ascii COLLATE ascii_bin NOT NULL,
+  code VARCHAR(32) NOT NULL,
+  relation_type CHAR(1) CHARACTER SET ascii COLLATE ascii_bin NOT NULL,
+  from_kind VARCHAR(16) NULL,
+  from_ref_id VARCHAR(64) CHARACTER SET ascii COLLATE ascii_bin NULL,
+  to_kind VARCHAR(16) NULL,
+  to_ref_id VARCHAR(64) CHARACTER SET ascii COLLATE ascii_bin NULL,
+  member_refs JSON NULL COMMENT 'I 的成员数组，每项 {kind,id}；服务层检查成员唯一、引用有效及无环',
+  revoked_at DATETIME(3) NULL,
+  created_at DATETIME(3) NOT NULL DEFAULT CURRENT_TIMESTAMP(3),
+  updated_at DATETIME(3) NOT NULL DEFAULT CURRENT_TIMESTAMP(3) ON UPDATE CURRENT_TIMESTAMP(3),
+  PRIMARY KEY (relation_id),
+  UNIQUE KEY uk_res_ann_relation_stable (draft_id, stable_id),
+  CONSTRAINT ck_res_ann_relation_shape CHECK (
+    (relation_type IN ('S','A','J','M') AND member_refs IS NULL
+      AND from_kind IS NOT NULL AND from_kind IN ('PROPOSITION','RELATION') AND from_ref_id IS NOT NULL
+      AND to_kind IS NOT NULL AND to_kind IN ('PROPOSITION','RELATION') AND to_ref_id IS NOT NULL
+      AND NOT (from_kind = to_kind AND from_ref_id = to_ref_id))
+    OR (relation_type = 'I' AND from_kind IS NULL AND from_ref_id IS NULL
+      AND to_kind IS NULL AND to_ref_id IS NULL AND member_refs IS NOT NULL
+      AND JSON_TYPE(member_refs) = 'ARRAY' AND JSON_LENGTH(member_refs) >= 2))
+) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4 COLLATE=utf8mb4_0900_ai_ci COMMENT='标注草稿关系';
+
+
+-- 14. 标注提交快照与轮次历史（一次提交对应一个不可变版本；撤回保留原记录）
+CREATE TABLE IF NOT EXISTS res_annotation_submission (
+  submission_id BIGINT NOT NULL AUTO_INCREMENT,
+  draft_id BIGINT NOT NULL,
+  task_id BIGINT NOT NULL,
+  doc_id BIGINT NOT NULL,
+  annotator_id BIGINT NOT NULL,
+  round_type VARCHAR(16) NOT NULL,
+  version INT NOT NULL COMMENT '提交时的草稿版本',
+  uniform_text_version VARCHAR(64) NOT NULL,
+  guide_version VARCHAR(32) NOT NULL,
+  snapshot_json JSON NOT NULL COMMENT '提交时的 textSnapshot、charStart、charEnd、segments、propositions、relations',
+  status VARCHAR(16) NOT NULL DEFAULT 'SUBMITTED',
+  submitted_at DATETIME(3) NOT NULL DEFAULT CURRENT_TIMESTAMP(3),
+  withdrawn_at DATETIME(3) NULL,
+  current_round VARCHAR(16) GENERATED ALWAYS AS
+    (CASE WHEN status IN ('SUBMITTED','IN_REVIEW','ADJUDICATED') THEN round_type END) STORED,
+  created_at DATETIME(3) NOT NULL DEFAULT CURRENT_TIMESTAMP(3),
+  updated_at DATETIME(3) NOT NULL DEFAULT CURRENT_TIMESTAMP(3) ON UPDATE CURRENT_TIMESTAMP(3),
+  PRIMARY KEY (submission_id),
+  UNIQUE KEY uk_res_ann_submission_version (draft_id, version),
+  UNIQUE KEY uk_res_ann_submission_current (doc_id, annotator_id, current_round),
+  KEY idx_res_ann_submission_queue (task_id, doc_id, round_type, status),
+  CONSTRAINT ck_res_ann_submission_round CHECK (round_type IN ('PROPOSITION','RELATION')),
+  CONSTRAINT ck_res_ann_submission_version CHECK (version >= 0),
+  CONSTRAINT ck_res_ann_submission_status CHECK (status IN ('SUBMITTED','WITHDRAWN','IN_REVIEW','ADJUDICATED','SUPERSEDED')),
+  CONSTRAINT ck_res_ann_submission_withdrawal CHECK ((status = 'WITHDRAWN') = (withdrawn_at IS NOT NULL)),
+  CONSTRAINT ck_res_ann_submission_snapshot CHECK (JSON_TYPE(snapshot_json) = 'OBJECT'
+    AND JSON_CONTAINS_PATH(snapshot_json, 'all', '$.textSnapshot', '$.charStart', '$.charEnd',
+      '$.segments', '$.propositions', '$.relations'))
+) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4 COLLATE=utf8mb4_0900_ai_ci COMMENT='标注提交快照与轮次历史';
+
+
+-- C 通过 task_id、doc_id、round_type、提交状态筛选授权分配内的有效提交快照。
+CREATE OR REPLACE ALGORITHM=TEMPTABLE VIEW v_annotation_submission AS
+SELECT submission_id, task_id, doc_id, annotator_id, round_type, version, uniform_text_version,
+       guide_version, submitted_at, status, snapshot_json
+FROM res_annotation_submission
+WHERE current_round IS NOT NULL;
+
+
+-- 15. 命题集版本（裁定冻结后的规范结果，命题轮/关系轮共用；每轮仅一个定稿版本）
 CREATE TABLE IF NOT EXISTS res_prop_set_version (
   prop_set_version_id BIGINT NOT NULL AUTO_INCREMENT,
   doc_id BIGINT NOT NULL,
@@ -249,7 +364,7 @@ CREATE TABLE IF NOT EXISTS res_prop_set_version (
 ) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4 COLLATE=utf8mb4_0900_ai_ci COMMENT='命题集版本（命题轮/关系轮）';
 
 
--- 12. 命题（轮内序号从 1 递增；label_l2 仅 GM/SM 有值）
+-- 16. 命题（裁定定稿结果；轮内序号从 1 递增；label_l2 仅 GM/SM 有值）
 CREATE TABLE IF NOT EXISTS res_proposition (
   prop_id BIGINT NOT NULL AUTO_INCREMENT,
   prop_set_version_id BIGINT NOT NULL,
@@ -272,7 +387,7 @@ CREATE TABLE IF NOT EXISTS res_proposition (
 ) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4 COLLATE=utf8mb4_0900_ai_ci COMMENT='命题';
 
 
--- 13. 关系（端点集合/嵌套表达式 + 形式化表达）
+-- 17. 关系（裁定定稿结果；端点集合/嵌套表达式 + 形式化表达）
 CREATE TABLE IF NOT EXISTS res_relation (
   rel_id BIGINT NOT NULL AUTO_INCREMENT,
   prop_set_version_id BIGINT NOT NULL,
@@ -290,7 +405,7 @@ CREATE TABLE IF NOT EXISTS res_relation (
 ) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4 COLLATE=utf8mb4_0900_ai_ci COMMENT='关系';
 
 
--- 14. 论证图示坐标（归一化 0–1000）
+-- 18. 论证图示坐标（归一化 0–1000）
 CREATE TABLE IF NOT EXISTS res_relation_layout (
   layout_id BIGINT NOT NULL AUTO_INCREMENT,
   prop_set_version_id BIGINT NOT NULL,
@@ -305,25 +420,7 @@ CREATE TABLE IF NOT EXISTS res_relation_layout (
 ) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4 COLLATE=utf8mb4_0900_ai_ci COMMENT='论证图示坐标';
 
 
--- 15. 提交版本（同轮允许多次提交，保留历史）
-CREATE TABLE IF NOT EXISTS res_submission (
-  submission_id BIGINT NOT NULL AUTO_INCREMENT,
-  doc_id BIGINT NOT NULL,
-  annotator_id BIGINT NOT NULL,
-  round TINYINT NOT NULL COMMENT '1 命题轮 2 关系轮',
-  status VARCHAR(20) NOT NULL DEFAULT 'DRAFT' COMMENT 'DRAFT/SUBMITTED/WITHDRAWN/ADOPTED',
-  payload_ref BIGINT NULL COMMENT 'prop_set_version_id 快照',
-  submitted_at DATETIME(3) NULL,
-  created_at DATETIME(3) NOT NULL DEFAULT CURRENT_TIMESTAMP(3),
-  updated_at DATETIME(3) NOT NULL DEFAULT CURRENT_TIMESTAMP(3) ON UPDATE CURRENT_TIMESTAMP(3),
-  PRIMARY KEY (submission_id),
-  KEY idx_doc_anno_round_time (doc_id, annotator_id, round, submitted_at),
-  CONSTRAINT ck_res_submission_round CHECK (round IN (1, 2)),
-  CONSTRAINT ck_res_submission_status CHECK (status IN ('DRAFT','SUBMITTED','WITHDRAWN','ADOPTED'))
-) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4 COLLATE=utf8mb4_0900_ai_ci COMMENT='提交版本';
-
-
--- 16. 逐条裁定结论（唯一键保证每条目一条结论）
+-- 19. 逐条裁定结论（唯一键保证每条目一条结论）
 CREATE TABLE IF NOT EXISTS res_adjudication (
   adjudication_id BIGINT NOT NULL AUTO_INCREMENT,
   doc_id BIGINT NOT NULL,
@@ -350,7 +447,7 @@ CREATE TABLE IF NOT EXISTS res_adjudication (
 ) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4 COLLATE=utf8mb4_0900_ai_ci COMMENT='逐条裁定结论';
 
 
--- 17. 定稿快照（一份文书至多一条，只追加）
+-- 20. 定稿快照（一份文书至多一条，只追加）
 CREATE TABLE IF NOT EXISTS res_freeze_snapshot (
   freeze_id BIGINT NOT NULL AUTO_INCREMENT,
   doc_id BIGINT NOT NULL,
@@ -366,7 +463,7 @@ CREATE TABLE IF NOT EXISTS res_freeze_snapshot (
 ) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4 COLLATE=utf8mb4_0900_ai_ci COMMENT='定稿快照';
 
 
--- 18. 导出留痕（含同步/异步状态）
+-- 21. 导出留痕（含同步/异步状态）
 CREATE TABLE IF NOT EXISTS res_export_log (
   export_id BIGINT NOT NULL AUTO_INCREMENT,
   scope VARCHAR(20) NOT NULL COMMENT 'DOCUMENT/TASK/STAT',
@@ -393,7 +490,7 @@ CREATE TABLE IF NOT EXISTS res_export_log (
 ) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4 COLLATE=utf8mb4_0900_ai_ci COMMENT='导出留痕';
 
 
--- 19. 一致率与统计时点（只追加，只读）
+-- 22. 一致率与统计时点（只追加，只读）
 CREATE TABLE IF NOT EXISTS res_quality_stat (
   stat_id BIGINT NOT NULL AUTO_INCREMENT,
   task_id BIGINT NOT NULL,
@@ -412,7 +509,7 @@ CREATE TABLE IF NOT EXISTS res_quality_stat (
 ) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4 COLLATE=utf8mb4_0900_ai_ci COMMENT='一致率与统计时点';
 
 
--- 20. 跨域操作留痕（流水表，只追加）
+-- 23. 跨域操作留痕（流水表，只追加）
 CREATE TABLE IF NOT EXISTS res_audit_log (
   audit_id BIGINT NOT NULL AUTO_INCREMENT,
   actor_id BIGINT NULL,
@@ -427,7 +524,7 @@ CREATE TABLE IF NOT EXISTS res_audit_log (
 ) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4 COLLATE=utf8mb4_0900_ai_ci COMMENT='跨域操作留痕';
 
 
--- 21. 班级
+-- 24. 班级
 CREATE TABLE IF NOT EXISTS tch_class (
   class_id BIGINT NOT NULL AUTO_INCREMENT,
   class_name VARCHAR(100) NOT NULL,
@@ -444,7 +541,7 @@ CREATE TABLE IF NOT EXISTS tch_class (
 ) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4 COLLATE=utf8mb4_0900_ai_ci COMMENT='班级（Owner A：用户/班级域；教学域只读引用）';
 
 
--- 22. 班级成员（left_at 表达退出，不删除历史）
+-- 25. 班级成员（left_at 表达退出，不删除历史）
 CREATE TABLE IF NOT EXISTS tch_class_member (
   member_id BIGINT NOT NULL AUTO_INCREMENT,
   class_id BIGINT NOT NULL,
@@ -459,7 +556,7 @@ CREATE TABLE IF NOT EXISTS tch_class_member (
 ) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4 COLLATE=utf8mb4_0900_ai_ci COMMENT='班级成员（Owner A；member_id 仅作稳定返回标识）';
 
 
--- 23. 教学样例外壳（已固化后仅允许另存新版本）
+-- 26. 教学样例外壳（已固化后仅允许另存新版本）
 CREATE TABLE IF NOT EXISTS tch_sample (
   sample_id BIGINT NOT NULL AUTO_INCREMENT,
   title VARCHAR(200) NULL COMMENT '样例标题',
@@ -477,7 +574,7 @@ CREATE TABLE IF NOT EXISTS tch_sample (
 ) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4 COLLATE=utf8mb4_0900_ai_ci COMMENT='教学样例外壳';
 
 
--- 24. 样例固化版本（text_snapshot 为副本，与 res_* 无外键）
+-- 27. 样例固化版本（text_snapshot 为副本，与 res_* 无外键）
 CREATE TABLE IF NOT EXISTS tch_sample_version (
   sample_version_id BIGINT NOT NULL AUTO_INCREMENT,
   sample_id BIGINT NOT NULL,
@@ -494,7 +591,7 @@ CREATE TABLE IF NOT EXISTS tch_sample_version (
 ) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4 COLLATE=utf8mb4_0900_ai_ci COMMENT='样例固化版本';
 
 
--- 25. 样例条目（命题/关系/解释）
+-- 28. 样例条目（命题/关系/解释）
 CREATE TABLE IF NOT EXISTS tch_sample_item (
   item_id BIGINT NOT NULL AUTO_INCREMENT,
   sample_version_id BIGINT NOT NULL,
@@ -516,7 +613,7 @@ CREATE TABLE IF NOT EXISTS tch_sample_item (
 ) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4 COLLATE=utf8mb4_0900_ai_ci COMMENT='样例条目';
 
 
--- 26. 练习发布记录（feedback_policy 决定学生可见范围）
+-- 29. 练习发布记录（feedback_policy 决定学生可见范围）
 CREATE TABLE IF NOT EXISTS tch_exercise (
   exercise_id BIGINT NOT NULL AUTO_INCREMENT,
   sample_version_id BIGINT NOT NULL,
@@ -542,7 +639,7 @@ CREATE TABLE IF NOT EXISTS tch_exercise (
 ) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4 COLLATE=utf8mb4_0900_ai_ci COMMENT='练习发布记录';
 
 
--- 27. 发布对象与结果（失败必须给出原因）
+-- 30. 发布对象与结果（失败必须给出原因）
 CREATE TABLE IF NOT EXISTS tch_exercise_target (
   target_id BIGINT NOT NULL AUTO_INCREMENT,
   exercise_id BIGINT NOT NULL,
@@ -561,7 +658,7 @@ CREATE TABLE IF NOT EXISTS tch_exercise_target (
 ) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4 COLLATE=utf8mb4_0900_ai_ci COMMENT='发布对象与结果';
 
 
--- 28. 作答（按 attempt_no 多轮保存）
+-- 31. 作答（按 attempt_no 多轮保存）
 CREATE TABLE IF NOT EXISTS tch_answer (
   answer_id BIGINT NOT NULL AUTO_INCREMENT,
   exercise_id BIGINT NOT NULL,
@@ -580,7 +677,7 @@ CREATE TABLE IF NOT EXISTS tch_answer (
 ) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4 COLLATE=utf8mb4_0900_ai_ci COMMENT='学生作答';
 
 
--- 29. 作答条目
+-- 32. 作答条目
 CREATE TABLE IF NOT EXISTS tch_answer_item (
   answer_item_id BIGINT NOT NULL AUTO_INCREMENT,
   answer_id BIGINT NOT NULL,
@@ -601,7 +698,7 @@ CREATE TABLE IF NOT EXISTS tch_answer_item (
 ) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4 COLLATE=utf8mb4_0900_ai_ci COMMENT='作答条目';
 
 
--- 30. 比对汇总（prop_counts {OK,MI,MU,LD,RD} / rel_counts {RM,RX,RT,RR}）
+-- 33. 比对汇总（prop_counts {OK,MI,MU,LD,RD} / rel_counts {RM,RX,RT,RR}）
 CREATE TABLE IF NOT EXISTS tch_comparison (
   comparison_id BIGINT NOT NULL AUTO_INCREMENT,
   answer_id BIGINT NOT NULL,
@@ -616,7 +713,7 @@ CREATE TABLE IF NOT EXISTS tch_comparison (
 ) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4 COLLATE=utf8mb4_0900_ai_ci COMMENT='比对汇总';
 
 
--- 31. 逐条比对结论
+-- 34. 逐条比对结论
 CREATE TABLE IF NOT EXISTS tch_comparison_item (
   cmp_item_id BIGINT NOT NULL AUTO_INCREMENT,
   comparison_id BIGINT NOT NULL,
@@ -634,7 +731,7 @@ CREATE TABLE IF NOT EXISTS tch_comparison_item (
 ) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4 COLLATE=utf8mb4_0900_ai_ci COMMENT='逐条比对结论';
 
 
--- 32. 跟进练习与薄弱点
+-- 35. 跟进练习与薄弱点
 CREATE TABLE IF NOT EXISTS tch_followup (
   followup_id BIGINT NOT NULL AUTO_INCREMENT,
   source_exercise_id BIGINT NOT NULL,
@@ -652,7 +749,7 @@ CREATE TABLE IF NOT EXISTS tch_followup (
 ) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4 COLLATE=utf8mb4_0900_ai_ci COMMENT='跟进练习与薄弱点';
 
 
--- 33. 班级学情报表快照（只读）
+-- 36. 班级学情报表快照（只读）
 CREATE TABLE IF NOT EXISTS tch_report (
   report_id BIGINT NOT NULL AUTO_INCREMENT,
   class_id BIGINT NOT NULL,
@@ -666,7 +763,7 @@ CREATE TABLE IF NOT EXISTS tch_report (
 ) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4 COLLATE=utf8mb4_0900_ai_ci COMMENT='班级学情报表快照';
 
 
--- 34. 用户凭证与登录锁定（认证域 Owner: D；与 sys_user 1:1，不进入用户列表查询）
+-- 37. 用户凭证与登录锁定（认证域 Owner: D；与 sys_user 1:1，不进入用户列表查询）
 CREATE TABLE IF NOT EXISTS sys_user_credential (
   user_id BIGINT NOT NULL COMMENT '用户ID，对应 sys_user.user_id',
   password_hash VARCHAR(255) NOT NULL COMMENT '口令不可逆哈希',

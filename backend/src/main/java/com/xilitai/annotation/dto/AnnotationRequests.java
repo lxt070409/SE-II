@@ -22,8 +22,8 @@ public final class AnnotationRequests {
                               @NotBlank @Size(max = 32) String code,
                               @NotNull @Pattern(regexp = STABLE_ID) String segmentId,
                               @NotNull String text,
-                              @Size(max = 32) String labelCode,
-                              @Size(max = 32) String subLabelCode) {}
+                              @Size(max = 8) String labelCode,
+                              @Size(max = 8) String subLabelCode) {}
 
     public record Ref(@NotNull Kind kind, @NotNull @Pattern(regexp = STABLE_ID) String id) {}
 
