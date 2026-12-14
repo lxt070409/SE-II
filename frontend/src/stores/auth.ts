@@ -1,7 +1,7 @@
 import { computed, ref } from 'vue';
 import { defineStore } from 'pinia';
 import { clearSession, loadSession, saveSession, type Role, type Session } from '@/auth/session';
-import { login as loginApi } from '@/api/auth';
+import { login as loginApi, toSession } from '@/api/auth';
 
 export const useAuthStore = defineStore('auth', () => {
   const session = ref<Session | null>(loadSession());
@@ -10,8 +10,9 @@ export const useAuthStore = defineStore('auth', () => {
   const roles = computed<Role[]>(() => session.value?.roles ?? []);
   const activeRole = computed<Role | null>(() => session.value?.activeRole ?? null);
 
-  async function login(loginName: string, password: string): Promise<void> {
-    const next = await loginApi({ loginName, password });
+  async function login(loginName: string, password: string, roleCode?: Role): Promise<void> {
+    const result = await loginApi({ loginName, password, roleCode });
+    const next = toSession(result);
     session.value = next;
     saveSession(next);
   }

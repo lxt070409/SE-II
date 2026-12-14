@@ -1,0 +1,102 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<!DOCTYPE mapper PUBLIC "-//mybatis.org//DTD Mapper 3.0//EN"
+        "http://mybatis.org/dtd/mybatis-3-mapper.dtd">
+<mapper namespace="com.xilitai.teach.ExerciseMapper">
+
+    <select id="listExercises" resultType="com.xilitai.teach.ExerciseMapper$ExerciseRow">
+        SELECT exercise_id        AS exerciseId,
+               sample_version_id  AS sampleVersionId,
+               title              AS title,
+               open_at            AS openAt,
+               close_at           AS closeAt,
+               max_attempts       AS maxAttempts,
+               feedback_policy    AS feedbackPolicy,
+               published_by       AS publishedBy,
+               published_at       AS publishedAt,
+               status             AS status,
+               source_exercise_id AS sourceExerciseId
+        FROM tch_exercise
+        WHERE published_by = #{publishedBy}
+        ORDER BY created_at DESC
+        LIMIT #{size} OFFSET #{offset}
+    </select>
+
+    <select id="countExercises" resultType="long">
+        SELECT COUNT(*)
+        FROM tch_exercise
+        WHERE published_by = #{publishedBy}
+    </select>
+
+    <select id="findExercise" resultType="com.xilitai.teach.ExerciseMapper$ExerciseRow">
+        SELECT exercise_id        AS exerciseId,
+               sample_version_id  AS sampleVersionId,
+               title              AS title,
+               open_at            AS openAt,
+               close_at           AS closeAt,
+               max_attempts       AS maxAttempts,
+               feedback_policy    AS feedbackPolicy,
+               published_by       AS publishedBy,
+               published_at       AS publishedAt,
+               status             AS status,
+               source_exercise_id AS sourceExerciseId
+        FROM tch_exercise
+        WHERE exercise_id = #{exerciseId}
+    </select>
+
+    <insert id="insertExercise" useGeneratedKeys="true" keyProperty="exerciseId" parameterType="com.xilitai.teach.ExerciseMapper$ExerciseEntity">
+        INSERT INTO tch_exercise
+            (sample_version_id, title, open_at, close_at, max_attempts, feedback_policy, published_by, published_at, status, source_exercise_id)
+        VALUES
+            (#{sampleVersionId}, #{title}, #{openAt}, #{closeAt}, #{maxAttempts}, #{feedbackPolicy}, #{publishedBy}, #{publishedAt}, #{status}, #{sourceExerciseId})
+    </insert>
+
+    <update id="updateExerciseStatus">
+        UPDATE tch_exercise
+        SET status = #{status}
+        WHERE exercise_id = #{exerciseId}
+    </update>
+
+    <update id="markPublished">
+        UPDATE tch_exercise
+        SET published_by = #{publishedBy},
+            published_at = #{publishedAt},
+            status = 1
+        WHERE exercise_id = #{exerciseId}
+    </update>
+
+    <select id="listTargets" resultType="com.xilitai.teach.ExerciseMapper$TargetRow">
+        SELECT target_id    AS targetId,
+               exercise_id  AS exerciseId,
+               target_type  AS targetType,
+               class_id     AS classId,
+               student_id   AS studentId,
+               status       AS status,
+               fail_reason  AS failReason
+        FROM tch_exercise_target
+        WHERE exercise_id = #{exerciseId}
+    </select>
+
+    <select id="listTargetsByStudent" resultType="com.xilitai.teach.ExerciseMapper$TargetRow">
+        SELECT target_id    AS targetId,
+               exercise_id  AS exerciseId,
+               target_type  AS targetType,
+               class_id     AS classId,
+               student_id   AS studentId,
+               status       AS status,
+               fail_reason  AS failReason
+        FROM tch_exercise_target
+        WHERE student_id = #{studentId}
+    </select>
+
+    <insert id="insertTarget" useGeneratedKeys="true" keyProperty="targetId" parameterType="com.xilitai.teach.ExerciseMapper$TargetEntity">
+        INSERT INTO tch_exercise_target (exercise_id, target_type, class_id, student_id, status, fail_reason)
+        VALUES (#{exerciseId}, #{targetType}, #{classId}, #{studentId}, #{status}, #{failReason})
+    </insert>
+
+    <update id="updateTargetStatus">
+        UPDATE tch_exercise_target
+        SET status = #{status}
+        WHERE target_id = #{targetId}
+    </update>
+
+</mapper>

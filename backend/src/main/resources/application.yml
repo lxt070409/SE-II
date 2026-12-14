@@ -32,6 +32,10 @@ mybatis:
     map-underscore-to-camel-case: true
     default-fetch-size: 100
 
+jwt:
+  secret: ${JWT_SECRET:dev-only-change-me-0123456789abcdef0123456789abcdef}
+  ttl-hours: ${JWT_TTL_HOURS:8}
+
 logging:
   level:
     root: INFO

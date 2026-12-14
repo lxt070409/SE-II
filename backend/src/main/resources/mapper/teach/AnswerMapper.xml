@@ -1,0 +1,126 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<!DOCTYPE mapper PUBLIC "-//mybatis.org//DTD Mapper 3.0//EN"
+        "http://mybatis.org/dtd/mybatis-3-mapper.dtd">
+<mapper namespace="com.xilitai.teach.AnswerMapper">
+
+    <select id="findLatestAnswer" resultType="com.xilitai.teach.AnswerMapper$AnswerRow">
+        SELECT answer_id     AS answerId,
+               exercise_id   AS exerciseId,
+               student_id    AS studentId,
+               attempt_no    AS attemptNo,
+               status        AS status,
+               completeness  AS completeness,
+               submitted_at  AS submittedAt,
+               view_count    AS viewCount,
+               last_viewed_at AS lastViewedAt
+        FROM tch_answer
+        WHERE exercise_id = #{exerciseId}
+          AND student_id = #{studentId}
+        ORDER BY attempt_no DESC
+        LIMIT 1
+    </select>
+
+    <select id="countSubmitted" resultType="long">
+        SELECT COUNT(*)
+        FROM tch_answer
+        WHERE exercise_id = #{exerciseId}
+          AND student_id = #{studentId}
+          AND status = 1
+    </select>
+
+    <select id="findAnswer" resultType="com.xilitai.teach.AnswerMapper$AnswerRow">
+        SELECT answer_id     AS answerId,
+               exercise_id   AS exerciseId,
+               student_id    AS studentId,
+               attempt_no    AS attemptNo,
+               status        AS status,
+               completeness  AS completeness,
+               submitted_at  AS submittedAt,
+               view_count    AS viewCount,
+               last_viewed_at AS lastViewedAt
+        FROM tch_answer
+        WHERE answer_id = #{answerId}
+    </select>
+
+    <insert id="insertAnswer" useGeneratedKeys="true" keyProperty="answerId" parameterType="com.xilitai.teach.AnswerMapper$AnswerEntity">
+        INSERT INTO tch_answer (exercise_id, student_id, attempt_no, status, completeness, submitted_at, view_count, last_viewed_at)
+        VALUES (#{exerciseId}, #{studentId}, #{attemptNo}, #{status}, #{completeness}, #{submittedAt}, #{viewCount}, #{lastViewedAt})
+    </insert>
+
+    <update id="submitAnswer">
+        UPDATE tch_answer
+        SET status = #{status},
+            completeness = #{completeness},
+            submitted_at = #{submittedAt}
+        WHERE answer_id = #{answerId}
+    </update>
+
+    <update id="recordView">
+        UPDATE tch_answer
+        SET view_count = view_count + 1,
+            last_viewed_at = #{viewedAt}
+        WHERE answer_id = #{answerId}
+    </update>
+
+    <delete id="deleteItemsByAnswer">
+        DELETE FROM tch_answer_item
+        WHERE answer_id = #{answerId}
+    </delete>
+
+    <insert id="insertAnswerItem" useGeneratedKeys="true" keyProperty="answerItemId" parameterType="com.xilitai.teach.AnswerMapper$AnswerItemEntity">
+        INSERT INTO tch_answer_item (answer_id, item_type, seq_no, char_start, char_end, label_l1, label_l2, rel_type, from_seq, to_seq)
+        VALUES (#{answerId}, #{itemType}, #{seqNo}, #{charStart}, #{charEnd}, #{labelL1}, #{labelL2}, #{relType}, #{fromSeq}, #{toSeq})
+    </insert>
+
+    <select id="listAnswerItems" resultType="com.xilitai.teach.AnswerMapper$AnswerItemRow">
+        SELECT answer_item_id AS answerItemId,
+               answer_id      AS answerId,
+               item_type      AS itemType,
+               seq_no         AS seqNo,
+               char_start     AS charStart,
+               char_end       AS charEnd,
+               label_l1       AS labelL1,
+               label_l2       AS labelL2,
+               rel_type       AS relType,
+               from_seq       AS fromSeq,
+               to_seq         AS toSeq
+        FROM tch_answer_item
+        WHERE answer_id = #{answerId}
+        ORDER BY item_type, seq_no
+    </select>
+
+    <select id="findComparison" resultType="com.xilitai.teach.AnswerMapper$ComparisonRow">
+        SELECT comparison_id      AS comparisonId,
+               answer_id          AS answerId,
+               sample_version_id  AS sampleVersionId,
+               prop_counts        AS propCounts,
+               rel_counts         AS relCounts,
+               computed_at        AS computedAt
+        FROM tch_comparison
+        WHERE answer_id = #{answerId}
+    </select>
+
+    <insert id="insertComparison" useGeneratedKeys="true" keyProperty="comparisonId" parameterType="com.xilitai.teach.AnswerMapper$ComparisonEntity">
+        INSERT INTO tch_comparison (answer_id, sample_version_id, prop_counts, rel_counts, computed_at)
+        VALUES (#{answerId}, #{sampleVersionId}, #{propCounts}, #{relCounts}, #{computedAt})
+    </insert>
+
+    <select id="listComparisonItems" resultType="com.xilitai.teach.AnswerMapper$ComparisonItemRow">
+        SELECT cmp_item_id    AS cmpItemId,
+               comparison_id  AS comparisonId,
+               item_type      AS itemType,
+               answer_ref     AS answerRef,
+               key_ref        AS keyRef,
+               conclusion     AS conclusion,
+               explanation_ref AS explanationRef
+        FROM tch_comparison_item
+        WHERE comparison_id = #{comparisonId}
+        ORDER BY item_type, cmp_item_id
+    </select>
+
+    <insert id="insertComparisonItem" useGeneratedKeys="true" keyProperty="cmpItemId" parameterType="com.xilitai.teach.AnswerMapper$ComparisonItemEntity">
+        INSERT INTO tch_comparison_item (comparison_id, item_type, answer_ref, key_ref, conclusion, explanation_ref)
+        VALUES (#{comparisonId}, #{itemType}, #{answerRef}, #{keyRef}, #{conclusion}, #{explanationRef})
+    </insert>
+
+</mapper>

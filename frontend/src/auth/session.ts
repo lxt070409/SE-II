@@ -8,6 +8,7 @@ export interface SessionUser {
 
 export interface Session {
   token: string;
+  expiresAt: string;
   user: SessionUser;
   roles: Role[];
   activeRole: Role;

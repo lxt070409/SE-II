@@ -1,0 +1,112 @@
+package com.xilitai.teach;
+
+import com.xilitai.common.web.BusinessException;
+import com.xilitai.common.web.ErrorCode;
+import com.xilitai.teach.compare.CompareStrategy;
+import com.xilitai.teach.compare.DefaultCompareStrategy;
+import org.junit.jupiter.api.BeforeEach;
+import org.junit.jupiter.api.Test;
+
+import java.time.OffsetDateTime;
+import java.util.List;
+
+import static org.assertj.core.api.Assertions.assertThat;
+import static org.assertj.core.api.Assertions.assertThatThrownBy;
+import static org.mockito.ArgumentMatchers.any;
+import static org.mockito.ArgumentMatchers.anyLong;
+import static org.mockito.Mockito.mock;
+import static org.mockito.Mockito.when;
+
+/**
+ * AnswerService 提交与比对链路测试（D 域）。
+ */
+class AnswerServiceTest {
+
+    private AnswerMapper answerMapper;
+    private ExerciseMapper exerciseMapper;
+    private SampleMapper sampleMapper;
+    private CompareStrategy compareStrategy;
+    private AnswerService answerService;
+
+    @BeforeEach
+    void setUp() {
+        answerMapper = mock(AnswerMapper.class);
+        exerciseMapper = mock(ExerciseMapper.class);
+        sampleMapper = mock(SampleMapper.class);
+        compareStrategy = new DefaultCompareStrategy();
+        answerService = new AnswerService(answerMapper, exerciseMapper, sampleMapper, compareStrategy);
+    }
+
+    private ExerciseMapper.ExerciseRow publishedExercise() {
+        return new ExerciseMapper.ExerciseRow(
+                1, 1, "练习", OffsetDateTime.now().minusDays(1), OffsetDateTime.now().plusDays(1),
+                3, "F1", 4L, OffsetDateTime.now(), 1, null);
+    }
+
+    @Test
+    void 练习未发布时提交返回5001() {
+        var unpublished = new ExerciseMapper.ExerciseRow(
+                1, 1, "练习", OffsetDateTime.now().minusDays(1), OffsetDateTime.now().plusDays(1),
+                3, "F1", null, null, 0, null);
+        when(exerciseMapper.findExercise(1)).thenReturn(unpublished);
+
+        assertThatThrownBy(() -> answerService.submitAnswer(5, 1, new AnswerRequest.SubmitAnswer(List.of())))
+                .isInstanceOf(BusinessException.class)
+                .satisfies(e -> assertThat(((BusinessException) e).getCode()).isEqualTo(5001));
+    }
+
+    @Test
+    void 可重作次数用尽时返回5010() {
+        when(exerciseMapper.findExercise(1)).thenReturn(publishedExercise());
+        when(answerMapper.countSubmitted(1, 5)).thenReturn(3L); // maxAttempts=3，已提交 3 次
+
+        assertThatThrownBy(() -> answerService.submitAnswer(5, 1, new AnswerRequest.SubmitAnswer(List.of())))
+                .isInstanceOf(BusinessException.class)
+                .satisfies(e -> assertThat(((BusinessException) e).getCode()).isEqualTo(5010));
+    }
+
+    @Test
+    void 成功提交时生成比对结果() {
+        when(exerciseMapper.findExercise(1)).thenReturn(publishedExercise());
+        when(answerMapper.countSubmitted(1, 5)).thenReturn(0L);
+        // 标准答案条目：2 命题 + 1 关系
+        when(sampleMapper.listItems(1)).thenReturn(List.of(
+                new SampleMapper.SampleItemRow(1, 1, "P", 1, 0, 10, "AS", null, null, null, null, "解释1"),
+                new SampleMapper.SampleItemRow(2, 1, "P", 2, 10, 20, "SF", null, null, null, null, "解释2"),
+                new SampleMapper.SampleItemRow(3, 1, "R", 1, null, null, null, null, "S", "2", "1", null)));
+
+        when(answerMapper.findLatestAnswer(1, 5)).thenReturn(null);
+        // 回填主键：insertAnswer 后 newAnswer.getAnswerId() = 1
+        when(answerMapper.insertAnswer(any())).thenAnswer(inv -> {
+            AnswerMapper.AnswerEntity a = inv.getArgument(0);
+            a.setAnswerId(1);
+            return 1;
+        });
+        when(answerMapper.insertComparison(any())).thenAnswer(inv -> {
+            AnswerMapper.ComparisonEntity c = inv.getArgument(0);
+            c.setComparisonId(1);
+            return 1;
+        });
+        when(answerMapper.findAnswer(1)).thenReturn(
+                new AnswerMapper.AnswerRow(1, 1, 5, 1, 1, null, null, 0, null));
+        // 学生作答条目：2 命题 + 1 关系（全部正确）
+        when(answerMapper.listAnswerItems(1)).thenReturn(List.of(
+                new AnswerMapper.AnswerItemRow(1, 1, "P", 1, 0, 10, "AS", null, null, null, null),
+                new AnswerMapper.AnswerItemRow(2, 1, "P", 2, 10, 20, "SF", null, null, null, null),
+                new AnswerMapper.AnswerItemRow(3, 1, "R", 1, null, null, null, null, "S", "2", "1")));
+
+        var result = answerService.submitAnswer(5, 1, new AnswerRequest.SubmitAnswer(List.of()));
+
+        assertThat(result.answerId()).isEqualTo(1);
+        assertThat(result.status()).isEqualTo("SUBMITTED");
+    }
+
+    @Test
+    void 未提交时查看比对返回5008() {
+        when(answerMapper.findLatestAnswer(1, 5)).thenReturn(null);
+
+        assertThatThrownBy(() -> answerService.getComparison(5, 1))
+                .isInstanceOf(BusinessException.class)
+                .satisfies(e -> assertThat(((BusinessException) e).getCode()).isEqualTo(5008));
+    }
+}

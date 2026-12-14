@@ -1,0 +1,121 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<!DOCTYPE mapper PUBLIC "-//mybatis.org//DTD Mapper 3.0//EN"
+        "http://mybatis.org/dtd/mybatis-3-mapper.dtd">
+<mapper namespace="com.xilitai.teach.SampleMapper">
+
+    <select id="listSamples" resultType="com.xilitai.teach.SampleMapper$SampleRow">
+        SELECT sample_id        AS sampleId,
+               sample_name      AS sampleName,
+               owner_id         AS ownerId,
+               source_type      AS sourceType,
+               source_doc_id    AS sourceDocId,
+               status           AS status,
+               latest_version_no AS latestVersionNo,
+               source_copied_at AS sourceCopiedAt
+        FROM tch_sample
+        WHERE owner_id = #{ownerId}
+        ORDER BY updated_at DESC
+        LIMIT #{size} OFFSET #{offset}
+    </select>
+
+    <select id="countSamples" resultType="long">
+        SELECT COUNT(*)
+        FROM tch_sample
+        WHERE owner_id = #{ownerId}
+    </select>
+
+    <select id="findSample" resultType="com.xilitai.teach.SampleMapper$SampleRow">
+        SELECT sample_id        AS sampleId,
+               sample_name      AS sampleName,
+               owner_id         AS ownerId,
+               source_type      AS sourceType,
+               source_doc_id    AS sourceDocId,
+               status           AS status,
+               latest_version_no AS latestVersionNo,
+               source_copied_at AS sourceCopiedAt
+        FROM tch_sample
+        WHERE sample_id = #{sampleId}
+    </select>
+
+    <insert id="insertSample" useGeneratedKeys="true" keyProperty="sampleId" parameterType="com.xilitai.teach.SampleMapper$SampleEntity">
+        INSERT INTO tch_sample (sample_name, owner_id, source_type, source_doc_id, status, latest_version_no, source_copied_at)
+        VALUES (#{sampleName}, #{ownerId}, #{sourceType}, #{sourceDocId}, #{status}, #{latestVersionNo}, #{sourceCopiedAt})
+    </insert>
+
+    <update id="updateSampleStatus">
+        UPDATE tch_sample
+        SET status = #{status}
+        WHERE sample_id = #{sampleId}
+    </update>
+
+    <select id="findLatestVersion" resultType="com.xilitai.teach.SampleMapper$SampleVersionRow">
+        SELECT sample_version_id AS sampleVersionId,
+               sample_id         AS sampleId,
+               version_no        AS versionNo,
+               guide_version     AS guideVersion,
+               text_snapshot     AS textSnapshot,
+               frozen_by         AS frozenBy,
+               frozen_at         AS frozenAt,
+               ref_count         AS refCount
+        FROM tch_sample_version
+        WHERE sample_id = #{sampleId}
+        ORDER BY version_no DESC
+        LIMIT 1
+    </select>
+
+    <select id="findVersion" resultType="com.xilitai.teach.SampleMapper$SampleVersionRow">
+        SELECT sample_version_id AS sampleVersionId,
+               sample_id         AS sampleId,
+               version_no        AS versionNo,
+               guide_version     AS guideVersion,
+               text_snapshot     AS textSnapshot,
+               frozen_by         AS frozenBy,
+               frozen_at         AS frozenAt,
+               ref_count         AS refCount
+        FROM tch_sample_version
+        WHERE sample_version_id = #{sampleVersionId}
+    </select>
+
+    <insert id="insertVersion" useGeneratedKeys="true" keyProperty="sampleVersionId" parameterType="com.xilitai.teach.SampleMapper$SampleVersionEntity">
+        INSERT INTO tch_sample_version (sample_id, version_no, guide_version, text_snapshot, frozen_by, frozen_at, ref_count)
+        VALUES (#{sampleId}, #{versionNo}, #{guideVersion}, #{textSnapshot}, #{frozenBy}, #{frozenAt}, #{refCount})
+    </insert>
+
+    <update id="freezeVersion">
+        UPDATE tch_sample_version
+        SET frozen_by = #{frozenBy},
+            frozen_at = #{frozenAt}
+        WHERE sample_version_id = #{sampleVersionId}
+    </update>
+
+    <select id="listItems" resultType="com.xilitai.teach.SampleMapper$SampleItemRow">
+        SELECT item_id           AS itemId,
+               sample_version_id AS sampleVersionId,
+               item_type         AS itemType,
+               seq_no            AS seqNo,
+               char_start        AS charStart,
+               char_end          AS charEnd,
+               label_l1          AS labelL1,
+               label_l2          AS labelL2,
+               rel_type          AS relType,
+               from_seq          AS fromSeq,
+               to_seq            AS toSeq,
+               explanation       AS explanation
+        FROM tch_sample_item
+        WHERE sample_version_id = #{sampleVersionId}
+        ORDER BY item_type, seq_no
+    </select>
+
+    <insert id="insertItem" useGeneratedKeys="true" keyProperty="itemId" parameterType="com.xilitai.teach.SampleMapper$SampleItemEntity">
+        INSERT INTO tch_sample_item
+            (sample_version_id, item_type, seq_no, char_start, char_end, label_l1, label_l2, rel_type, from_seq, to_seq, explanation)
+        VALUES
+            (#{sampleVersionId}, #{itemType}, #{seqNo}, #{charStart}, #{charEnd}, #{labelL1}, #{labelL2}, #{relType}, #{fromSeq}, #{toSeq}, #{explanation})
+    </insert>
+
+    <delete id="deleteItemsByVersion">
+        DELETE FROM tch_sample_item
+        WHERE sample_version_id = #{sampleVersionId}
+    </delete>
+
+</mapper>

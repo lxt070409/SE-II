@@ -41,9 +41,17 @@ public enum ErrorCode {
     ADJUDICATION_NOT_FOUND(4001, HttpStatus.NOT_FOUND, "裁定不存在"),
     ADJUDICATION_STATUS_INVALID(4002, HttpStatus.CONFLICT, "裁定状态不允许该操作"),
 
-    // 50xx 教学（D 域占位）
-    TEACH_NOT_FOUND(5001, HttpStatus.NOT_FOUND, "教学资源不存在"),
-    TEACH_STATUS_INVALID(5002, HttpStatus.CONFLICT, "教学资源状态不允许该操作"),
+    // 50xx 教学（D 域；5001 练习未发布、5002 重复提交，承接设计说明书 8.5）
+    EXERCISE_NOT_PUBLISHED(5001, HttpStatus.NOT_FOUND, "练习未发布"),
+    DUPLICATE_SUBMIT(5002, HttpStatus.CONFLICT, "重复提交"),
+    SAMPLE_NOT_FOUND(5003, HttpStatus.NOT_FOUND, "教学样例不存在"),
+    SAMPLE_NOT_FROZEN(5004, HttpStatus.CONFLICT, "样例未固化，不可发布"),
+    EXERCISE_NOT_FOUND(5005, HttpStatus.NOT_FOUND, "练习不存在"),
+    EXERCISE_WINDOW_INVALID(5006, HttpStatus.BAD_REQUEST, "练习时间窗无效"),
+    ANSWER_NOT_FOUND(5007, HttpStatus.NOT_FOUND, "作答不存在"),
+    COMPARISON_NOT_READY(5008, HttpStatus.CONFLICT, "比对结果尚未生成"),
+    FEEDBACK_NOT_OPEN(5009, HttpStatus.FORBIDDEN, "反馈尚未开放"),
+    ATTEMPTS_EXHAUSTED(5010, HttpStatus.CONFLICT, "可重作次数已用尽"),
 
     // 90xx 通用
     INTERNAL_ERROR(9001, HttpStatus.INTERNAL_SERVER_ERROR, "服务器内部错误"),
