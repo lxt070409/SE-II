@@ -3,7 +3,7 @@
 Owner：C（数据负责人·裁定成果域）
 
 - 对应 DDL：`backend/src/main/resources/db/schema.sql`（schema v1，全库 34 张表：sys_ 4 张、res_ 17 张、tch_ 13 张）
-- 设计依据：《项目设计说明书 v1.1》第 3 章（表 3-2 全清单、3.3 详表、3.4 不变式、3.5 索引）
+- 设计依据：《项目设计说明书 v1.2》（文件 `项目设计说明书_v1.1.docx`）第 3 章（表 3-2 全清单、3.3 详表、3.4 不变式、3.5 索引）
 - 维护规则：新增/修改表必须先改 `schema.sql` 并重建本文件对应小节；服务层校验与数据库约束的分工见 §6
 
 ## 1. 总览
@@ -20,7 +20,7 @@ Owner：C（数据负责人·裁定成果域）
 | 6 | `res_document` | 任务与文书 | 文书与正文快照 | doc_id |
 | 7 | `res_assignment` | 任务与文书 | 标注与裁定分配 | assignment_id |
 | 8 | `res_guide` | 任务与文书 | 指南版本与文件标识 | guide_id |
-| 9 | `res_segment_version` | 标注域 | 统一切分版本 | segment_version_id |
+| 9 | `res_segment_version` | 标注域 | 个人切分版本/统一切分版本 | segment_version_id |
 | 10 | `res_segment` | 标注域 | 切分片段 | segment_id |
 | 11 | `res_prop_set_version` | 标注域 | 命题集版本（命题轮/关系轮） | prop_set_version_id |
 | 12 | `res_proposition` | 标注域 | 命题与两级标签 | prop_id |
@@ -32,8 +32,8 @@ Owner：C（数据负责人·裁定成果域）
 | 18 | `res_export_log` | 裁定与成果 | 导出留痕 | export_id |
 | 19 | `res_quality_stat` | 裁定与成果 | 一致率与统计时点 | stat_id |
 | 20 | `res_audit_log` | 裁定与成果 | 跨域操作留痕 | audit_id |
-| 21 | `tch_class` | 教学域 | 班级 | class_id |
-| 22 | `tch_class_member` | 教学域 | 班级成员 | member_id |
+| 21 | `tch_class` | 班级与成员 | 班级 | class_id |
+| 22 | `tch_class_member` | 班级与成员 | 班级成员 | class_id + student_id（联合主键） |
 | 23 | `tch_sample` | 教学域 | 教学样例外壳 | sample_id |
 | 24 | `tch_sample_version` | 教学域 | 样例固化版本 | sample_version_id |
 | 25 | `tch_sample_item` | 教学域 | 样例条目 | item_id |
