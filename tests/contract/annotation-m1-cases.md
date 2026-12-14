@@ -15,6 +15,6 @@
 | 关系 | I 少于两个成员、成员重复或引用不存在的关系 | HTTP 400，9002 | `AnnotationControllerTest`、`AnnotationDraftValidatorTest` |
 | 关系 | 自环、有向环或嵌套依赖环 | HTTP 400，3002 | `AnnotationDraftValidatorTest` |
 | 共享版本 | 在同一草稿上再次使用旧版本保存 | CAS 更新 0 行；冲突映射为 HTTP 409、3001，data 包含 currentVersion、updatedBy、updatedAt | `AnnotationDraftServiceTest`；完整 HTTP 写入待 M2 |
-| C 的提交视图 | 读取一条有效提交，再撤回；尝试经视图 UPDATE | 撤回后视图不再列出，提交表保留历史；视图拒绝 UPDATE | 在隔离 MySQL 8 库应用草案，用 `v_annotation_submission` 核对 |
+| C 的提交视图 | 读取一条有效提交，再撤回；尝试经视图 UPDATE | 撤回后视图不再列出，提交表保留历史；视图拒绝 UPDATE | 在隔离 MySQL 8 库应用 `schema.sql`，用 `v_annotation_submission` 核对 |
 
-C 通过 `task_id`、`doc_id`、`round_type`、`uniform_text_version` 筛选授权分配内的快照。B 对四表的草案位于 `backend/src/main/resources/db/drafts/annotation-m1.sql`，由 C 汇总至正式建库脚本。
+C 通过 `task_id`、`doc_id`、`round_type`、`uniform_text_version` 筛选授权分配内的快照。B 的四张标注表 `res_annotation_draft`、`res_annotation_proposition`、`res_annotation_relation`、`res_annotation_submission` 与视图 `v_annotation_submission` 已合入 `backend/src/main/resources/db/schema.sql`，不再保留独立草案文件。

@@ -1829,8 +1829,8 @@ components:
         code: {type: string, minLength: 1, maxLength: 32}
         segmentId: {type: string, minLength: 1, maxLength: 64, pattern: '^[A-Za-z0-9_-]+$'}
         text: {type: string}
-        labelCode: {type: string, nullable: true, maxLength: 32}
-        subLabelCode: {type: string, nullable: true, maxLength: 32}
+        labelCode: {type: string, nullable: true, maxLength: 8}
+        subLabelCode: {type: string, nullable: true, maxLength: 8}
       required: [id, code, segmentId, text, labelCode, subLabelCode]
       description: id 为版本内稳定引用，code 为展示编号；草稿允许标签为空。标签从任务快照获取。
     AnnotationRef:
