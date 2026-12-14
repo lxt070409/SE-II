@@ -1,0 +1,61 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<!DOCTYPE mapper PUBLIC "-//mybatis.org//DTD Mapper 3.0//EN" "http://mybatis.org/dtd/mybatis-3-mapper.dtd">
+<mapper namespace="com.xilitai.task.mapper.AssignmentMapper">
+
+  <sql id="AssignmentColumns">
+    a.assignment_id, a.task_id, a.doc_id, a.assignee_id, u.display_name AS assignee_name,
+    a.assignment_role, a.status, a.assigned_by, a.assigned_at, a.revoked_at, a.created_at, a.updated_at
+  </sql>
+
+  <sql id="AssignmentFrom">
+    FROM res_assignment a LEFT JOIN sys_user u ON u.user_id = a.assignee_id
+  </sql>
+
+  <select id="listByTask" resultType="com.xilitai.task.model.Assignment">
+    SELECT <include refid="AssignmentColumns"/> <include refid="AssignmentFrom"/>
+    WHERE a.task_id = #{taskId} AND a.status = 'ACTIVE'
+      <if test="docId != null">AND a.doc_id = #{docId}</if>
+    ORDER BY a.doc_id ASC, FIELD(a.assignment_role, 'ADJUDICATOR', 'ANNOTATOR'), a.assignment_id ASC
+  </select>
+
+  <select id="listActiveByDoc" resultType="com.xilitai.task.model.Assignment">
+    SELECT <include refid="AssignmentColumns"/> <include refid="AssignmentFrom"/>
+    WHERE a.doc_id = #{docId} AND a.status = 'ACTIVE'
+    ORDER BY FIELD(a.assignment_role, 'ADJUDICATOR', 'ANNOTATOR'), a.assignment_id ASC
+  </select>
+
+  <select id="findById" resultType="com.xilitai.task.model.Assignment">
+    SELECT <include refid="AssignmentColumns"/> <include refid="AssignmentFrom"/>
+    WHERE a.assignment_id = #{assignmentId}
+  </select>
+
+  <select id="findByDocAndAssignee" resultType="com.xilitai.task.model.Assignment">
+    SELECT <include refid="AssignmentColumns"/> <include refid="AssignmentFrom"/>
+    WHERE a.doc_id = #{docId} AND a.assignee_id = #{assigneeId} AND a.assignment_role = #{assignmentRole}
+    LIMIT 1
+  </select>
+
+  <insert id="upsert" parameterType="com.xilitai.task.model.Assignment">
+    INSERT INTO res_assignment (task_id, doc_id, assignee_id, assignment_role, status, assigned_by, assigned_at)
+    VALUES (#{taskId}, #{docId}, #{assigneeId}, #{assignmentRole}, 'ACTIVE', #{assignedBy}, CURRENT_TIMESTAMP(3))
+    ON DUPLICATE KEY UPDATE
+      status = 'ACTIVE',
+      revoked_at = NULL,
+      assigned_by = VALUES(assigned_by),
+      assigned_at = CURRENT_TIMESTAMP(3),
+      updated_at = CURRENT_TIMESTAMP(3)
+  </insert>
+
+  <update id="revokeById">
+    UPDATE res_assignment
+    SET status = 'REVOKED', revoked_at = CURRENT_TIMESTAMP(3), updated_at = CURRENT_TIMESTAMP(3)
+    WHERE assignment_id = #{assignmentId} AND status = 'ACTIVE'
+  </update>
+
+  <update id="updateAssignee">
+    UPDATE res_assignment
+    SET assignee_id = #{assigneeId}, assignment_role = #{assignmentRole},
+        assigned_at = CURRENT_TIMESTAMP(3), updated_at = CURRENT_TIMESTAMP(3)
+    WHERE assignment_id = #{assignmentId} AND status = 'ACTIVE'
+  </update>
+</mapper>

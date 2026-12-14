@@ -20,6 +20,10 @@ spring:
   sql:
     init:
       mode: never
+  servlet:
+    multipart:
+      max-file-size: 25MB
+      max-request-size: 30MB
   mvc:
     throw-exception-if-no-handler-found: true
   web:
@@ -36,3 +40,11 @@ logging:
   level:
     root: INFO
     com.xilitai: INFO
+
+xilitai:
+  auth:
+    mock-token-enabled: ${AUTH_MOCK_TOKEN_ENABLED:true}
+  upload:
+    max-file-size: 20971520
+  storage:
+    raw-dir: ${RAW_STORAGE_DIR:./data/uploads}

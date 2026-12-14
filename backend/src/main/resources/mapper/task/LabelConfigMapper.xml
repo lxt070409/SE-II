@@ -1,0 +1,31 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<!DOCTYPE mapper PUBLIC "-//mybatis.org//DTD Mapper 3.0//EN" "http://mybatis.org/dtd/mybatis-3-mapper.dtd">
+<mapper namespace="com.xilitai.task.mapper.LabelConfigMapper">
+
+  <select id="listByTask" resultType="com.xilitai.task.model.LabelConfig">
+    SELECT label_config_id, task_id, code, display_name, level, parent_code, category, sort_no, active,
+           frozen_at, created_at, updated_at
+    FROM res_label_config
+    WHERE task_id = #{taskId} AND active = 1
+    ORDER BY level ASC, sort_no ASC, label_config_id ASC
+  </select>
+
+  <delete id="deleteByTask">
+    DELETE FROM res_label_config WHERE task_id = #{taskId} AND frozen_at IS NULL
+  </delete>
+
+  <insert id="batchInsert">
+    INSERT INTO res_label_config (task_id, code, display_name, level, parent_code, category, sort_no, active, frozen_at)
+    VALUES
+    <foreach collection="items" item="item" separator=",">
+      (#{item.taskId}, #{item.code}, #{item.displayName}, #{item.level}, #{item.parentCode},
+       #{item.category}, #{item.sortNo}, 1, NULL)
+    </foreach>
+  </insert>
+
+  <update id="freezeByTask">
+    UPDATE res_label_config
+    SET frozen_at = CURRENT_TIMESTAMP(3), updated_at = CURRENT_TIMESTAMP(3)
+    WHERE task_id = #{taskId} AND frozen_at IS NULL
+  </update>
+</mapper>

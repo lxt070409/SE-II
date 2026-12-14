@@ -1,0 +1,94 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<!DOCTYPE mapper PUBLIC "-//mybatis.org//DTD Mapper 3.0//EN" "http://mybatis.org/dtd/mybatis-3-mapper.dtd">
+<mapper namespace="com.xilitai.task.mapper.DocumentMapper">
+
+  <sql id="DocColumns">
+    d.doc_id, d.task_id, d.case_no, d.cause, d.court, d.doc_version, d.text_fingerprint, d.source_format,
+    d.raw_file_name, d.raw_file_path, d.file_size, d.text_snapshot, d.extract_status, d.char_start, d.char_end,
+    d.extract_confidence, d.extract_message, d.finalized_at, d.created_by, d.created_at, d.updated_at
+  </sql>
+
+  <insert id="insert" parameterType="com.xilitai.task.model.DocumentRecord" useGeneratedKeys="true" keyProperty="docId">
+    INSERT INTO res_document (task_id, case_no, cause, court, doc_version, text_fingerprint, source_format,
+                              raw_file_name, raw_file_path, file_size, text_snapshot, extract_status,
+                              char_start, char_end, extract_confidence, extract_message, finalized_at, created_by)
+    VALUES (#{taskId}, #{caseNo}, #{cause}, #{court}, #{docVersion}, #{textFingerprint}, #{sourceFormat},
+            #{rawFileName}, #{rawFilePath}, #{fileSize}, #{textSnapshot}, #{extractStatus},
+            #{charStart}, #{charEnd}, #{extractConfidence}, #{extractMessage}, #{finalizedAt}, #{createdBy})
+  </insert>
+
+  <update id="updateExtract" parameterType="com.xilitai.task.model.DocumentRecord">
+    UPDATE res_document
+    SET text_snapshot = #{textSnapshot},
+        text_fingerprint = #{textFingerprint},
+        extract_status = #{extractStatus},
+        char_start = #{charStart},
+        char_end = #{charEnd},
+        extract_confidence = #{extractConfidence},
+        extract_message = #{extractMessage},
+        finalized_at = #{finalizedAt},
+        updated_at = CURRENT_TIMESTAMP(3)
+    WHERE doc_id = #{docId}
+  </update>
+
+  <select id="findById" resultType="com.xilitai.task.model.DocumentRecord">
+    SELECT <include refid="DocColumns"/> FROM res_document d WHERE d.doc_id = #{docId}
+  </select>
+
+  <select id="findByTaskAndId" resultType="com.xilitai.task.model.DocumentRecord">
+    SELECT <include refid="DocColumns"/> FROM res_document d
+    WHERE d.task_id = #{taskId} AND d.doc_id = #{docId}
+  </select>
+
+  <sql id="DocTaskFilter">
+    WHERE d.task_id = #{taskId}
+    <if test="extractStatus != null and extractStatus != ''">AND d.extract_status = #{extractStatus}</if>
+    <if test="keyword != null and keyword != ''">
+      AND (d.case_no LIKE CONCAT('%', #{keyword}, '%')
+        OR d.raw_file_name LIKE CONCAT('%', #{keyword}, '%')
+        OR d.court LIKE CONCAT('%', #{keyword}, '%')
+        OR d.cause LIKE CONCAT('%', #{keyword}, '%'))
+    </if>
+  </sql>
+
+  <select id="listByTask" resultType="com.xilitai.task.model.DocumentRecord">
+    SELECT <include refid="DocColumns"/> FROM res_document d
+    <include refid="DocTaskFilter"/>
+    ORDER BY d.doc_id ASC
+    LIMIT #{offset}, #{size}
+  </select>
+
+  <select id="countByTask" resultType="long">
+    SELECT COUNT(*) FROM res_document d
+    <include refid="DocTaskFilter"/>
+  </select>
+
+  <select id="listAllByTask" resultType="com.xilitai.task.model.DocumentRecord">
+    SELECT <include refid="DocColumns"/> FROM res_document d
+    WHERE d.task_id = #{taskId}
+    ORDER BY d.doc_id ASC
+  </select>
+
+  <select id="listMine" resultType="com.xilitai.task.model.DocumentRecord">
+    SELECT <include refid="DocColumns"/> FROM res_document d
+    JOIN res_assignment a ON a.doc_id = d.doc_id AND a.task_id = d.task_id
+    WHERE a.assignee_id = #{userId} AND a.assignment_role = 'ANNOTATOR' AND a.status = 'ACTIVE'
+      AND d.extract_status = 'CONFIRMED'
+      <if test="taskId != null">AND d.task_id = #{taskId}</if>
+    ORDER BY d.task_id DESC, d.doc_id ASC
+    LIMIT #{offset}, #{size}
+  </select>
+
+  <select id="countMine" resultType="long">
+    SELECT COUNT(*) FROM res_document d
+    JOIN res_assignment a ON a.doc_id = d.doc_id AND a.task_id = d.task_id
+    WHERE a.assignee_id = #{userId} AND a.assignment_role = 'ANNOTATOR' AND a.status = 'ACTIVE'
+      AND d.extract_status = 'CONFIRMED'
+      <if test="taskId != null">AND d.task_id = #{taskId}</if>
+  </select>
+
+  <select id="countByCaseVersion" resultType="long">
+    SELECT COUNT(*) FROM res_document
+    WHERE task_id = #{taskId} AND case_no = #{caseNo} AND doc_version = #{docVersion}
+  </select>
+</mapper>

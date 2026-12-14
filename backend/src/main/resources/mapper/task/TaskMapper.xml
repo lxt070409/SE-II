@@ -1,0 +1,103 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<!DOCTYPE mapper PUBLIC "-//mybatis.org//DTD Mapper 3.0//EN" "http://mybatis.org/dtd/mybatis-3-mapper.dtd">
+<mapper namespace="com.xilitai.task.mapper.TaskMapper">
+
+  <sql id="TaskColumns">
+    t.task_id, t.task_no, t.title, t.cause, t.description, t.status, t.guide_version, t.label_snapshot,
+    t.start_at, t.end_at, t.published_at, t.created_by, t.created_at, t.updated_at,
+    (SELECT COUNT(*) FROM res_document d WHERE d.task_id = t.task_id) AS document_count,
+    (SELECT COUNT(*) FROM res_document d WHERE d.task_id = t.task_id AND d.extract_status = 'CONFIRMED') AS confirmed_document_count,
+    (SELECT COUNT(DISTINCT a.assignee_id) FROM res_assignment a WHERE a.task_id = t.task_id
+       AND a.assignment_role = 'ANNOTATOR' AND a.status = 'ACTIVE') AS annotator_count
+  </sql>
+
+  <sql id="TaskFilter">
+    <where>
+      <if test="status != null and status != ''">AND t.status = #{status}</if>
+      <if test="cause != null and cause != ''">AND t.cause = #{cause}</if>
+      <if test="keyword != null and keyword != ''">
+        AND (t.title LIKE CONCAT('%', #{keyword}, '%')
+          OR t.task_no LIKE CONCAT('%', #{keyword}, '%')
+          OR t.cause LIKE CONCAT('%', #{keyword}, '%'))
+      </if>
+    </where>
+  </sql>
+
+  <insert id="insert" parameterType="com.xilitai.task.model.Task" useGeneratedKeys="true" keyProperty="taskId">
+    INSERT INTO res_task (task_no, title, cause, description, status, guide_version, label_snapshot,
+                          start_at, end_at, published_at, created_by)
+    VALUES (#{taskNo}, #{title}, #{cause}, #{description}, #{status}, #{guideVersion}, #{labelSnapshot},
+            #{startAt}, #{endAt}, #{publishedAt}, #{createdBy})
+  </insert>
+
+  <update id="update" parameterType="com.xilitai.task.model.Task">
+    UPDATE res_task
+    <set>
+      <if test="title != null">title = #{title},</if>
+      <if test="cause != null">cause = #{cause},</if>
+      <if test="description != null">description = #{description},</if>
+      <if test="startAt != null">start_at = #{startAt},</if>
+      <if test="endAt != null">end_at = #{endAt},</if>
+      updated_at = CURRENT_TIMESTAMP(3)
+    </set>
+    WHERE task_id = #{taskId}
+  </update>
+
+  <update id="updateGuideVersion">
+    UPDATE res_task
+    SET guide_version = #{guideVersion}, updated_at = CURRENT_TIMESTAMP(3)
+    WHERE task_id = #{taskId}
+  </update>
+
+  <update id="updatePublished" parameterType="com.xilitai.task.model.Task">
+    UPDATE res_task
+    SET status = 'ACTIVE', task_no = #{taskNo}, label_snapshot = #{labelSnapshot},
+        published_at = #{publishedAt},
+        start_at = COALESCE(start_at, #{startAt}),
+        end_at = COALESCE(end_at, #{endAt}),
+        updated_at = CURRENT_TIMESTAMP(3)
+    WHERE task_id = #{taskId} AND status = 'DRAFT'
+  </update>
+
+  <select id="findById" resultType="com.xilitai.task.model.Task">
+    SELECT <include refid="TaskColumns"/> FROM res_task t WHERE t.task_id = #{taskId}
+  </select>
+
+  <select id="list" resultType="com.xilitai.task.model.Task">
+    SELECT <include refid="TaskColumns"/> FROM res_task t
+    <include refid="TaskFilter"/>
+    ORDER BY t.created_at DESC, t.task_id DESC
+    LIMIT #{offset}, #{size}
+  </select>
+
+  <select id="count" resultType="long">
+    SELECT COUNT(*) FROM res_task t
+    <include refid="TaskFilter"/>
+  </select>
+
+  <select id="listMine" resultType="com.xilitai.task.model.Task">
+    SELECT DISTINCT <include refid="TaskColumns"/> FROM res_task t
+    JOIN res_assignment a ON a.task_id = t.task_id
+    WHERE a.assignee_id = #{userId} AND a.assignment_role = 'ANNOTATOR' AND a.status = 'ACTIVE'
+      AND t.status IN ('ACTIVE', 'FROZEN', 'ARCHIVED')
+      <if test="status != null and status != ''">AND t.status = #{status}</if>
+    ORDER BY t.created_at DESC, t.task_id DESC
+    LIMIT #{offset}, #{size}
+  </select>
+
+  <select id="countMine" resultType="long">
+    SELECT COUNT(DISTINCT t.task_id) FROM res_task t
+    JOIN res_assignment a ON a.task_id = t.task_id
+    WHERE a.assignee_id = #{userId} AND a.assignment_role = 'ANNOTATOR' AND a.status = 'ACTIVE'
+      AND t.status IN ('ACTIVE', 'FROZEN', 'ARCHIVED')
+      <if test="status != null and status != ''">AND t.status = #{status}</if>
+  </select>
+
+  <select id="selectLatestTaskNo" resultType="string">
+    SELECT task_no FROM res_task
+    WHERE task_no LIKE CONCAT(#{prefix}, '%')
+    ORDER BY task_no DESC
+    LIMIT 1
+    FOR UPDATE
+  </select>
+</mapper>

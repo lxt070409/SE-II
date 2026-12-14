@@ -1,0 +1,79 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<!DOCTYPE mapper PUBLIC "-//mybatis.org//DTD Mapper 3.0//EN" "http://mybatis.org/dtd/mybatis-3-mapper.dtd">
+<mapper namespace="com.xilitai.classes.mapper.ClassMapper">
+
+  <sql id="ClassColumns">
+    c.class_id, c.class_name, c.teacher_id, u.display_name AS teacher_name, c.term, c.description, c.status,
+    (SELECT COUNT(*) FROM tch_class_member m WHERE m.class_id = c.class_id AND m.left_at IS NULL) AS member_count,
+    c.created_at, c.updated_at
+  </sql>
+
+  <sql id="ClassFrom">
+    FROM tch_class c LEFT JOIN sys_user u ON u.user_id = c.teacher_id
+  </sql>
+
+  <select id="list" resultType="com.xilitai.classes.model.ClassInfo">
+    SELECT <include refid="ClassColumns"/> <include refid="ClassFrom"/>
+    <where>
+      <if test="teacherId != null">AND c.teacher_id = #{teacherId}</if>
+      <if test="keyword != null and keyword != ''">AND c.class_name LIKE CONCAT('%', #{keyword}, '%')</if>
+    </where>
+    ORDER BY c.created_at DESC, c.class_id DESC
+    LIMIT #{offset}, #{size}
+  </select>
+
+  <select id="count" resultType="long">
+    SELECT COUNT(*) FROM tch_class c
+    <where>
+      <if test="teacherId != null">AND c.teacher_id = #{teacherId}</if>
+      <if test="keyword != null and keyword != ''">AND c.class_name LIKE CONCAT('%', #{keyword}, '%')</if>
+    </where>
+  </select>
+
+  <select id="findById" resultType="com.xilitai.classes.model.ClassInfo">
+    SELECT <include refid="ClassColumns"/> <include refid="ClassFrom"/>
+    WHERE c.class_id = #{classId}
+  </select>
+
+  <insert id="insert" parameterType="com.xilitai.classes.model.ClassInfo" useGeneratedKeys="true" keyProperty="classId">
+    INSERT INTO tch_class (class_name, teacher_id, term, description, status)
+    VALUES (#{className}, #{teacherId}, #{term}, #{description}, 'ACTIVE')
+  </insert>
+
+  <select id="listMembers" resultType="com.xilitai.classes.model.ClassMember">
+    SELECT m.member_id, m.class_id, m.student_id, u.display_name,
+           CASE WHEN m.left_at IS NULL THEN 'ACTIVE' ELSE 'LEFT' END AS status,
+           m.joined_at, m.left_at
+    FROM tch_class_member m LEFT JOIN sys_user u ON u.user_id = m.student_id
+    WHERE m.class_id = #{classId}
+    <if test="includeLeft == false">AND m.left_at IS NULL</if>
+    ORDER BY m.member_id ASC
+    LIMIT #{offset}, #{size}
+  </select>
+
+  <select id="countMembers" resultType="long">
+    SELECT COUNT(*) FROM tch_class_member m
+    WHERE m.class_id = #{classId}
+    <if test="includeLeft == false">AND m.left_at IS NULL</if>
+  </select>
+
+  <select id="findMember" resultType="com.xilitai.classes.model.ClassMember">
+    SELECT m.member_id, m.class_id, m.student_id, u.display_name,
+           CASE WHEN m.left_at IS NULL THEN 'ACTIVE' ELSE 'LEFT' END AS status,
+           m.joined_at, m.left_at
+    FROM tch_class_member m LEFT JOIN sys_user u ON u.user_id = m.student_id
+    WHERE m.class_id = #{classId} AND m.student_id = #{studentId}
+  </select>
+
+  <insert id="upsertMember">
+    INSERT INTO tch_class_member (class_id, student_id) VALUES (#{classId}, #{studentId})
+    ON DUPLICATE KEY UPDATE left_at = NULL, updated_at = CURRENT_TIMESTAMP(3)
+  </insert>
+
+  <update id="updateMemberStatus">
+    UPDATE tch_class_member
+    SET left_at = CASE WHEN #{status} = 'LEFT' THEN COALESCE(left_at, CURRENT_TIMESTAMP(3)) ELSE NULL END,
+        updated_at = CURRENT_TIMESTAMP(3)
+    WHERE class_id = #{classId} AND student_id = #{studentId}
+  </update>
+</mapper>
