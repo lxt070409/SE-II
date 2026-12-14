@@ -33,9 +33,12 @@ public enum ErrorCode {
     DOCUMENT_PARSE_FAILED(2012, HttpStatus.UNPROCESSABLE_ENTITY, "文书解析失败"),
     TASK_NO_GENERATE_FAILED(2013, HttpStatus.INTERNAL_SERVER_ERROR, "任务号生成失败"),
 
-    // 30xx 标注（B 域占位）
-    ANNOTATION_NOT_FOUND(3001, HttpStatus.NOT_FOUND, "标注不存在"),
-    ANNOTATION_STATUS_INVALID(3002, HttpStatus.CONFLICT, "标注状态不允许该操作"),
+    // 30xx 标注域
+    ANNOTATION_VERSION_CONFLICT(3001, HttpStatus.CONFLICT, "版本已更新，请刷新"),
+    ANNOTATION_CYCLE(3002, HttpStatus.BAD_REQUEST, "关系存在循环"),
+    ANNOTATION_RANGE_INVALID(3003, HttpStatus.BAD_REQUEST, "切分范围无效"),
+    ANNOTATION_SUBMISSION_INVALID(3004, HttpStatus.BAD_REQUEST, "提交校验未通过"),
+    ANNOTATION_UNAVAILABLE(3005, HttpStatus.NOT_IMPLEMENTED, "标注域业务服务尚未开放"),
 
     // 40xx 裁定（C 域占位）
     ADJUDICATION_NOT_FOUND(4001, HttpStatus.NOT_FOUND, "裁定不存在"),
