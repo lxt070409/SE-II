@@ -723,6 +723,8 @@ async function handleDebugAction(key: string): Promise<void> {
 }
 
 .wb-topbar {
+  position: relative;
+  z-index: var(--z-sticky);
   display: flex;
   flex-wrap: wrap;
   align-items: center;

@@ -127,11 +127,11 @@ const layout = computed(() => {
       id: p.id,
       code: p.code,
       label,
-      subText: p.text.length > 14 ? `${p.text.slice(0, 14)}…` : p.text,
+      subText: p.text.length > 11 ? `${p.text.slice(0, 11)}…` : p.text,
       tone: propTone(p.labelCode),
       x: 0,
       y: 0,
-      w: 146,
+      w: 156,
       h: 58,
     });
   }

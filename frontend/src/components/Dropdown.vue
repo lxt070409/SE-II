@@ -1,5 +1,5 @@
 <script setup lang="ts">
-import { onBeforeUnmount, onMounted, ref } from 'vue';
+import { nextTick, onBeforeUnmount, onMounted, ref } from 'vue';
 
 export interface DropdownItem {
   key: string;
@@ -16,7 +16,7 @@ export interface DropdownProps {
   label?: string;
 }
 
-withDefaults(defineProps<DropdownProps>(), {
+const props = withDefaults(defineProps<DropdownProps>(), {
   align: 'left',
   label: '更多操作',
 });
@@ -27,9 +27,34 @@ const emit = defineEmits<{
 
 const open = ref(false);
 const rootEl = ref<HTMLElement | null>(null);
+const menuEl = ref<HTMLElement | null>(null);
+const menuStyle = ref<Record<string, string>>({});
+
+function updatePosition(): void {
+  if (!rootEl.value) return;
+  const rect = rootEl.value.getBoundingClientRect();
+  const menuWidth = menuEl.value?.offsetWidth ?? 268;
+  const gap = 6;
+  const pad = 12;
+
+  let left = props.align === 'right' ? rect.right - menuWidth : rect.left;
+  left = Math.max(pad, Math.min(left, window.innerWidth - menuWidth - pad));
+
+  const top = rect.bottom + gap;
+  const maxHeight = Math.max(160, window.innerHeight - top - pad);
+
+  menuStyle.value = {
+    top: `${top}px`,
+    left: `${left}px`,
+    maxHeight: `${maxHeight}px`,
+  };
+}
 
 function toggle(): void {
   open.value = !open.value;
+  if (open.value) {
+    void nextTick(updatePosition);
+  }
 }
 
 function choose(item: DropdownItem): void {
@@ -41,12 +66,12 @@ function choose(item: DropdownItem): void {
 }
 
 function onDocumentClick(event: MouseEvent): void {
-  if (!open.value || !rootEl.value) {
+  if (!open.value) return;
+  const target = event.target as Node;
+  if (rootEl.value?.contains(target) || menuEl.value?.contains(target)) {
     return;
   }
-  if (!rootEl.value.contains(event.target as Node)) {
-    open.value = false;
-  }
+  open.value = false;
 }
 
 function onKeydown(event: KeyboardEvent): void {
@@ -55,14 +80,24 @@ function onKeydown(event: KeyboardEvent): void {
   }
 }
 
+function onViewportChange(): void {
+  if (open.value) {
+    updatePosition();
+  }
+}
+
 onMounted(() => {
   document.addEventListener('click', onDocumentClick);
   window.addEventListener('keydown', onKeydown);
+  window.addEventListener('resize', onViewportChange);
+  window.addEventListener('scroll', onViewportChange, true);
 });
 
 onBeforeUnmount(() => {
   document.removeEventListener('click', onDocumentClick);
   window.removeEventListener('keydown', onKeydown);
+  window.removeEventListener('resize', onViewportChange);
+  window.removeEventListener('scroll', onViewportChange, true);
 });
 </script>
 
@@ -82,28 +117,31 @@ onBeforeUnmount(() => {
       </slot>
     </div>
 
-    <div
-      v-if="open"
-      class="xl-dropdown__menu"
-      :class="`xl-dropdown__menu--${align}`"
-      role="menu"
-    >
-      <template v-for="item in items" :key="item.key">
-        <div v-if="item.divider" class="xl-dropdown__divider" role="separator" />
-        <button
-          v-else
-          type="button"
-          class="xl-dropdown__item"
-          :class="{ 'xl-dropdown__item--danger': item.danger }"
-          :disabled="item.disabled"
-          role="menuitem"
-          @click="choose(item)"
-        >
-          <span class="xl-dropdown__item-label">{{ item.label }}</span>
-          <span v-if="item.description" class="xl-dropdown__item-desc">{{ item.description }}</span>
-        </button>
-      </template>
-    </div>
+    <Teleport to="body">
+      <div
+        v-if="open"
+        ref="menuEl"
+        class="xl-dropdown__menu"
+        :style="menuStyle"
+        role="menu"
+      >
+        <template v-for="item in items" :key="item.key">
+          <div v-if="item.divider" class="xl-dropdown__divider" role="separator" />
+          <button
+            v-else
+            type="button"
+            class="xl-dropdown__item"
+            :class="{ 'xl-dropdown__item--danger': item.danger }"
+            :disabled="item.disabled"
+            role="menuitem"
+            @click="choose(item)"
+          >
+            <span class="xl-dropdown__item-label">{{ item.label }}</span>
+            <span v-if="item.description" class="xl-dropdown__item-desc">{{ item.description }}</span>
+          </button>
+        </template>
+      </div>
+    </Teleport>
   </div>
 </template>
 
@@ -119,27 +157,20 @@ onBeforeUnmount(() => {
 }
 
 .xl-dropdown__menu {
-  position: absolute;
-  top: calc(100% + 6px);
+  position: fixed;
   z-index: var(--z-dropdown);
-  min-width: 196px;
+  min-width: 268px;
+  max-width: min(320px, calc(100vw - 24px));
+  overflow-y: auto;
   padding: 6px;
   border-radius: var(--radius-md);
   border: 1px solid var(--border-glass-strong);
   background: var(--surface-glass-strong);
   backdrop-filter: blur(var(--blur-md));
   -webkit-backdrop-filter: blur(var(--blur-md));
-  box-shadow: var(--shadow-glass-md);
+  box-shadow: var(--shadow-glass-lg);
   display: grid;
   gap: 2px;
-}
-
-.xl-dropdown__menu--left {
-  left: 0;
-}
-
-.xl-dropdown__menu--right {
-  right: 0;
 }
 
 .xl-dropdown__divider {
@@ -188,5 +219,6 @@ onBeforeUnmount(() => {
 .xl-dropdown__item-desc {
   font-size: var(--text-xs);
   color: var(--text-muted);
+  line-height: 1.45;
 }
 </style>
