@@ -3,9 +3,9 @@ info:
   title: 法律论证标注与教学支持系统 API
   version: 0.1.0
   description: |
-    M0 契约 v0。M1 契约冻结前，C/D 的端点仅占位，请求/响应由各 owner 补全。
+    M1 契约冻结前，各域负责人按 x-owner 补全本域的请求和响应。
     统一前缀 /api/v1；成功 code=0；错误码分段 10xx 认证、20xx 任务、30xx 标注、40xx 裁定、50xx 教学、90xx 通用。
-    端点总数 46，其中 A 的 20 个及 B 的 10 个已有具体契约。契约唯一事实源为本文件，generated 目录只由生成命令写入。
+    端点总数 46。契约唯一事实源为本文件，generated 目录只由生成命令写入。
 servers:
   - url: /api/v1
 tags:
@@ -1824,6 +1824,12 @@ components:
             round: {$ref: '#/components/schemas/AnnotationRound'}
             version: {type: integer, format: int32, minimum: 0}
             readOnly: {type: boolean}
+            activeSubmissionId:
+              type: integer
+              format: int64
+              minimum: 1
+              nullable: true
+              description: 本人当前文书、当前轮次仍可撤回的 SUBMITTED 记录 ID。编辑中、已撤回、已进入裁定或冻结时为 null。撤回时以此值作为 submissionId，并以工作台 version 作为 expectedVersion，服务端再次校验权限、状态和版本。
             relationsEditable: {type: boolean}
             labels:
               type: array
@@ -1838,7 +1844,7 @@ components:
               type: array
               items: {$ref: '#/components/schemas/AnnotationRelation'}
           required: [taskId, docId, assignmentId, guideVersion, docVersion, uniformTextVersion, textSnapshot, charStart,
-            charEnd, round, version, readOnly, relationsEditable, labels, segments, propositions, relations]
+            charEnd, round, version, readOnly, activeSubmissionId, relationsEditable, labels, segments, propositions, relations]
           description: 仅载入当前账号获分配的草稿；关系入口以命题集合冻结为前提。图示使用返回的命题和关系。
       required: [code, message, data]
     AdjudicationQueueItem:
