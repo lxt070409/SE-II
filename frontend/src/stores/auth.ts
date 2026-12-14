@@ -7,7 +7,7 @@ export const useAuthStore = defineStore('auth', () => {
   const session = ref<Session | null>(loadSession());
   const isAuthenticated = computed(() => session.value !== null);
   const user = computed(() => session.value?.user ?? null);
-  const roles = computed<Role[]>(() => session.value?.roles ?? []);
+  const roles = computed<Role[]>(() => session.value?.user.roles ?? []);
   const activeRole = computed<Role | null>(() => session.value?.activeRole ?? null);
 
   async function login(loginName: string, password: string, roleCode?: Role): Promise<void> {
@@ -18,7 +18,7 @@ export const useAuthStore = defineStore('auth', () => {
   }
 
   function chooseRole(role: Role): void {
-    if (!session.value?.roles.includes(role)) {
+    if (!session.value?.user.roles.includes(role)) {
       return;
     }
     session.value = { ...session.value, activeRole: role };

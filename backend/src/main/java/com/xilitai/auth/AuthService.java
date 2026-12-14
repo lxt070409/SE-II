@@ -90,8 +90,7 @@ public class AuthService {
 
         AuthUser authUser = new AuthUser(user.userId(), user.loginName(), user.displayName(),
                 user.userType(), roles);
-        long ttlSeconds = 8L * 3600;
-        return new LoginResult(token, now.plusSeconds(ttlSeconds), activeRole, authUser);
+        return new LoginResult(token, now.plusSeconds(tokenProvider.ttlSeconds()), activeRole, authUser);
     }
 
     public AuthUser currentUser(long userId) {

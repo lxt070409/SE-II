@@ -57,6 +57,8 @@ class AuthServiceTest {
 
         assertThat(result.activeRole()).isEqualTo("TEACHER");
         assertThat(result.user().userId()).isEqualTo(4L);
+        assertThat(result.user().displayName()).isEqualTo("教师");
+        assertThat(result.user().userType()).isEqualTo("T");
         assertThat(result.user().roles()).containsExactly("TEACHER");
         assertThat(result.token()).isNotBlank();
         assertThat(result.expiresAt()).isNotNull();

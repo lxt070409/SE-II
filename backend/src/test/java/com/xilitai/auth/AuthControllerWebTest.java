@@ -56,8 +56,14 @@ class AuthControllerWebTest {
                         .content("{\"loginName\":\"teacher\",\"password\":\"correct-pass\"}"))
                 .andExpect(status().isOk())
                 .andExpect(jsonPath("$.code").value(0))
+                .andExpect(jsonPath("$.data.token").value("jwt.token"))
+                .andExpect(jsonPath("$.data.expiresAt").isNotEmpty())
                 .andExpect(jsonPath("$.data.activeRole").value("TEACHER"))
-                .andExpect(jsonPath("$.data.user.loginName").value("teacher"));
+                .andExpect(jsonPath("$.data.user.userId").value(4))
+                .andExpect(jsonPath("$.data.user.loginName").value("teacher"))
+                .andExpect(jsonPath("$.data.user.displayName").value("教师"))
+                .andExpect(jsonPath("$.data.user.userType").value("T"))
+                .andExpect(jsonPath("$.data.user.roles[0]").value("TEACHER"));
     }
 
     @Test
@@ -71,7 +77,10 @@ class AuthControllerWebTest {
                 .andExpect(status().isOk())
                 .andExpect(jsonPath("$.code").value(0))
                 .andExpect(jsonPath("$.data.userId").value(4))
-                .andExpect(jsonPath("$.data.loginName").value("teacher"));
+                .andExpect(jsonPath("$.data.loginName").value("teacher"))
+                .andExpect(jsonPath("$.data.displayName").value("教师"))
+                .andExpect(jsonPath("$.data.userType").value("T"))
+                .andExpect(jsonPath("$.data.roles[0]").value("TEACHER"));
     }
 
     @Test

@@ -41,6 +41,11 @@ public class JwtTokenProvider {
         this.ttl = Duration.ofHours(ttlHours);
     }
 
+    /** 令牌有效期（秒），供登录结果 expiresAt 与 token exp 保持一致。 */
+    public long ttlSeconds() {
+        return ttl.getSeconds();
+    }
+
     /** 签发令牌。 */
     public String createToken(long userId, List<String> roles, String activeRole) {
         Instant now = Instant.now();
