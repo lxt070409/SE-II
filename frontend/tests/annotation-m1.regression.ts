@@ -25,6 +25,7 @@ import { setupServer } from 'msw/node';
 import {
   getWorkbench,
   listAdjudicationQueue,
+  parseOptionalTaskId,
   savePropositions,
   saveRelations,
   saveSegments,
@@ -620,4 +621,114 @@ test('关闭偏好也不得推荐引号或括号中的非法切点', async () =>
     assert.equal(isProtectedSplitOffset(store.textSnapshot, seg.charStart), false);
   }
   assert.equal(await store.saveAllDirty(), true);
+});
+
+test('反审B1：任务 ID 筛选兼容 Vue number 输入且不抛 trim 异常', async () => {
+  assert.equal(parseOptionalTaskId(1), 1);
+  assert.equal(parseOptionalTaskId(' 2 '), 2);
+  assert.equal(parseOptionalTaskId(''), undefined);
+  assert.equal(parseOptionalTaskId(null), undefined);
+  assert.equal(parseOptionalTaskId(undefined), undefined);
+
+  const store = useAnnotationStore();
+  await store.fetchAdjudicationQueue({ page: 1, taskId: parseOptionalTaskId(1) });
+  assert.equal(store.queueError, '');
+  assert.equal(store.queueTotal, 2);
+  assert.ok(store.queueItems.every((item) => item.taskId === 1));
+});
+
+test('反审B2：冲突重放遇 501 失败时不提前改写 version 或清除 conflictInfo，防止后续静默覆盖', async () => {
+  const store = useAnnotationStore();
+  await store.loadWorkbench(1, 101);
+  assert.equal(store.version, 3);
+
+  store.updatePropositionLabelLocal('prop_2', 'GF', null);
+  simulateRemoteVersionBump(101, 1); // 远端升至 v4
+  assert.equal(await store.savePropositions(), false);
+  assert.equal(store.version, 3);
+  assert.equal(store.conflictInfo?.currentVersion, 4);
+
+  server.use(
+    http.put('/api/v1/documents/:docId/propositions', () =>
+      HttpResponse.json({ code: 3005, message: '临时不可用', data: null }, { status: 501 }),
+    { once: true }),
+  );
+  assert.equal(await store.replayDraftOnLatestVersion(), false);
+  assert.equal(store.version, 3);
+  assert.equal(store.conflictInfo?.currentVersion, 4);
+  assert.equal(store.dirty.propositions, true);
+
+  // 普通保存仍携 v3，必须继续命中 409/3001，绝不静默覆盖远端 v4
+  assert.equal(await store.savePropositions(), false);
+  assert.equal(store.saveStatus, 'conflict');
+  assert.equal(store.version, 3);
+
+  // 再次显式重放成功后升级至 v5 并清除冲突
+  assert.equal(await store.replayDraftOnLatestVersion(), true);
+  assert.equal(store.version, 5);
+  assert.equal(store.conflictInfo, null);
+  assert.equal(store.dirty.propositions, false);
+});
+
+test('反审B3：并发重复调用 withdrawLatestSubmission 受同步锁保护，首次失败不发重复请求', async () => {
+  const store = useAnnotationStore();
+  await store.loadWorkbench(1, 101);
+  assert.equal(await store.submitCurrentRound(), true);
+  const subId = store.activeSubmissionId;
+  assert.ok(subId);
+
+  let withdrawRequests = 0;
+  const onReq = ({ request }: { request: Request }) => {
+    if (request.url.endsWith('/submissions/withdraw')) withdrawRequests += 1;
+  };
+  server.events.on('request:start', onReq);
+  server.use(
+    http.post('/api/v1/documents/:docId/submissions/withdraw', () =>
+      HttpResponse.json({ code: 3005, message: '临时失败', data: null }, { status: 501 }),
+    { once: true }),
+  );
+  try {
+    const p1 = store.withdrawLatestSubmission();
+    assert.equal(store.withdrawing, true);
+    const p2 = store.withdrawLatestSubmission();
+    const [r1, r2] = await Promise.all([p1, p2]);
+    assert.equal(r1, false);
+    assert.equal(r2, false);
+    assert.equal(withdrawRequests, 1);
+    assert.equal(store.withdrawing, false);
+    assert.equal(store.readOnly, true);
+    assert.equal(store.activeSubmissionId, subId);
+
+    // 显式重试应成功撤回
+    assert.equal(await store.withdrawLatestSubmission(), true);
+    assert.equal(withdrawRequests, 2);
+    assert.equal(store.readOnly, false);
+    assert.equal(store.activeSubmissionId, null);
+  } finally {
+    server.events.removeListener('request:start', onReq);
+  }
+});
+
+test('反审边界：提取区外前缀未闭合括号不污染内部切点，且单段 rangeEnd 越界被拒绝', () => {
+  const prefix = '（头部未闭合摘要';
+  const body = '正文第一句，正文第二句。';
+  const fullText = prefix + body;
+  const rangeStart = prefix.length;
+  const rangeEnd = fullText.length;
+  const splitOffset = findRecommendedSplitOffset(
+    fullText,
+    { id: 's1', charStart: rangeStart, charEnd: rangeEnd },
+    true,
+    rangeStart,
+    rangeEnd,
+  );
+  assert.equal(splitOffset, rangeStart + '正文第一句，'.length);
+  assert.equal(isProtectedSplitOffset(fullText, rangeStart + '正文第一句，'.length, true, rangeStart, rangeEnd), false);
+
+  const overRangeErr = validateSegmentsCoverage(
+    [{ id: 's1', charStart: 0, charEnd: 100 }],
+    '短文本',
+    { rangeStart: 0, rangeEnd: 100, checkQuoteProtect: true },
+  );
+  assert.notEqual(overRangeErr, null);
 });
