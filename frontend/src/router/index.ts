@@ -7,12 +7,13 @@ const routes: RouteRecordRaw[] = [
     path: '/login',
     name: 'login',
     component: () => import('@/views/LoginView.vue'),
-    meta: { public: true },
+    meta: { public: true, title: '登录 · 析理台' },
   },
   {
     path: '/',
     name: 'home',
     component: () => import('@/views/HomeView.vue'),
+    meta: { title: '工作台首页 · 析理台' },
   },
   {
     path: '/admin/tasks',
@@ -33,10 +34,34 @@ const routes: RouteRecordRaw[] = [
     meta: { title: '班级与成员', roles: ['ADMIN'] },
   },
   {
+    path: '/workbench',
+    name: 'workbench',
+    component: () => import('@/views/workbench/WorkbenchPlaceholderView.vue'),
+    meta: { title: '标注工作台', roles: ['ANNOTATOR'] },
+  },
+  {
+    path: '/workbench/documents/:docId',
+    name: 'workbench-document',
+    component: () => import('@/views/workbench/WorkbenchPlaceholderView.vue'),
+    meta: { title: '文书标注工作台', roles: ['ANNOTATOR'] },
+  },
+  {
+    path: '/adjudication',
+    name: 'adjudication',
+    component: () => import('@/views/adjudication/AdjudicationPlaceholderView.vue'),
+    meta: { title: '待裁定清单', roles: ['ADJUDICATOR'] },
+  },
+  {
+    path: '/adjudication/:docId',
+    name: 'adjudication-document',
+    component: () => import('@/views/adjudication/AdjudicationPlaceholderView.vue'),
+    meta: { title: '文书冲突裁定', roles: ['ADJUDICATOR'] },
+  },
+  {
     path: '/:pathMatch(.*)*',
     name: 'not-found',
     component: () => import('@/views/NotFoundView.vue'),
-    meta: { public: true },
+    meta: { public: true, title: '页面不存在 · 析理台' },
   },
 ];
 
@@ -55,7 +80,7 @@ router.beforeEach((to) => {
   }
   const requiredRoles = to.meta.roles as Role[] | undefined;
   if (requiredRoles && (!auth.activeRole || !requiredRoles.includes(auth.activeRole))) {
-    return { name: 'home' };
+    return { name: 'home', query: { denied: '1' } };
   }
   return true;
 });
