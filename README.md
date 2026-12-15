@@ -68,7 +68,8 @@ SE-II/
 │     │  └─ teach/                [D] 教学域 UC-19～23 + compare/CompareStrategy（已落地）
 │     └─ resources/
 │        ├─ mapper/               [各域] MyBatis XML，按域分子目录（auth / task / user / classes / annotation / teach；adjudication / export 占位）
-│        ├─ application.yml       端口 8080、context-path /api/v1、mock 开关、上传与存储配置
+│        ├─ application.yml       端口 8080、context-path /api/v1、mock 开关、上传与存储配置（开发默认值）
+│        ├─ application-prod.yml  生产／验收 profile：`JWT_SECRET`、`DB_*`、`RAW_STORAGE_DIR` 必须注入，mock 口令通道关闭
 │        └─ db/                   [C] schema.sql（37 表 + 1 视图）+ seed.sql（无迁移脚本 / Flyway）
 ├─ contracts/
 │  ├─ openapi.yaml                [A] 契约唯一事实源（42 paths / 56 operations）
@@ -111,13 +112,14 @@ npm run dev
 - 生成客户端：`npm run api:generate` 读取 `contracts/openapi.yaml`，输出到 `frontend/src/api/generated/`（目录已在 `.gitignore` 中忽略，禁止手改）；`dev` / `build` / `typecheck` / `test` 前会经 `pre*` 脚本自动执行。
 - 本地校验：`python tests/contract/check_openapi.py`、`python tests/contract/check_error_codes.py`、`cd backend && mvn -B test`（97 tests）、`cd frontend && npm run build && npm test`（22 项）。后端测试为 JUnit 5 + Mockito（standalone MockMvc），不启动 Spring 上下文与数据库连接；`schema.sql` / `seed.sql` 仅运行期与 CI 初始化需要 MySQL 8。
 - 前端开发模式默认启用 MSW mock（`VITE_USE_MOCK` 未设为 `false` 时）；设置 `VITE_USE_MOCK=false` 后走 Vite `/api` 代理调用后端真实接口。
-- 认证当前为 JWT + mock token 双轨：正式登录签发 HS256 JWT（`jwt.secret` 至少 32 字节、`jwt.ttl-hours` 默认 8，连续 5 次登录失败锁定 15 分钟）；后端 `xilitai.auth.mock-token-enabled` 默认 `true` 时同时接受前端 MSW 签发的 `Bearer mock.<loginName>.<ts>`，生产部署应设为 `false`。
-- 演示账号（MSW 与 seed 一致，口令均不少于 8 位）：`admin / admin123`、`annotator / annotator123`、`adjudicator / adjudicator123`、`teacher / teacher123`、`student / student123`；seed 另含 `annotator2 / annotator2pass`。
+- 认证当前为 JWT + mock token 双轨：正式登录签发 HS256 JWT（`jwt.secret` 至少 32 字节、`jwt.ttl-hours` 默认 8，连续 5 次登录失败锁定 15 分钟）；后端 `xilitai.auth.mock-token-enabled` 默认 `true` 时同时接受前端 MSW 签发的 `Bearer mock.<loginName>.<ts>`。开发与 CI 用 `application.yml` 的默认值即可；**验收或对外部署用 `--spring.profiles.active=prod`**，该 profile 关闭 mock 通道且不给 `JWT_SECRET` / `DB_*` / `RAW_STORAGE_DIR` 兜底默认值（缺变量即启动失败）。生产 CORS 目前仅放行 `localhost:5173`（`common/web/WebConfig`），换域名部署需同步调整。
+- 演示账号（MSW 与 seed 同为 6 个，口令均不少于 8 位）：`admin / admin123`、`annotator / annotator123`、`adjudicator / adjudicator123`、`teacher / teacher123`、`student / student123`、`annotator2 / annotator2pass`。
+- 标注标签口径：16 个标签码及其显示名以 `seed.sql` 的 `res_label_config`、`TaskService#insertDefaultLabels` 与 `frontend/src/components/GuideDrawer.vue` 为准（SRS 表 93 / BR-B06），`frontend/src/mocks/annotationHandlers.ts` 的 `DEFAULT_LABELS` 必须与之一致；关系码固定 `S/A/J/M/I`（契约 `relType` 枚举 = `schema.sql` 的 `ck_res_relation_type`）。
 
 ## 接口契约
 
 - 统一前缀 `/api/v1`；响应体 `{code, message, data}`（成功 `code=0`），分页 `data` 为 `PageVO`。
-- 当前契约规模：42 paths / 56 operations / 56 unique operationIds，错误码 52 个（`ErrorCode` 枚举，另有 `SUCCESS(0)`）；由 `tests/contract/check_openapi.py` 与 `tests/contract/check_error_codes.py` 校验。
+- 当前契约规模：42 paths / 56 operations / 56 unique operationIds，错误码 52 个（`ErrorCode` 枚举，另有 `SUCCESS(0)`）；由 `tests/contract/check_openapi.py` 与 `tests/contract/check_error_codes.py` 校验。后端 `GET /health`（`HealthController`，认证白名单内）为运维探针，**不计入业务契约**，前端 MSW 亦按此返回。
 - 错误码分段：`10xx` 认证（1001～1005）、`20xx` 任务/用户/班级（2001～2024）、`30xx` 标注（3001～3005）、`40xx` 裁定（4001～4002）、`50xx` 教学（5001～5010）、`90xx` 通用（9001～9006）；常量集中在 `ErrorCode`，前端文案表 `frontend/src/api/errorMessages.ts` 与之逐码一致。
 - 认证：`Authorization: Bearer <token>`；JWT（HS256）claims 为 `sub`（用户 ID 字符串）、`roles`（角色码列表）、`activeRole`（本次激活角色）、`iat` / `exp`；授权按激活角色与任务/班级范围判断。认证拦截器排除路径（白名单）由 `SecurityWebConfig` 配置为 `/auth/login`、`/health`、`/error`。
 - 分页 `page` / `size`；时间统一 ISO 8601。

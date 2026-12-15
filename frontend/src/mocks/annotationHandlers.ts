@@ -65,22 +65,29 @@ const MOCK_USER_IDS: Record<string, number> = {
   adjudicator: 3,
   teacher: 4,
   student: 5,
+  annotator2: 6,
 };
 
+// 与 backend/src/main/resources/db/seed.sql 的 res_label_config、TaskService#insertDefaultLabels 及
+// GuideDrawer.vue 逐码同显示名（SRS 表 93 / BR-B06 口径）；改这里必须同步这三处，见
+// docs/decisions/2026-12-15-A-demo-accounts-and-doc-baseline.md。
 const DEFAULT_LABELS: LabelConfigItem[] = [
-  { code: 'SF', displayName: '个别事实判断', level: LabelConfigItem.level._1, parentCode: null, category: LabelConfigItem.category.PROPOSITION, sortNo: 1 },
-  { code: 'GF', displayName: '一般事实判断', level: LabelConfigItem.level._1, parentCode: null, category: LabelConfigItem.category.PROPOSITION, sortNo: 2 },
-  { code: 'SM', displayName: '个别规范判断', level: LabelConfigItem.level._1, parentCode: null, category: LabelConfigItem.category.PROPOSITION, sortNo: 3 },
-  { code: 'SM-C', displayName: '合同及合同解释', level: LabelConfigItem.level._2, parentCode: 'SM', category: LabelConfigItem.category.PROPOSITION, sortNo: 4 },
-  { code: 'GM', displayName: '一般规范判断', level: LabelConfigItem.level._1, parentCode: null, category: LabelConfigItem.category.PROPOSITION, sortNo: 5 },
-  { code: 'GM-L', displayName: '一般规范·法条', level: LabelConfigItem.level._2, parentCode: 'GM', category: LabelConfigItem.category.PROPOSITION, sortNo: 6 },
-  { code: 'GM-I', displayName: '一般规范·法理', level: LabelConfigItem.level._2, parentCode: 'GM', category: LabelConfigItem.category.PROPOSITION, sortNo: 7 },
-  { code: 'IS', displayName: '争议焦点', level: LabelConfigItem.level._1, parentCode: null, category: LabelConfigItem.category.NON_PROPOSITION, sortNo: 11 },
-  { code: 'AS', displayName: '态度声明', level: LabelConfigItem.level._1, parentCode: null, category: LabelConfigItem.category.NON_PROPOSITION, sortNo: 12 },
-  { code: 'SS', displayName: '总结性陈述', level: LabelConfigItem.level._1, parentCode: null, category: LabelConfigItem.category.NON_PROPOSITION, sortNo: 13 },
-  { code: 'JG', displayName: '判决依据', level: LabelConfigItem.level._1, parentCode: null, category: LabelConfigItem.category.NON_PROPOSITION, sortNo: 14 },
-  { code: 'JD', displayName: '判决结果', level: LabelConfigItem.level._1, parentCode: null, category: LabelConfigItem.category.NON_PROPOSITION, sortNo: 15 },
-  { code: 'Non-O', displayName: '其他非论证', level: LabelConfigItem.level._1, parentCode: null, category: LabelConfigItem.category.NON_PROPOSITION, sortNo: 16 },
+  { code: 'SF', displayName: '个别事实判断', level: LabelConfigItem.level._1, parentCode: null, category: LabelConfigItem.category.PROPOSITION, sortNo: 10 },
+  { code: 'GF', displayName: '一般事实判断', level: LabelConfigItem.level._1, parentCode: null, category: LabelConfigItem.category.PROPOSITION, sortNo: 20 },
+  { code: 'SM', displayName: '实质理由', level: LabelConfigItem.level._1, parentCode: null, category: LabelConfigItem.category.PROPOSITION, sortNo: 30 },
+  { code: 'SM-C', displayName: '合同及合同解释', level: LabelConfigItem.level._2, parentCode: 'SM', category: LabelConfigItem.category.PROPOSITION, sortNo: 31 },
+  { code: 'GM', displayName: '形式理由', level: LabelConfigItem.level._1, parentCode: null, category: LabelConfigItem.category.PROPOSITION, sortNo: 40 },
+  { code: 'GM-L', displayName: '法律条文', level: LabelConfigItem.level._2, parentCode: 'GM', category: LabelConfigItem.category.PROPOSITION, sortNo: 41 },
+  { code: 'GM-I', displayName: '法律解释', level: LabelConfigItem.level._2, parentCode: 'GM', category: LabelConfigItem.category.PROPOSITION, sortNo: 42 },
+  { code: 'GM-U', displayName: '习惯与行业惯例', level: LabelConfigItem.level._2, parentCode: 'GM', category: LabelConfigItem.category.PROPOSITION, sortNo: 43 },
+  { code: 'GM-M', displayName: '道德与价值观念', level: LabelConfigItem.level._2, parentCode: 'GM', category: LabelConfigItem.category.PROPOSITION, sortNo: 44 },
+  { code: 'GM-O', displayName: '其他', level: LabelConfigItem.level._2, parentCode: 'GM', category: LabelConfigItem.category.PROPOSITION, sortNo: 45 },
+  { code: 'IS', displayName: '争议焦点', level: LabelConfigItem.level._1, parentCode: null, category: LabelConfigItem.category.NON_PROPOSITION, sortNo: 50 },
+  { code: 'AS', displayName: '主张', level: LabelConfigItem.level._1, parentCode: null, category: LabelConfigItem.category.NON_PROPOSITION, sortNo: 51 },
+  { code: 'SS', displayName: '支持性陈述', level: LabelConfigItem.level._1, parentCode: null, category: LabelConfigItem.category.NON_PROPOSITION, sortNo: 52 },
+  { code: 'JG', displayName: '裁判结论', level: LabelConfigItem.level._1, parentCode: null, category: LabelConfigItem.category.NON_PROPOSITION, sortNo: 53 },
+  { code: 'JD', displayName: '裁判理由说明', level: LabelConfigItem.level._1, parentCode: null, category: LabelConfigItem.category.NON_PROPOSITION, sortNo: 54 },
+  { code: 'Non-O', displayName: '其他非论证单元', level: LabelConfigItem.level._1, parentCode: null, category: LabelConfigItem.category.NON_PROPOSITION, sortNo: 55 },
 ];
 
 function extractUserId(request: Request): number {
