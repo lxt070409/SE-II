@@ -3,7 +3,7 @@
 Owner：C（数据负责人·裁定成果域）
 
 - 对应 DDL：`backend/src/main/resources/db/schema.sql`（schema v1，全库 37 张表：sys_ 4 张、res_ 20 张、tch_ 13 张，另含 1 个视图 `v_annotation_submission`）
-- 设计依据：《项目设计说明书 v1.2》（文件 `项目设计说明书_v1.1.docx`）第 3 章（表 3-2 全清单、3.3 详表、3.4 不变式、3.5 索引）
+- 设计依据：《项目设计说明书》第 3 章（表 3-2 全清单、3.3 详表、3.4 不变式、3.5 索引）；当前文档版本 V1.4（文件 `项目设计说明书_v1.4.docx`，2026-12-15），本节口径自 v1.2 起对齐
 - 维护规则：新增/修改表必须先改 `schema.sql` 并重建本文件对应小节；服务层校验与数据库约束的分工见 §6
 
 ## 1. 总览
@@ -1148,11 +1148,11 @@ Owner：C（数据负责人·裁定成果域）
 
 ## 7. 与设计说明书的口径同步说明
 
-《项目设计说明书 v1.1》第 3 章曾写 CHAR(32) UUID 主键与 TINYINT 状态码；仓库既有表（A 的 M0/M1 已合入并被后端代码与契约依赖）是 BIGINT AUTO_INCREMENT 与 VARCHAR 大写代码。设计说明书 v1.2 已按本 schema 同步主键、状态代码、DATETIME(3)、表数（当时 34 张）、标签显示名、feedback_policy 正交语义、教学字段与 res_document.source_doc_id；本轮为合并 B 标注模型新增 4 张 `res_annotation_*` 表（另将 `res_segment_version` 收敛为统一切分、删除旧 `res_submission`，净增 3 张），仓库现为 37 张表，设计说明书待同步为 37 张与最终表名。v1.1 与本 schema 的原始差异及处理记录如下（未逐列展开的扩展列仍以 schema 与本字典为准）：
+《项目设计说明书 v1.1》第 3 章曾写 CHAR(32) UUID 主键与 TINYINT 状态码；仓库既有表（A 的 M0/M1 已合入并被后端代码与契约依赖）是 BIGINT AUTO_INCREMENT 与 VARCHAR 大写代码。设计说明书 v1.2 已按本 schema 同步主键、状态代码、DATETIME(3)、表数（当时 34 张）、标签显示名、feedback_policy 正交语义、教学字段与 res_document.source_doc_id；本轮为合并 B 标注模型新增 4 张 `res_annotation_*` 表（另将 `res_segment_version` 收敛为统一切分、删除旧 `res_submission`，净增 3 张），仓库现为 37 张表，设计说明书 V1.2 起已同步为 37 张表 + 1 视图与最终表名（个人切分口径在 V1.3 补齐，当前文档版本 V1.4）。v1.1 与本 schema 的原始差异及处理记录如下（未逐列展开的扩展列仍以 schema 与本字典为准）：
 
 | 项 | 设计说明书 v1.1（v1.2 已修正） | 本 schema / 仓库现状 | 处理 |
 |---|---|---|---|
-| 主键类型 | CHAR(32) UUID 去连字符 | BIGINT AUTO_INCREMENT（A 的 M0/M1 表已如此） | 沿用仓库约定；全部 37 张表统一 BIGINT（`tch_class_member` 主键为 (class_id, student_id)，`sys_user_credential` 为 user_id）；设计 v1.2 已同步，annotation 新表待同步 |
+| 主键类型 | CHAR(32) UUID 去连字符 | BIGINT AUTO_INCREMENT（A 的 M0/M1 表已如此） | 沿用仓库约定；全部 37 张表统一 BIGINT（`tch_class_member` 主键为 (class_id, student_id)，`sys_user_credential` 为 user_id）；设计 v1.2 已同步，annotation 4 张新表同批并入 |
 | 状态/枚举 | TINYINT 数字码（extract_status 0-3、submission.status 0-3 等） | VARCHAR 大写代码 + CHECK（res_task.status 等已是字符串） | 沿用仓库约定，映射见 §4 代码表；设计 v1.2 已同步为大写状态代码 |
 | 指南版本长度 | VARCHAR(16) | `res_task.guide_version` 为 VARCHAR(32) | 新增表统一 VARCHAR(32)；设计 v1.2 已同步 |
 | 字段命名 | `task_name`、`real_name`、`file_hash`、`cause` 等 | `res_task.title`、`sys_user.display_name`、`res_document.text_fingerprint`、`res_document.cause` | 保持已合入代码不动；设计 v1.2 已同步为 title/display_name/text_fingerprint/cause |
@@ -1171,7 +1171,7 @@ Owner：C（数据负责人·裁定成果域）
 | 教学 seq_no 规则 | SRS 表 85/87/88/91 与设计 v1.2 教学域约定 | 样例条目 `tch_sample_item.seq_no` 与作答条目 `tch_answer_item.seq_no` 均按 `item_type` 独立编号：命题（P）与关系（R）各自从 1 连续；`tch_answer_item` 唯一键为 `(answer_id, item_type, seq_no)`，允许同一作答内 P1 与 R1 共存；关系的 `from_seq`/`to_seq` 始终引用命题的 `seq_no` | schema、数据字典与前端生成序号一致，避免命题与关系序号互相挤占 |
 | 标签显示名 | SRS 表 93 + 用例 BR-B06 | seed、TaskService、前端指南、本字典统一为：SF 个别事实判断 / GF 一般事实判断 / SM 实质理由 / SM-C 合同及合同解释 / GM 形式理由 / GM-L 法律条文 / GM-I 法律解释 / GM-U 习惯与行业惯例 / GM-M 道德与价值观念 / GM-O 其他 / IS 争议焦点 / AS 主张 / SS 支持性陈述 / JG 裁判结论 / JD 裁判理由说明 / Non-O 其他非论证单元 | seed、TaskService、前端指南、字典与设计 v1.2 统一，消除多套命名 |
 | 班级与凭证归属 | SRS 表 72：tch_class/tch_class_member 属 SYS（REQ-ADM-005 班级归 A）；认证凭证属 D | tch_class/tch_class_member 归 A，联合主键保留 member_id UNIQUE；新增 sys_user_credential 归 D | 与分工文档和 SRS 一致 |
-| 个人切分 | UC-07/BR-B01～B04 要求各标注员独立切分并可提交 | 个人切分草稿存 `res_annotation_draft.segments_json`（共享 CAS）；`res_segment_version` 仅保留统一切分；提交快照存 `res_annotation_submission` | 采用 B 草案的工作草稿 + 不可变提交快照模型，已合入 schema；设计 v1.2 仍写个人切分在 res_segment_version，待同步 |
-| 流水表 | 设计 v1.1 为 33 张 = 业务 31 + 流水 2 | `sys_login_log` 与 `res_audit_log` 作为流水表，均只追加；设计 v1.2 为 34 张（业务 32 + 流水 2），本轮新增 `res_annotation_draft`、`res_annotation_proposition`、`res_annotation_relation`、`res_annotation_submission` 并删除 `res_submission` 后为 37 张 | 设计说明书待同步为 37 张 |
+| 个人切分 | UC-07/BR-B01～B04 要求各标注员独立切分并可提交 | 个人切分草稿存 `res_annotation_draft.segments_json`（共享 CAS）；`res_segment_version` 仅保留统一切分；提交快照存 `res_annotation_submission` | 采用 B 草案的工作草稿 + 不可变提交快照模型，已合入 schema；设计 v1.2 仍写个人切分在 res_segment_version，V1.3 已改为存 res_annotation_draft.segments_json |
+| 流水表 | 设计 v1.1 为 33 张 = 业务 31 + 流水 2 | `sys_login_log` 与 `res_audit_log` 作为流水表，均只追加；设计 v1.2 为 34 张（业务 32 + 流水 2），本轮新增 `res_annotation_draft`、`res_annotation_proposition`、`res_annotation_relation`、`res_annotation_submission` 并删除 `res_submission` 后为 37 张 | 设计说明书 V1.2 起已写为 37 张表 + 1 视图 |
 
 以下与设计说明书一致、无需改动：表前缀（sys_/res_/tch_）、无跨 owner 外键、不物理删除、CHAR 索引基准 `char_start/char_end` 0 基左闭右开、JSON 仅快照不查询、比例用 DECIMAL(5,2)、`res_freeze_snapshot` 一文书一条、`res_annotation_submission` 同轮可多次提交并保留全部历史（唯一键 `uk_res_ann_submission_version`），当前有效提交由唯一键 `uk_res_ann_submission_current` 与视图 `v_annotation_submission` 限定。

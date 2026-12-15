@@ -12,14 +12,14 @@ D 的 M1 合入（PR #28 与其后 4 个提交）与 B 的前端 M1（PR #29）�
 4. **认证口径**：由「设计目标」改为「已落地」。JWT HS256，claims 为 `sub` / `roles` / `activeRole` / `iat` / `exp`，不设 `scope` claim，任务与班级授权范围在服务层判定；与 `MockTokenAuthFilter` 双轨（`xilitai.auth.mock-token-enabled` 默认 `true`，生产设为 `false`）。退出登录黑名单与滑动续期仍为设计目标。
 5. **测试基线与门禁**：当前为契约 2 脚本、后端 17 个测试类 97 tests、前端 `npm run build`（含 `vue-tsc`）与 `npm test`（22 项标注域回归）。CI 的 Frontend job 增加 `npm test` 步骤，使 B 的回归进入合并门禁。
 6. **后端方法命名**：`operationId` 的「域.动词」由 Controller 类承载域、方法承载动词，允许省略域前缀并按 REST 惯例命名（`teach.listSamples` → `SampleController#list`、`teach.getSample` → `#detail`、`teach.getClassStats` → `StatController#stats`）；PR 评审核对「每个 operationId 有且仅有一个后端方法、路径与 HTTP 方法一致」，不要求与 operationId 字面同名。同一 operationId 因内容协商有多个实现时以动词后缀消歧（`task.importDocument` 的 multipart 与 JSON 实现分别为 `importDocument` / `importText`）。
-7. **文档基线**：《项目设计说明书》推进为 V1.3（文件 `项目设计说明书_v1.3.docx`），《项目分工与对接说明》推进为 V1.6（文件 `项目分工与对接说明_v1.6.docx`），日期 2026-12-15，两份文档与 `README.md` 互引一致。
+7. **文档基线**：《项目设计说明书》推进为 V1.3（文件 `项目设计说明书_v1.3.docx`），《项目分工与对接说明》推进为 V1.6（文件 `项目分工与对接说明_v1.6.docx`），日期 2026-12-15，两份文档与 `README.md` 互引一致。（同日第四轮随阻塞项处置再推进为 V1.4／V1.7，见「Word 交付件同步」。）
 
 ## 后续
 
 - `teach.*` 与 `auth.logout` 的响应 `data` 在契约层仍只写为 `ApiResponse`，未建模为具体 `*Response`，与命名规则不符——由 D 在 openapi v1 冻结前补齐，并同步分工说明第 11.2 章。
 - `frontend/scripts/run-tests.mjs` 直接 `import esbuild`，但 `esbuild` 未列入 `frontend/package.json` 的 `devDependencies`（当前靠 Vite 的传递依赖可解析）。由 B 显式声明版本，避免上游升级后回归跑器断裂。
 - C 域 6 个端点（`adjudication.compare` / `decide` / `freeze`、`export.create` / `get`、`quality.stats`）仍只有契约，关闭 MSW 后 B 的裁定与导出页面拿不到数据，属 M3/M4 计划内，验收演示须保持 MSW 开启。
-- ~~设计说明书主键 `CHAR(32)` 与契约 `int64` 的口径差（2026-12-14 记录遗留）仍待 C 定 schema。~~ **已消解**：`schema.sql` 实测 113 个 `bigint` 标识列、0 个 `CHAR(32)`，即 C 已按契约 `int64` 落地；剩余动作是把《项目设计说明书》里的 `CHAR(32)` 表述改为 `BIGINT`（A 侧文档，见「M1 冲突处置」第 5 条）。
+- ~~设计说明书主键 `CHAR(32)` 与契约 `int64` 的口径差（2026-12-14 记录遗留）仍待 C 定 schema。~~ **已消解**：`schema.sql` 实测 113 个 `bigint` 标识列、0 个 `CHAR(32)`，即 C 已按契约 `int64` 落地；剩余动作是把《项目设计说明书》里的 `CHAR(32)` 表述改为 `BIGINT`（A 侧文档）。**已完成**：V1.4 全文 9 处命中均为 `VARCHAR(32)`，无 `CHAR(32)` 主键残留，见「Word 交付件同步」第 5 条。
 
 ## main 同步与复测（同日追加）
 
@@ -55,6 +55,15 @@ D 的 M1 合入（PR #28 与其后 4 个提交）与 B 的前端 M1（PR #29）�
 5. **不在本轮动的**：`frontend/package.json` 缺 `esbuild` 显式声明（B）、`teach.*` 与 `auth.logout` 的响应建模与 `relType` 的 Service 层白名单（D）、C 域 6 端点实现（M3/M4）、CORS 仅放行 `localhost:5173`（部署前置条件）。
 6. **基线数字变化**：后端 `mvn -B test` 由 17 类 97 tests → **18 类 107 tests（另 3 项 DB 集成用例按环境变量启用）**；契约仍是 42 paths / 56 operations / 56 operationId / 585 refs、52 错误码（本轮只加 `description` 文本，未新增 schema 或 ref）；CI 的 Contract job 由 2 个校验步骤增至 3 个，Backend job 的 `mvn -B test` 现在真跑 DB 集成测试。
 
+## Word 交付件同步（同日第四轮）
+
+1. **版本推进**：《项目设计说明书》V1.3 → **V1.4**（`项目设计说明书_v1.4.docx`），《项目分工与对接说明》V1.6 → **V1.7**（`项目分工与对接说明_v1.7.docx`）。原件不动、新版本号另落盘；共 62 处改动（设计书 34 处、分工书 28 处），每处都是「锚点断言 + 就地改」，锚点缺失或一词多义即抛错，跨 run 替换保留原有粗体前缀与字体。
+2. **同步进文档的内容**：指南版本校验由「启动时拒绝」改为服务层实现（`GuideMapper` + `TaskService`，未登记 → 400／2003，seed 登记 `GUIDE-2026.1` 与 `v1.2`）；两级验证通道（`check_mapper_sql.py` 静态校验 + 门控 `SchemaConsistencyIT` 真库断言）及其在 CI 的位置；JSON 列读写约定；范围鉴权入口 `AssignmentService#requireActiveAssignment` 与错误码复用口径；`application-prod.yml` 的生产口径（密钥与数据源无兜底、mock 令牌通道固定 false）；`GET /health` 属运维探针不计入 42 paths／56 operations；测试基线 17 类 97 tests → **18 类 107 tests ＋ 3 项门控 DB 集成用例**、校验脚本 2 个 → 3 个；`AnnotationDraftMapper` 的 `segment_version` → `res_annotation_draft`。
+3. **过期口径清理**：正文与状态表中的「17 个测试类 97 tests」「契约 2 脚本」「不存在则拒绝启动」「生产部署应设为 false」等旧表述全部改为当前口径（设计书 P130／P230／P242／P295／P308／P429／P439／P550／P567／P584／P586／P602／P603／P624—P627、表 1-3 实现状态行与新增「验证通道」行、表 9-10 JSON 约定、表 12-1、表 13-2、附录修订记录 V1.4 行；分工书 P1／P44／P45／P46／P106／P110／P114／P115、表 0-7、表 1-4、表 4-1、表 4-2、表 6-2、表 6-4、表 7-3、表 8-1、表 9-2、表 10-1、表 10-5）。复核脚本 `out/scan_stale_docs.py` 的剩余命中均为留档：附录修订记录的 V1.2／V1.3 历史行（当时的 51 端点／44 码、97 tests）与本轮新增的缺陷描述行（曾误写 `segment_version`）。
+4. **顺带修正仓库内指向 Word 的引用**：`README.md` 版本行推进为「分工 v1.7 · 设计 V1.4」；`docs/data-dictionary.md`（owner 是 C）只改设计依据的版本指针与三处「待同步」结论——按设计书修订记录核实为：37 张表 + 1 视图与 BIGINT 主键在 **V1.2** 已同步，个人切分存 `res_annotation_draft.segments_json` 的口径在 **V1.3** 补齐；未改 C 的任何表义描述。
+5. **关闭遗留待办**：「后续」一节里「把《项目设计说明书》的 `CHAR(32)` 表述改为 `BIGINT`」经复核已完成——V1.4 全文 9 处命中均为 `VARCHAR(32)`，无 `CHAR(32)` 主键残留。
+6. **证据（仓库外 `C:/Users/24569/SEII_project/out/`）**：改动脚本 `revise_docs_v14_v17.py`、逐处清单 `doc_changes.txt`、扫描 `scan_stale_docs.py`、纯文本差异 `design_v13_v14_diff.txt`（+44 −29 行）与 `division_v16_v17_diff.txt`（+20 −20 行）。脚本从旧版复制后重放，重复执行得到同样的 62 处与同样的差异行数（已复验两次）。
+
 ## 修订文件（按轮次）
 
 - 第一轮（口径基线与跑器）：
@@ -69,5 +78,6 @@ D 的 M1 合入（PR #28 与其后 4 个提交）与 B 的前端 M1（PR #29）�
   - 新增 `backend/src/main/java/com/xilitai/task/mapper/GuideMapper.java` 与 `backend/src/main/resources/mapper/task/GuideMapper.xml`；`backend/src/main/java/com/xilitai/task/service/TaskService.java`（构造参数 + `requireGuideRegistered`，两个调用点）；`backend/src/test/java/com/xilitai/task/service/TaskServiceTest.java`（guide 桩 + 2 个拦截用例）。
   - `backend/src/main/java/com/xilitai/task/service/AssignmentService.java`（新增 `requireActiveAssignment`）；新增 `backend/src/test/java/com/xilitai/task/service/AssignmentServiceTest.java`。
   - `backend/pom.xml`（surefire `includes` 补 `**/*IT.java`）；`.github/workflows/ci.yml`（Contract job 新增 SQL 校验步骤；Backend job 注入 DB 集成测试环境变量）；`contracts/openapi.yaml`（两处 `guideVersion` 的 `description`）；`backend/src/main/resources/db/seed.sql`（新增 `res_guide` 两行）；`README.md`（校验命令、测试基线、DB 验证通道、目录树与 CI 描述）。
-- 两份 Word 文档：见「文档基线」。
+- 第四轮（Word 交付件同步）：`项目设计说明书_v1.4.docx`、`项目分工与对接说明_v1.7.docx`（仓库外）；`README.md` 版本行；`docs/data-dictionary.md` 的版本指针与三处「待同步」结论。脚本与差异清单在 `C:/Users/24569/SEII_project/out/`，不入仓库。
+- 两份 Word 文档：V1.3／V1.6 见「文档基线」决定 7，V1.4／V1.7 见「Word 交付件同步」。
 - 落地位置：以上修订基线为 main（`7bd1ade`）的分支 `fix/a-baseline-align`（跑器修复 + 文档/CI/注释对齐），合入 develop 后 CI 的 `npm test` 门禁方能生效。
