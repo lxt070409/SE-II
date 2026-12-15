@@ -28,7 +28,7 @@
 | 文件解析 | 独立 `parse` 模块：TXT / DOCX / PDF / 粘贴文本 | PDF 尽力提取，不完整时返回可读原文供管理员人工修正，不阻塞任务创建 |
 | 认证 | JWT Bearer（HS256，claims：`sub` / `roles` / `activeRole` / `iat` / `exp`）+ 可配置 mock token | 角色 `ADMIN` / `ANNOTATOR` / `ADJUDICATOR` / `TEACHER` / `STUDENT`；同一账号可兼任，授权按激活角色与任务/班级范围判断；`xilitai.auth.mock-token-enabled` 默认 `true`，接受 `Bearer mock.<loginName>.<ts>`，生产部署应关闭 |
 | 契约 | `contracts/openapi.yaml` | 契约先行，唯一事实源（42 paths / 56 operations / 52 error codes）；前端客户端由 `npm run api:generate` 生成到 `frontend/src/api/generated/`（gitignored） |
-| 测试 | 当前：JUnit 5 后端单测（17 类 97 tests）+ 契约校验脚本 + 前端类型检查与构建 + 前端标注域回归（`npm test`，22 项） | 回归跑器为 `frontend/scripts/run-tests.mjs`（esbuild 打包 + `node:test`）；Vitest、CDP 回归、黑盒 24 用例、单测 ≥70% 与原型 188 项交互基线为后续里程碑目标，当前尚未落地 |
+| 测试 | 当前：JUnit 5 后端单测（18 类 107 tests）+ DB 侧集成测试 `SchemaConsistencyIT`（3 项，需 `XILITAI_DB_IT=1`，CI 已开启）+ 契约与 SQL 静态校验脚本 + 前端类型检查与构建 + 前端标注域回归（`npm test`，22 项） | 回归跑器为 `frontend/scripts/run-tests.mjs`（esbuild 打包 + `node:test`）；Vitest、CDP 回归、黑盒 24 用例、单测 ≥70% 与原型 188 项交互基线为后续里程碑目标，当前尚未落地 |
 
 ## 仓库结构
 
@@ -80,11 +80,11 @@ SE-II/
 │  ├─ decisions/                  [A] 决策记录（角色码、schema/契约对齐等）
 │  └─ placeholder-m0-d/           [D] M0 占位存档（不参与构建）
 ├─ tests/
-│  ├─ contract/                   [A] check_openapi.py / check_error_codes.py / annotation-m1-cases.md（已落地）
+│  ├─ contract/                   [A] check_openapi.py / check_error_codes.py / check_mapper_sql.py / annotation-m1-cases.md（已落地）
 │  ├─ unit/                       [各成员] 占位（.gitkeep）；当前后端单测位于 backend/src/test/
 │  ├─ integration/                [D 牵头] 占位（规划）
 │  └─ e2e/                        [D] 占位（规划：黑盒 24 用例 + CDP 188 项基线）
-├─ .github/workflows/ci.yml       [A] CI：契约校验 → 后端测试 → 前端生成客户端并构建 → 前端 npm test（22 项回归）
+├─ .github/workflows/ci.yml       [A] CI：契约与 SQL 静态校验 → 后端测试（含 mysql service 上的 DB 集成测试）→ 前端生成客户端并构建 → 前端 npm test（22 项回归）
 ├─ .gitignore
 └─ README.md
 ```
@@ -110,9 +110,10 @@ npm run dev
 ```
 
 - 生成客户端：`npm run api:generate` 读取 `contracts/openapi.yaml`，输出到 `frontend/src/api/generated/`（目录已在 `.gitignore` 中忽略，禁止手改）；`dev` / `build` / `typecheck` / `test` 前会经 `pre*` 脚本自动执行。
-- 本地校验：`python tests/contract/check_openapi.py`、`python tests/contract/check_error_codes.py`、`cd backend && mvn -B test`（97 tests）、`cd frontend && npm run build && npm test`（22 项）。后端测试为 JUnit 5 + Mockito（standalone MockMvc），不启动 Spring 上下文与数据库连接；`schema.sql` / `seed.sql` 仅运行期与 CI 初始化需要 MySQL 8。
+- 本地校验：`python tests/contract/check_openapi.py`、`python tests/contract/check_error_codes.py`、`python tests/contract/check_mapper_sql.py`、`cd backend && mvn -B test`（107 项单测；`SchemaConsistencyIT` 未设 `XILITAI_DB_IT=1` 时整类跳过）、`cd frontend && npm run build && npm test`（22 项）。后端单测为 JUnit 5 + Mockito（standalone MockMvc），不启动 Spring 上下文与数据库连接；DB 侧验证见下条。
 - 前端开发模式默认启用 MSW mock（`VITE_USE_MOCK` 未设为 `false` 时）；设置 `VITE_USE_MOCK=false` 后走 Vite `/api` 代理调用后端真实接口。
 - 认证当前为 JWT + mock token 双轨：正式登录签发 HS256 JWT（`jwt.secret` 至少 32 字节、`jwt.ttl-hours` 默认 8，连续 5 次登录失败锁定 15 分钟）；后端 `xilitai.auth.mock-token-enabled` 默认 `true` 时同时接受前端 MSW 签发的 `Bearer mock.<loginName>.<ts>`。开发与 CI 用 `application.yml` 的默认值即可；**验收或对外部署用 `--spring.profiles.active=prod`**，该 profile 关闭 mock 通道且不给 `JWT_SECRET` / `DB_*` / `RAW_STORAGE_DIR` 兜底默认值（缺变量即启动失败）。生产 CORS 目前仅放行 `localhost:5173`（`common/web/WebConfig`），换域名部署需同步调整。
+- DB 侧验证通道（M1→M2 阻塞项处置）：`backend/src/test/java/com/xilitai/persistence/SchemaConsistencyIT.java` 以 `@SpringBootTest` 真连 MySQL，校验 `AnnotationDraftMapper` 的 CAS 与锁查询打到真实表 `res_annotation_draft`、`res_guide` 的 guide_version 登记闭环、以及 `segments_json` 的 JSON 列读写。仅在 `XILITAI_DB_IT=1` 时启用，连接参数取 `backend/src/test/resources/application-test.yml`（默认对齐 CI 的 mysql service：`root/root@127.0.0.1:3306/xilitai`）；本地要跑需先导入 `schema.sql` 与 `seed.sql`，再按本机口令覆盖 `DB_PASSWORD`。CI 的 Backend job 已注入这些变量。
 - 演示账号（MSW 与 seed 同为 6 个，口令均不少于 8 位）：`admin / admin123`、`annotator / annotator123`、`adjudicator / adjudicator123`、`teacher / teacher123`、`student / student123`、`annotator2 / annotator2pass`。
 - 标注标签口径：16 个标签码及其显示名以 `seed.sql` 的 `res_label_config`、`TaskService#insertDefaultLabels` 与 `frontend/src/components/GuideDrawer.vue` 为准（SRS 表 93 / BR-B06），`frontend/src/mocks/annotationHandlers.ts` 的 `DEFAULT_LABELS` 必须与之一致；关系码固定 `S/A/J/M/I`（契约 `relType` 枚举 = `schema.sql` 的 `ck_res_relation_type`）。
 
@@ -160,11 +161,11 @@ npm run dev
 - 提交：`feat(UC-08): 命题标注保存`；PR 评审人固定为该 UC 的备份成员。
 - 节奏：每日 15 分钟站会；周三、周日晚集成窗合 `develop`，跑集成测试与冒烟；每个里程碑打 tag `M0`～`M5`。
 - 跟踪：每个 UC 一个 issue，状态为待开发/开发中/待评审/待验收/完成；阻塞超过一天升级给 A。
-- 环境：`backend/src/main/resources/db/schema.sql` + `seed.sql` 统一初始化；前端 dev 代理 `/api` → 8080；CI 跑契约校验（`check_openapi.py`、`check_error_codes.py`）、后端 `mvn test`、前端 `npm run api:generate` + `npm run build` + `npm test`（22 项标注域回归）。
+- 环境：`backend/src/main/resources/db/schema.sql` + `seed.sql` 统一初始化；前端 dev 代理 `/api` → 8080；CI 跑契约校验（`check_openapi.py`、`check_error_codes.py`、`check_mapper_sql.py`）、后端 `mvn test`（含 `XILITAI_DB_IT=1` 的 DB 集成测试）、前端 `npm run api:generate` + `npm run build` + `npm test`（22 项标注域回归）。
 
 ## 测试与验收
 
-- 白盒：后端 JUnit 5 单测（`backend/src/test/`，17 个测试类 97 tests，覆盖认证/JWT、任务、解析、教学与标注校验等）、`tests/contract/` 契约/错误码校验与前端标注域回归（`frontend/tests/annotation-m1.regression.ts`，22 项，`npm test`）已落地；各成员本域单测覆盖 ≥70% 为 M5 验收目标。
+- 白盒：后端 JUnit 5 单测（`backend/src/test/`，18 个测试类 107 tests，覆盖认证/JWT、任务、解析、教学与标注校验等）、`tests/contract/` 契约/错误码/SQL 静态校验与前端标注域回归（`frontend/tests/annotation-m1.regression.ts`，22 项，`npm test`）已落地；各成员本域单测覆盖 ≥70% 为 M5 验收目标。
 - 黑盒：按 UC 主流程与分支写等价类/边界/判定表用例，随 PR 提交，共 24 条（`tests/e2e/` 当前仅占位，随里程碑补齐）。
 - 集成：B+C 标注→裁定交接、A+D 权限矩阵与科研/教学隔离、C+A 导出携带指南版本，结对脚本放 `tests/integration/`（当前仅占位，规划）。
 - 回归：D 维护 CDP 回归跑器（规划），按需求附录 C 反向索引逐 REQ 核对，M5 出验收报告与演示录屏。
