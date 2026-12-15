@@ -63,6 +63,11 @@ jobs:
           DB_USERNAME: root
           DB_PASSWORD: root
         run: mvn -B test
+      - name: Assert gated DB integration tests executed
+        # 收紧「job 绿＝真库断言跑过」的口径：XILITAI_DB_IT=1 时若有门控类缺报告或被 skipped 即失败
+        env:
+          XILITAI_DB_IT: "1"
+        run: python tests/contract/check_db_it_executed.py
 
   frontend:
     name: Frontend
