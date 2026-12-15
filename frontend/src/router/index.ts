@@ -54,19 +54,19 @@ const routes: RouteRecordRaw[] = [
   {
     path: '/workbench',
     name: 'workbench',
-    component: () => import('@/views/workbench/WorkbenchPlaceholderView.vue'),
+    component: () => import('@/views/workbench/WorkbenchView.vue'),
     meta: { title: '标注工作台', roles: ['ANNOTATOR'] },
   },
   {
     path: '/workbench/documents/:docId',
     name: 'workbench-document',
-    component: () => import('@/views/workbench/WorkbenchPlaceholderView.vue'),
+    component: () => import('@/views/workbench/WorkbenchView.vue'),
     meta: { title: '文书标注工作台', roles: ['ANNOTATOR'] },
   },
   {
     path: '/adjudication',
     name: 'adjudication',
-    component: () => import('@/views/adjudication/AdjudicationPlaceholderView.vue'),
+    component: () => import('@/views/adjudication/AdjudicationQueueView.vue'),
     meta: { title: '待裁定清单', roles: ['ADJUDICATOR'] },
   },
   {

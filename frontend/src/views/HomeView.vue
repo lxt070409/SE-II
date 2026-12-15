@@ -34,12 +34,14 @@ const roleShortcuts = computed(() => {
     ],
     ANNOTATOR: [
       { to: '/my-tasks', label: '我的任务与领取', tag: 'UC-06' },
-      { to: '/workbench', label: '进入标注工作台', tag: 'UC-07～11' },
-      { to: '/workbench/documents/demo-01', label: '示例文书工作台', tag: '组件联调' },
+      ...(import.meta.env.DEV && import.meta.env.VITE_USE_MOCK !== 'false' ? [
+        { to: '/workbench/documents/101?taskId=1', label: '命题轮工作台 (Doc #101)', tag: 'UC-07/08' },
+        { to: '/workbench/documents/102?taskId=1', label: '关系轮工作台 (Doc #102)', tag: 'UC-09/10' },
+      ] : []),
     ],
     ADJUDICATOR: [
       { to: '/adjudication', label: '待裁定清单', tag: 'UC-12' },
-      { to: '/adjudication/demo-01', label: '进入裁定工作区', tag: 'UC-13～16' },
+      { to: '/adjudication/101', label: '进入裁定工作区', tag: 'UC-13～16' },
     ],
     TEACHER: [
       { to: '/teach/samples', label: '标准答案样例', tag: 'UC-19' },
@@ -75,7 +77,7 @@ const deliverables = [
   {
     index: '04',
     title: '路由与角色守卫',
-    detail: 'Vue 3 + Pinia + Router + MSW 模拟登录，按激活角色隔离管理/标注/裁定入口。',
+    detail: '登录后按当前角色显示管理、标注或裁定入口。',
     state: 'M0 就绪',
   },
 ];
@@ -88,7 +90,7 @@ onMounted(async () => {
   try {
     health.value = await request<HealthData>('/health');
   } catch (error: unknown) {
-    healthError.value = error instanceof Error ? error.message : '后端尚未启动（纯前端 MSW 模式）';
+    healthError.value = error instanceof Error ? error.message : '暂时无法连接后端服务';
   } finally {
     healthLoading.value = false;
   }
@@ -199,7 +201,7 @@ function logout(): void {
         <ol class="next-list">
           <li><span>01</span>B 补齐 OpenAPI 10 个标注端点并提交 A 评审，完成契约冻结 v1</li>
           <li><span>02</span>C 汇总四域 DDL（含 B 标注 4 表），D 落地真实 JWT 认证（UC-24）</li>
-          <li><span>03</span>A 推进任务域 UC-01～06；B 完成工作台与裁定页 MSW mock 联调</li>
+          <li><span>03</span>标注员从「我的任务」进入工作台，裁定者从「待裁定清单」查看提交</li>
           <li><span>04</span>下周进入 M2/M3：切分、命题、嵌套关系、SVG 图示与两轮裁定闭环</li>
         </ol>
       </GlassCard>

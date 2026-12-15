@@ -4,6 +4,21 @@
  * tests/contract/check_error_codes.py 强制校验本表与后端 ErrorCode 的码集合与文案完全一致。
  */
 
+import {
+  AnnotationSubmissionIssue,
+  type AnnotationVersionConflict,
+} from '@/api/generated';
+import { ApiError } from './http';
+
+export type VersionConflictData = AnnotationVersionConflict['data'];
+
+const VALID_ISSUE_KINDS = new Set<string>([
+  AnnotationSubmissionIssue.kind.SEGMENT,
+  AnnotationSubmissionIssue.kind.PROPOSITION,
+  AnnotationSubmissionIssue.kind.RELATION,
+  AnnotationSubmissionIssue.kind.DOCUMENT,
+]);
+
 export const ERROR_CODE_MESSAGES: Record<number, string> = {
   // 10xx 认证与权限
   1001: '未认证或会话已过期',
@@ -77,6 +92,51 @@ export function getErrorMessage(code: number | undefined, fallback = '操作失�
   return fallback;
 }
 
-export function isVersionConflict(code: number | undefined): boolean {
-  return code === 3001;
+export function isVersionConflict(error: unknown): error is ApiError {
+  return error instanceof ApiError && error.status === 409 && error.code === 3001;
+}
+
+export function extractVersionConflict(error: unknown): VersionConflictData | null {
+  if (!isVersionConflict(error) || !error.data || typeof error.data !== 'object') {
+    return null;
+  }
+  const raw = error.data as Partial<VersionConflictData>;
+  const validVersion =
+    typeof raw.currentVersion === 'number' &&
+    Number.isInteger(raw.currentVersion) &&
+    raw.currentVersion >= 0;
+  const validUpdater =
+    typeof raw.updatedBy === 'number' &&
+    Number.isInteger(raw.updatedBy) &&
+    raw.updatedBy >= 1;
+  const validTime = typeof raw.updatedAt === 'string' && raw.updatedAt.trim().length > 0;
+  if (!validVersion || !validUpdater || !validTime) {
+    return null;
+  }
+  return {
+    currentVersion: raw.currentVersion!,
+    updatedBy: raw.updatedBy!,
+    updatedAt: raw.updatedAt!,
+  };
+}
+
+export function extractSubmissionIssues(error: unknown): AnnotationSubmissionIssue[] {
+  if (!(error instanceof ApiError) || error.status !== 400 || error.code !== 3004) {
+    return [];
+  }
+  if (!error.data || typeof error.data !== 'object') {
+    return [];
+  }
+  const raw = error.data as { issues?: unknown };
+  if (!Array.isArray(raw.issues)) {
+    return [];
+  }
+  return raw.issues.filter((item): item is AnnotationSubmissionIssue => {
+    if (!item || typeof item !== 'object') return false;
+    const candidate = item as Partial<AnnotationSubmissionIssue>;
+    const validKind = typeof candidate.kind === 'string' && VALID_ISSUE_KINDS.has(candidate.kind);
+    const validId = candidate.id === null || (typeof candidate.id === 'string' && candidate.id.length > 0);
+    const validMsg = typeof candidate.message === 'string' && candidate.message.trim().length > 0;
+    return validKind && validId && validMsg;
+  });
 }

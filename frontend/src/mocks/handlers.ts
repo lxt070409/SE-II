@@ -1,6 +1,7 @@
 import { HttpResponse, delay, http } from 'msw';
 import type { Role } from '@/auth/session';
 import type { LoginResult } from '@/api/auth';
+import { annotationHandlers } from './annotationHandlers';
 
 interface Account {
   id: number;
@@ -113,4 +114,6 @@ export const handlers = [
       }),
     );
   }),
+
+  ...annotationHandlers,
 ];
