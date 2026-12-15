@@ -1,6 +1,6 @@
 # 法律论证标注与教学支持系统 · 析理台
 
-软件工程与计算 II · 项目分工与对接说明 v1.5（2026-12-14）
+软件工程与计算 II · 项目分工与对接说明 v1.6（2026-12-15）
 
 面向法学论证教学与研究的标注平台：管理员创建任务、导入文书并确认提取结果；标注员把文书切分为片段、标注命题与关系、绘制论证图示并提交；裁定者对多轮标注做比对、逐条裁定并冻结定稿；成果侧导出数据与质量统计。教学侧用标准答案组织练习、自动比对并给出一致率与班级学情，教学数据与科研标注库相互隔离。
 
@@ -28,27 +28,29 @@
 | 文件解析 | 独立 `parse` 模块：TXT / DOCX / PDF / 粘贴文本 | PDF 尽力提取，不完整时返回可读原文供管理员人工修正，不阻塞任务创建 |
 | 认证 | JWT Bearer（HS256，claims：`sub` / `roles` / `activeRole` / `iat` / `exp`）+ 可配置 mock token | 角色 `ADMIN` / `ANNOTATOR` / `ADJUDICATOR` / `TEACHER` / `STUDENT`；同一账号可兼任，授权按激活角色与任务/班级范围判断；`xilitai.auth.mock-token-enabled` 默认 `true`，接受 `Bearer mock.<loginName>.<ts>`，生产部署应关闭 |
 | 契约 | `contracts/openapi.yaml` | 契约先行，唯一事实源（42 paths / 56 operations / 52 error codes）；前端客户端由 `npm run api:generate` 生成到 `frontend/src/api/generated/`（gitignored） |
-| 测试 | 当前：JUnit 5 后端单测 + 契约校验脚本 + 前端类型检查与构建 | Vitest、CDP 回归、黑盒 24 用例、单测 ≥70% 与原型 188 项交互基线为后续里程碑目标，当前尚未落地 |
+| 测试 | 当前：JUnit 5 后端单测（17 类 97 tests）+ 契约校验脚本 + 前端类型检查与构建 + 前端标注域回归（`npm test`，22 项） | 回归跑器为 `frontend/scripts/run-tests.mjs`（esbuild 打包 + `node:test`）；Vitest、CDP 回归、黑盒 24 用例、单测 ≥70% 与原型 188 项交互基线为后续里程碑目标，当前尚未落地 |
 
 ## 仓库结构
 
-第 12 章的 `xilitai/` 即本仓库根目录；方括号内为目录 Owner，路径同时作为 CODEOWNERS 条目。括号内落地状态以 2026-12-14 仓库现状为准。
+第 12 章的 `xilitai/` 即本仓库根目录；方括号内为目录 Owner，路径同时作为 CODEOWNERS 条目。括号内落地状态以 2026-12-15 仓库现状为准。
 
 ```text
 SE-II/
 ├─ frontend/                      [B] Vue 3.5 + TypeScript + Vite 7
-│  ├─ src/api/                    [各域] http.ts / auth.ts / admin.ts / teach.ts / errorMessages.ts + generated/（生成客户端，gitignored）
+│  ├─ src/api/                    [各域] http.ts / auth.ts / admin.ts / teach.ts / annotation.ts / errorMessages.ts + generated/（生成客户端，gitignored）
 │  ├─ src/auth/                   [D] 会话模型 session.ts
 │  ├─ src/styles/                 [B] tokens.css / base.css
-│  ├─ src/components/             [B] GlassCard / Drawer / Modal / Dropdown / Tooltip / ToastHost / SegTools / GuideDrawer
-│  │  └─ diagram/                 [B] SVG 论证图示类型定义 types.ts（渲染待 M2 落地）
-│  ├─ src/mocks/                  [B] MSW mock：browser.ts / handlers.ts
-│  ├─ src/stores/                 [各域] Pinia：auth.ts（D）；其余域 store 待落地
-│  ├─ src/router/                 [B] 路由与角色守卫（消费 D 认证）
+│  ├─ src/components/             [B] GlassCard / Drawer / Modal / Dropdown / Tooltip / ToastHost / SegTools / GuideDrawer / useToast
+│  │  └─ diagram/                 [B] ArgumentDiagram.vue（SVG 论证图示，配 utils/diagramLayout.ts 纯函数布局）+ types.ts
+│  ├─ src/utils/                  [B] segmentation.ts / relationGraph.ts / draftIntegrity.ts / diagramLayout.ts
+│  ├─ src/mocks/                  [B] MSW mock：browser.ts / handlers.ts / annotationHandlers.ts / annotationMockBridge.ts
+│  ├─ src/stores/                 [各域] Pinia：auth.ts（D）、annotation.ts（B，工作台草稿与冲突态）
+│  ├─ src/router/                 [B] 路由与角色守卫（20 条路由记录，含 /teach 6 个子路由）
+│  ├─ tests/ · scripts/           [B] annotation-m1.regression.ts（22 项标注域回归）、run-tests.mjs
 │  └─ src/views/
 │     ├─ admin/                   [A] TaskListView / TaskWizardView / TaskDetailView / UserAdminView / ClassAdminView（已落地）
-│     ├─ workbench/               [B] WorkbenchPlaceholderView（占位，M2 落地 UC-07～12）
-│     ├─ adjudication/            [B] AdjudicationPlaceholderView（占位，M3 落地 UC-13～16）
+│     ├─ workbench/               [B] WorkbenchView（UC-07～12，已落地，MSW mock 先行）+ WorkbenchDevMenu；WorkbenchPlaceholderView 未挂路由
+│     ├─ adjudication/            [B] AdjudicationQueueView（待裁定清单，已落地）；AdjudicationPlaceholderView（/adjudication/:docId，M3）
 │     └─ teach/                   [D] SampleList / SampleDetail / SampleNew / ExerciseList / ExerciseDetail / StatView + TeachLayout
 ├─ backend/                       Spring Boot 3.5.6（Java 17），包根 com.xilitai
 │  └─ src/main/
@@ -81,7 +83,7 @@ SE-II/
 │  ├─ unit/                       [各成员] 占位（.gitkeep）；当前后端单测位于 backend/src/test/
 │  ├─ integration/                [D 牵头] 占位（规划）
 │  └─ e2e/                        [D] 占位（规划：黑盒 24 用例 + CDP 188 项基线）
-├─ .github/workflows/ci.yml       [A] CI：契约校验 → 后端测试 → 前端生成客户端并构建
+├─ .github/workflows/ci.yml       [A] CI：契约校验 → 后端测试 → 前端生成客户端并构建 → 前端 npm test（22 项回归）
 ├─ .gitignore
 └─ README.md
 ```
@@ -106,7 +108,8 @@ npm ci
 npm run dev
 ```
 
-- 生成客户端：`npm run api:generate` 读取 `contracts/openapi.yaml`，输出到 `frontend/src/api/generated/`（目录已在 `.gitignore` 中忽略，禁止手改）；`dev` / `build` / `typecheck` 前会经 `pre*` 脚本自动执行。
+- 生成客户端：`npm run api:generate` 读取 `contracts/openapi.yaml`，输出到 `frontend/src/api/generated/`（目录已在 `.gitignore` 中忽略，禁止手改）；`dev` / `build` / `typecheck` / `test` 前会经 `pre*` 脚本自动执行。
+- 本地校验：`python tests/contract/check_openapi.py`、`python tests/contract/check_error_codes.py`、`cd backend && mvn -B test`（97 tests）、`cd frontend && npm run build && npm test`（22 项）。后端测试为 JUnit 5 + Mockito（standalone MockMvc），不启动 Spring 上下文与数据库连接；`schema.sql` / `seed.sql` 仅运行期与 CI 初始化需要 MySQL 8。
 - 前端开发模式默认启用 MSW mock（`VITE_USE_MOCK` 未设为 `false` 时）；设置 `VITE_USE_MOCK=false` 后走 Vite `/api` 代理调用后端真实接口。
 - 认证当前为 JWT + mock token 双轨：正式登录签发 HS256 JWT（`jwt.secret` 至少 32 字节、`jwt.ttl-hours` 默认 8，连续 5 次登录失败锁定 15 分钟）；后端 `xilitai.auth.mock-token-enabled` 默认 `true` 时同时接受前端 MSW 签发的 `Bearer mock.<loginName>.<ts>`，生产部署应设为 `false`。
 - 演示账号（MSW 与 seed 一致，口令均不少于 8 位）：`admin / admin123`、`annotator / annotator123`、`adjudicator / adjudicator123`、`teacher / teacher123`、`student / student123`；seed 另含 `annotator2 / annotator2pass`。
@@ -118,7 +121,7 @@ npm run dev
 - 错误码分段：`10xx` 认证（1001～1005）、`20xx` 任务/用户/班级（2001～2024）、`30xx` 标注（3001～3005）、`40xx` 裁定（4001～4002）、`50xx` 教学（5001～5010）、`90xx` 通用（9001～9006）；常量集中在 `ErrorCode`，前端文案表 `frontend/src/api/errorMessages.ts` 与之逐码一致。
 - 认证：`Authorization: Bearer <token>`；JWT（HS256）claims 为 `sub`（用户 ID 字符串）、`roles`（角色码列表）、`activeRole`（本次激活角色）、`iat` / `exp`；授权按激活角色与任务/班级范围判断。认证拦截器排除路径（白名单）由 `SecurityWebConfig` 配置为 `/auth/login`、`/health`、`/error`。
 - 分页 `page` / `size`；时间统一 ISO 8601。
-- 命名：`operationId` 为「域.动词」（如 `task.create`、`annotation.submit`），CI 据此生成前端函数名与后端 Controller 方法名；请求体 `XxxRequest`，响应 `XxxVO`，枚举全大写、类型 PascalCase。
+- 命名：`operationId` 为「域.动词」（如 `task.create`、`annotation.submit`），CI 生成器据此产出前端函数名；后端由 Controller 类承载「域」、方法承载「动词」，允许省略域前缀并按 REST 惯例命名（`teach.listSamples` → `SampleController#list`、`teach.getSample` → `#detail`），PR 评审核对「每个 operationId 有且仅有一个后端方法、路径与 HTTP 方法一致」，不要求字面同名；请求体 `XxxRequest`，响应 `data` 为 `XxxResponse` / `XxxVO`，枚举全大写、类型 PascalCase（`teach.*` 的响应 `data` 当前在契约层仅写为 `ApiResponse`，待 D 在 openapi v1 冻结前补齐具体模型）。
 - 契约变更只改 `contracts/openapi.yaml`，由 A 评审合入并周知全员；`frontend/src/api/generated/` 由 `npm run api:generate` 生成（已 gitignore，禁止手改）。
 
 ## 数据归属
@@ -145,7 +148,7 @@ npm run dev
 | M4 | W6 | UC-17～18 导出与统计；UC-19～23 教学闭环 | 导出含指南版本；科研/教学隔离验证；24 用例全部可演示 |
 | M5 | W7 | 全量回归与验收 | 黑盒 24 用例逐条过、单测 ≥70%、188 项基线回归、演示录屏 |
 
-当前仓库状态（2026-12-14）：契约 42 paths / 56 operations；登录、任务/用户/班级、文件解析、教学域已落地；标注域仅草稿校验与路由占位（返回 3005）；裁定/导出为占位；前端工作台/裁定页面为占位。表中其余内容为里程碑计划口径。
+当前仓库状态（2026-12-15）：契约 42 paths / 56 operations；登录（JWT + mock 双轨）、任务/用户/班级、文件解析、教学域 15 个端点已落地；标注域仅草稿服务、校验器与 Mapper 落地，Controller 仍返回 3005（M2 接通）；裁定/导出为契约占位；前端标注工作台与待裁定清单已落地（MSW mock 先行，后端接通随 M2），`/adjudication/:docId` 仍为占位页。表中其余内容为里程碑计划口径。
 
 单个 UC 的完成定义：代码合入 `develop` + 单测绿 + 黑盒用例脚本留档 + openapi 与文档同步 + 备份成员评审通过。
 
@@ -155,11 +158,11 @@ npm run dev
 - 提交：`feat(UC-08): 命题标注保存`；PR 评审人固定为该 UC 的备份成员。
 - 节奏：每日 15 分钟站会；周三、周日晚集成窗合 `develop`，跑集成测试与冒烟；每个里程碑打 tag `M0`～`M5`。
 - 跟踪：每个 UC 一个 issue，状态为待开发/开发中/待评审/待验收/完成；阻塞超过一天升级给 A。
-- 环境：`backend/src/main/resources/db/schema.sql` + `seed.sql` 统一初始化；前端 dev 代理 `/api` → 8080；CI 跑契约校验（`check_openapi.py`、`check_error_codes.py`）、后端 `mvn test`、前端 `npm run api:generate` + `npm run build`。
+- 环境：`backend/src/main/resources/db/schema.sql` + `seed.sql` 统一初始化；前端 dev 代理 `/api` → 8080；CI 跑契约校验（`check_openapi.py`、`check_error_codes.py`）、后端 `mvn test`、前端 `npm run api:generate` + `npm run build` + `npm test`（22 项标注域回归）。
 
 ## 测试与验收
 
-- 白盒：后端 JUnit 5 单测（`backend/src/test/`，覆盖认证/JWT、任务、解析、教学与标注校验等）与 `tests/contract/` 契约/错误码校验已落地；各成员本域单测覆盖 ≥70% 为 M5 验收目标。
+- 白盒：后端 JUnit 5 单测（`backend/src/test/`，17 个测试类 97 tests，覆盖认证/JWT、任务、解析、教学与标注校验等）、`tests/contract/` 契约/错误码校验与前端标注域回归（`frontend/tests/annotation-m1.regression.ts`，22 项，`npm test`）已落地；各成员本域单测覆盖 ≥70% 为 M5 验收目标。
 - 黑盒：按 UC 主流程与分支写等价类/边界/判定表用例，随 PR 提交，共 24 条（`tests/e2e/` 当前仅占位，随里程碑补齐）。
 - 集成：B+C 标注→裁定交接、A+D 权限矩阵与科研/教学隔离、C+A 导出携带指南版本，结对脚本放 `tests/integration/`（当前仅占位，规划）。
 - 回归：D 维护 CDP 回归跑器（规划），按需求附录 C 反向索引逐 REQ 核对，M5 出验收报告与演示录屏。

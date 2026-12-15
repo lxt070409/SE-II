@@ -75,3 +75,6 @@ jobs:
       - name: Type-check and build
         working-directory: frontend
         run: npm run build
+      - name: Run annotation regression suite
+        working-directory: frontend
+        run: npm test

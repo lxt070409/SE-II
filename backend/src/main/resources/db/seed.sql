@@ -22,7 +22,8 @@ INSERT IGNORE INTO sys_user_role (user_role_id, user_id, role_code, granted_by, 
   (5, 5, 'STUDENT', 1, '学生'),
   (6, 6, 'ANNOTATOR', 1, '标注员');
 
--- 凭证（BCrypt 散列；口令与决策记录 D6 一致，便于真实登录与 mock 切换）
+-- 凭证（BCrypt cost=10 散列；演示账号与口令见 docs/decisions/2026-12-15-A-demo-accounts-and-doc-baseline.md，
+-- 真实登录与 MSW mock 使用同一套账号，便于关闭 mock 后继续演示）
 INSERT IGNORE INTO sys_user_credential (user_id, password_hash) VALUES
   (1, '$2a$10$82agWg5tz6H8ijqcZWx7kujcoquoP/NEKrCjxvogEVAdst4CaDF0G'), -- admin / admin123
   (2, '$2a$10$LJzA7sjwolvS53c1V2EgwOQURjsN5exnuIsdDvgxfWqITU4QINHba'), -- annotator / annotator123
