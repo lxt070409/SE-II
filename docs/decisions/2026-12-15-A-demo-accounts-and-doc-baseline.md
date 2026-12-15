@@ -21,6 +21,14 @@ D 的 M1 合入（PR #28 与其后 4 个提交）与 B 的前端 M1（PR #29）�
 - C 域 6 个端点（`adjudication.compare` / `decide` / `freeze`、`export.create` / `get`、`quality.stats`）仍只有契约，关闭 MSW 后 B 的裁定与导出页面拿不到数据，属 M3/M4 计划内，验收演示须保持 MSW 开启。
 - 设计说明书主键 `CHAR(32)` 与契约 `int64` 的口径差（2026-12-14 记录遗留）仍待 C 定 schema。
 
+## main 同步与复测（同日追加）
+
+- B 的前端分支已经合入主干：`codex/b-m1-frontend`（tip `7b63c6f`）经 PR #29 合入 develop（`4ef974a`），随后 `bf48e8d` 清理 `frontend/src/mocks/handlers.ts` 的未用类型导入；develop 经 PR #30 合入 main（`7bd1ade`）。`git diff origin/develop origin/main` 为空，即 **main 与 develop 内容完全一致**，远端 `codex/b-m1-frontend` 分支已删除。因此本记录的口径基线从「develop + 待合并的 PR #29」改为「main = develop = `bf48e8d`」。
+- 在 main（`7bd1ade`）上复跑，与上述基线一致：`check_openapi.py` → 42 paths／56 operations／56 唯一 operationId／585 refs；`check_error_codes.py` → 52 码与 `ErrorCode.java` 同文案；`mvn -B test` → 17 个测试类 97 tests、BUILD SUCCESS；`npm run build`（含 `vue-tsc`）通过。
+- main 上的 `npm test` 在 Windows 直接失败：`frontend/scripts/run-tests.mjs` 用 `execFileSync` 调 `node_modules/.bin/esbuild`，该文件在 Windows 是 `#!/bin/sh` 包装脚本，报 `ENOENT: spawnSync ...\node_modules\.bin\esbuild`（Linux CI 上是符号链接到真实二进制，故 CI 不受影响）。本记录第 5 条的 CI 门禁要生效，须同时合入该跑器修复。
+- `teach.*` 与 `auth.logout` 共 13 个端点的响应 `data` 在 main 上仍只写为 `ApiResponse`（仅 `auth.login`／`auth.me` 已建模），与「后续」第 1 条相符。
+- 6 个演示账号的口令与 `seed.sql` 中的 BCrypt 散列逐条 `BCrypt.checkpw` 验证匹配（cost=10），前端 MSW `handlers.ts` 的 5 个 mock 口令与之一致（`annotator2` 仅存在于真实登录）。
+
 ## 修订文件
 
 - `README.md`：版本行、仓库结构（前端 tests/scripts、workbench/adjudication 落地状态、diagram 渲染）、快速开始（本地校验命令）、接口契约命名条、当前仓库状态、协作环境、测试与验收。
@@ -28,3 +36,4 @@ D 的 M1 合入（PR #28 与其后 4 个提交）与 B 的前端 M1（PR #29）�
 - `backend/src/main/resources/db/seed.sql`：凭证注释改指本记录。
 - `frontend/scripts/run-tests.mjs`：改用 esbuild JS API 并将中间产物写入 `node_modules/.cache`，修复 Windows 下 `.bin` 包装脚本无法 spawn 与杀软拦截 `%TEMP%` 写入导致的回归无法运行。
 - 两份 Word 文档：见「文档基线」。
+- 落地位置：以上修订基线为 main（`7bd1ade`）的分支 `fix/a-baseline-align`（跑器修复 + 文档/CI/注释对齐），合入 develop 后 CI 的 `npm test` 门禁方能生效。
