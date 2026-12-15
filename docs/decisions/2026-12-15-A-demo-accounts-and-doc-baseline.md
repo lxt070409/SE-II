@@ -64,6 +64,24 @@ D 的 M1 合入（PR #28 与其后 4 个提交）与 B 的前端 M1（PR #29）�
 5. **关闭遗留待办**：「后续」一节里「把《项目设计说明书》的 `CHAR(32)` 表述改为 `BIGINT`」经复核已完成——V1.4 全文 9 处命中均为 `VARCHAR(32)`，无 `CHAR(32)` 主键残留。
 6. **证据（仓库外 `C:/Users/24569/SEII_project/out/`）**：改动脚本 `revise_docs_v14_v17.py`、逐处清单 `doc_changes.txt`、扫描 `scan_stale_docs.py`、纯文本差异 `design_v13_v14_diff.txt`（+44 −29 行）与 `division_v16_v17_diff.txt`（+20 −20 行）。脚本从旧版复制后重放，重复执行得到同样的 62 处与同样的差异行数（已复验两次）。
 
+## CI 首跑失败与修复（同日第五轮）
+
+`fix/a-baseline-align` 推送后，GitHub Actions 的 Backend job 在 `mvn -B test` 失败：`Tests run: 110, Failures: 0, Errors: 3`，3 个错误全在 `SchemaConsistencyIT`，日志给出 `APPLICATION FAILED TO START` 与
+
+```
+Parameter 0 of constructor in com.xilitai.annotation.service.AnnotationDraftService
+required a bean of type 'com.xilitai.annotation.mapper.AnnotationDraftMapper' that could not be found.
+```
+
+1. **根因（已定位并复现，非猜测）**：`backend/src/main/java/com/xilitai/annotation/mapper/AnnotationDraftMapper.java` 的接口**没有 `@Mapper` 注解**，而 `XilitaiApplication` 是 `@MapperScan(value = "com.xilitai", annotationClass = Mapper.class)`——只登记带注解的接口，于是该 mapper 不生成 bean，`@Service AnnotationDraftService` 构造注入失败，Spring 上下文无法装配。其余 7 个 mapper 接口（`task`／`user`／`classes`，含本轮新增的 `GuideMapper`）都带 `@Mapper`，只有这一个漏。引入提交是 `0bc4440`（B，2026-12-14「feat(UC-07): 搭建标注 API 骨架…」），**已在 main 与 develop**，不是本分支带来的。
+2. **影响面比测试失败更大**：上下文装不起来意味着**后端进程本身起不来**（`mvn spring-boot:run` 同样报这个错），不只是 CI 红。此前没人发现的原因正是 B1 那一节记录的缺陷：仓库里没有任何 `@SpringBootTest`，`AnnotationDraftServiceTest` 用 mapper 桩，静态 SQL 校验也不看 bean——两类通道都覆盖不到装配层。
+3. **修复（两处，最小化）**：
+   - `AnnotationDraftMapper.java` 补 `@Mapper` 与一行说明注解为何不可省（属实证缺陷顺手修，功能实现仍归 B）。
+   - 新增 `backend/src/test/java/com/xilitai/persistence/ApplicationContextTest.java`（2 项，**不需要数据库**）：断言「每个 mapper XML 的 `namespace` 接口都必须注册为 bean」，并单独断言标注域 Service 与 mapper 同时存在。数据源指向不可达地址（`jdbc:mysql://127.0.0.1:1/...`）并设 `spring.datasource.hikari.initialization-fail-timeout=-1`，Hikari 不在启动时建池，因此只验装配不碰 SQL；命名用 `*Test` 而非 `*IT`，**不设门控，每次提交都跑**，与 `SchemaConsistencyIT` 的「真库语义」分工不重叠。
+4. **先红后绿的证据**：修复前单独跑该类 → `Tests run: 2, Errors: 2`，异常链与 CI 完全一致（`NoSuchBeanDefinitionException: AnnotationDraftMapper`），即本地无 MySQL 也稳定复现；补上 `@Mapper` 后全量 `mvn -B -o test` → **`Tests run: 112, Failures: 0, Errors: 0, Skipped: 3`**（19 类 109 项执行，`SchemaConsistencyIT` 3 项仍按环境变量跳过）。`grep -rL @Mapper` 遍历 `*/mapper/*.java` 无其余漏标。
+5. **基线数字再次变化**：后端由 18 类 107 tests → **19 类 109 tests ＋ 3 项门控 DB 集成用例**（README 已同步）。两份 Word 交付件里的 107 口径随之下一次刷新时再推进版本（V1.5／v1.8），本轮不动 Word，避免同一版本反复改。
+6. **仍未验证的**：真库断言（草稿 CAS 命中 `res_annotation_draft`、`res_guide` 闭环、`segments_json` 的 JSON 往返）本地依旧跑不了（无 MySQL 凭据）；本次 CI 的 3 个错误全部发生在上下文阶段，**尚未走到 SQL**，所以 SQL 是否正确要等下一次 CI 才有结论。若 CI 再红，按报错改 IT 或 mapper，不删断言。
+
 ## 修订文件（按轮次）
 
 - 第一轮（口径基线与跑器）：
@@ -78,6 +96,7 @@ D 的 M1 合入（PR #28 与其后 4 个提交）与 B 的前端 M1（PR #29）�
   - 新增 `backend/src/main/java/com/xilitai/task/mapper/GuideMapper.java` 与 `backend/src/main/resources/mapper/task/GuideMapper.xml`；`backend/src/main/java/com/xilitai/task/service/TaskService.java`（构造参数 + `requireGuideRegistered`，两个调用点）；`backend/src/test/java/com/xilitai/task/service/TaskServiceTest.java`（guide 桩 + 2 个拦截用例）。
   - `backend/src/main/java/com/xilitai/task/service/AssignmentService.java`（新增 `requireActiveAssignment`）；新增 `backend/src/test/java/com/xilitai/task/service/AssignmentServiceTest.java`。
   - `backend/pom.xml`（surefire `includes` 补 `**/*IT.java`）；`.github/workflows/ci.yml`（Contract job 新增 SQL 校验步骤；Backend job 注入 DB 集成测试环境变量）；`contracts/openapi.yaml`（两处 `guideVersion` 的 `description`）；`backend/src/main/resources/db/seed.sql`（新增 `res_guide` 两行）；`README.md`（校验命令、测试基线、DB 验证通道、目录树与 CI 描述）。
+- 第五轮（CI 首跑失败修复）：`backend/src/main/java/com/xilitai/annotation/mapper/AnnotationDraftMapper.java`（补 `@Mapper`）；新增 `backend/src/test/java/com/xilitai/persistence/ApplicationContextTest.java`；`README.md`（测试基线 109 项、新增装配自检条）。
 - 第四轮（Word 交付件同步）：`项目设计说明书_v1.4.docx`、`项目分工与对接说明_v1.7.docx`（仓库外）；`README.md` 版本行；`docs/data-dictionary.md` 的版本指针与三处「待同步」结论。脚本与差异清单在 `C:/Users/24569/SEII_project/out/`，不入仓库。
 - 两份 Word 文档：V1.3／V1.6 见「文档基线」决定 7，V1.4／V1.7 见「Word 交付件同步」。
 - 落地位置：以上修订基线为 main（`7bd1ade`）的分支 `fix/a-baseline-align`（跑器修复 + 文档/CI/注释对齐），合入 develop 后 CI 的 `npm test` 门禁方能生效。
