@@ -54,19 +54,19 @@ const routes: RouteRecordRaw[] = [
   {
     path: '/workbench',
     name: 'workbench',
-    component: () => import('@/views/workbench/WorkbenchPlaceholderView.vue'),
+    component: () => import('@/views/workbench/WorkbenchView.vue'),
     meta: { title: '标注工作台', roles: ['ANNOTATOR'] },
   },
   {
     path: '/workbench/documents/:docId',
     name: 'workbench-document',
-    component: () => import('@/views/workbench/WorkbenchPlaceholderView.vue'),
+    component: () => import('@/views/workbench/WorkbenchView.vue'),
     meta: { title: '文书标注工作台', roles: ['ANNOTATOR'] },
   },
   {
     path: '/adjudication',
     name: 'adjudication',
-    component: () => import('@/views/adjudication/AdjudicationPlaceholderView.vue'),
+    component: () => import('@/views/adjudication/AdjudicationQueueView.vue'),
     meta: { title: '待裁定清单', roles: ['ADJUDICATOR'] },
   },
   {
@@ -74,6 +74,50 @@ const routes: RouteRecordRaw[] = [
     name: 'adjudication-document',
     component: () => import('@/views/adjudication/AdjudicationPlaceholderView.vue'),
     meta: { title: '文书冲突裁定', roles: ['ADJUDICATOR'] },
+  },
+  {
+    path: '/teach',
+    component: () => import('@/views/teach/TeachLayout.vue'),
+    redirect: '/teach/exercises',
+    meta: { roles: ['TEACHER', 'STUDENT'] },
+    children: [
+      {
+        path: 'samples',
+        name: 'teach-samples',
+        component: () => import('@/views/teach/SampleListView.vue'),
+        meta: { title: '标准答案样例', roles: ['TEACHER'] },
+      },
+      {
+        path: 'samples/new',
+        name: 'teach-sample-new',
+        component: () => import('@/views/teach/SampleNewView.vue'),
+        meta: { title: '新建样例', roles: ['TEACHER'] },
+      },
+      {
+        path: 'samples/:sampleId',
+        name: 'teach-sample-detail',
+        component: () => import('@/views/teach/SampleDetailView.vue'),
+        meta: { title: '样例详情', roles: ['TEACHER'] },
+      },
+      {
+        path: 'exercises',
+        name: 'teach-exercises',
+        component: () => import('@/views/teach/ExerciseListView.vue'),
+        meta: { title: '练习', roles: ['TEACHER', 'STUDENT'] },
+      },
+      {
+        path: 'exercises/:exerciseId',
+        name: 'teach-exercise-detail',
+        component: () => import('@/views/teach/ExerciseDetailView.vue'),
+        meta: { title: '练习作答', roles: ['TEACHER', 'STUDENT'] },
+      },
+      {
+        path: 'stats',
+        name: 'teach-stats',
+        component: () => import('@/views/teach/StatView.vue'),
+        meta: { title: '班级学情', roles: ['TEACHER'] },
+      },
+    ],
   },
   {
     path: '/:pathMatch(.*)*',

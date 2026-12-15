@@ -1,0 +1,61 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<!DOCTYPE mapper PUBLIC "-//mybatis.org//DTD Mapper 3.0//EN"
+        "http://mybatis.org/dtd/mybatis-3-mapper.dtd">
+<mapper namespace="com.xilitai.auth.AuthMapper">
+
+    <select id="findUserByLoginName" resultType="com.xilitai.auth.AuthMapper$UserRow">
+        SELECT user_id      AS userId,
+               login_name   AS loginName,
+               display_name AS displayName,
+               user_type    AS userType,
+               status       AS status
+        FROM sys_user
+        WHERE login_name = #{loginName}
+    </select>
+
+    <select id="findUserById" resultType="com.xilitai.auth.AuthMapper$UserRow">
+        SELECT user_id      AS userId,
+               login_name   AS loginName,
+               display_name AS displayName,
+               user_type    AS userType,
+               status       AS status
+        FROM sys_user
+        WHERE user_id = #{userId}
+    </select>
+
+    <select id="findCredential" resultType="com.xilitai.auth.AuthMapper$CredentialRow">
+        SELECT password_hash         AS passwordHash,
+               failed_login_attempts AS failedLoginAttempts,
+               locked_until          AS lockedUntil
+        FROM sys_user_credential
+        WHERE user_id = #{userId}
+    </select>
+
+    <select id="findActiveRoles" resultType="java.lang.String">
+        SELECT role_code
+        FROM sys_user_role
+        WHERE user_id = #{userId}
+          AND revoked_at IS NULL
+    </select>
+
+    <update id="updateLastLoginAt">
+        UPDATE sys_user
+        SET last_login_at = #{at}
+        WHERE user_id = #{userId}
+    </update>
+
+    <update id="updateLoginFailure">
+        UPDATE sys_user_credential
+        SET failed_login_attempts = #{failedAttempts},
+            locked_until = #{lockedUntil}
+        WHERE user_id = #{userId}
+    </update>
+
+    <update id="resetLoginFailure">
+        UPDATE sys_user_credential
+        SET failed_login_attempts = 0,
+            locked_until = NULL
+        WHERE user_id = #{userId}
+    </update>
+
+</mapper>

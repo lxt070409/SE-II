@@ -1346,7 +1346,7 @@ paths:
   /auth/login:
     post:
       tags: [Auth]
-      summary: 登录并选择本次进入角色（M0 占位）
+      summary: 登录并选择本次进入角色
       operationId: auth.login
       x-owner: D
       x-uc: UC-24
@@ -1379,7 +1379,7 @@ paths:
   /auth/logout:
     post:
       tags: [Auth]
-      summary: 退出登录（M0 占位）
+      summary: 退出登录
       operationId: auth.logout
       x-owner: D
       x-uc: UC-24
@@ -1402,10 +1402,36 @@ paths:
           $ref: "#/components/responses/Conflict"
         '500':
           $ref: "#/components/responses/ServerError"
+  /auth/me:
+    get:
+      tags: [Auth]
+      summary: 当前登录用户信息
+      operationId: auth.me
+      x-owner: D
+      x-uc: UC-24
+      responses:
+        '200':
+          description: 成功
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/AuthUserResponse"
+        '400':
+          $ref: "#/components/responses/BadRequest"
+        '401':
+          $ref: "#/components/responses/Unauthorized"
+        '403':
+          $ref: "#/components/responses/Forbidden"
+        '404':
+          $ref: "#/components/responses/NotFound"
+        '409':
+          $ref: "#/components/responses/Conflict"
+        '500':
+          $ref: "#/components/responses/ServerError"
   /teach/samples:
     get:
       tags: [Teach]
-      summary: 标准答案样例列表（M0 占位）
+      summary: 标准答案样例列表
       operationId: teach.listSamples
       x-owner: D
       x-uc: UC-19
@@ -1433,7 +1459,7 @@ paths:
           $ref: "#/components/responses/ServerError"
     post:
       tags: [Teach]
-      summary: 创建标准答案样例（M0 占位）
+      summary: 创建标准答案样例
       operationId: teach.createSample
       x-owner: D
       x-uc: UC-19
@@ -1442,7 +1468,7 @@ paths:
         content:
           application/json:
             schema:
-              $ref: "#/components/schemas/ObjectBody"
+              $ref: "#/components/schemas/SampleCreateRequest"
       responses:
         '200':
           description: 成功
@@ -1465,7 +1491,7 @@ paths:
   /teach/exercises:
     post:
       tags: [Teach]
-      summary: 发布练习（M0 占位）
+      summary: 发布练习
       operationId: teach.publishExercise
       x-owner: D
       x-uc: UC-20
@@ -1474,10 +1500,10 @@ paths:
         content:
           application/json:
             schema:
-              $ref: "#/components/schemas/ObjectBody"
+              $ref: "#/components/schemas/PublishExerciseRequest"
       responses:
         '200':
-          description: 成功
+          description: 成功；data 为 PublishResultVO（succeeded/failed 明细）
           content:
             application/json:
               schema:
@@ -1496,7 +1522,7 @@ paths:
           $ref: "#/components/responses/ServerError"
     get:
       tags: [Teach]
-      summary: 练习列表（M0 占位）
+      summary: 练习列表（教师查本人发布，学生查本人可作答）
       operationId: teach.listExercises
       x-owner: D
       x-uc: UC-20
@@ -1525,7 +1551,7 @@ paths:
   /teach/exercises/{exerciseId}:
     get:
       tags: [Teach]
-      summary: 练习详情（M0 占位）
+      summary: 练习详情
       operationId: teach.getExercise
       x-owner: D
       x-uc: UC-21
@@ -1553,7 +1579,7 @@ paths:
   /teach/exercises/{exerciseId}/answers:
     put:
       tags: [Teach]
-      summary: 保存作答草稿（M0 占位）
+      summary: 保存作答草稿
       operationId: teach.saveAnswer
       x-owner: D
       x-uc: UC-21
@@ -1564,7 +1590,7 @@ paths:
         content:
           application/json:
             schema:
-              $ref: "#/components/schemas/ObjectBody"
+              $ref: "#/components/schemas/AnswerSubmitRequest"
       responses:
         '200':
           description: 成功
@@ -1587,7 +1613,7 @@ paths:
   /teach/exercises/{exerciseId}/answers/submit:
     post:
       tags: [Teach]
-      summary: 提交作答（M0 占位）
+      summary: 提交作答
       operationId: teach.submitAnswer
       x-owner: D
       x-uc: UC-21
@@ -1598,7 +1624,7 @@ paths:
         content:
           application/json:
             schema:
-              $ref: "#/components/schemas/ObjectBody"
+              $ref: "#/components/schemas/AnswerSubmitRequest"
       responses:
         '200':
           description: 成功
@@ -1621,12 +1647,134 @@ paths:
   /teach/exercises/{exerciseId}/comparison:
     get:
       tags: [Teach]
-      summary: 查看比对反馈（M0 占位）
+      summary: 查看比对反馈
       operationId: teach.getComparison
       x-owner: D
       x-uc: UC-22
       parameters:
       - $ref: "#/components/parameters/ExerciseId"
+      responses:
+        '200':
+          description: 成功
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/ApiResponse"
+        '400':
+          $ref: "#/components/responses/BadRequest"
+        '401':
+          $ref: "#/components/responses/Unauthorized"
+        '403':
+          $ref: "#/components/responses/Forbidden"
+        '404':
+          $ref: "#/components/responses/NotFound"
+        '409':
+          $ref: "#/components/responses/Conflict"
+        '500':
+          $ref: "#/components/responses/ServerError"
+  /teach/samples/{sampleId}:
+    get:
+      tags: [Teach]
+      summary: 样例详情
+      operationId: teach.getSample
+      x-owner: D
+      x-uc: UC-19
+      parameters:
+      - $ref: "#/components/parameters/SampleId"
+      responses:
+        '200':
+          description: 成功
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/ApiResponse"
+        '400':
+          $ref: "#/components/responses/BadRequest"
+        '401':
+          $ref: "#/components/responses/Unauthorized"
+        '403':
+          $ref: "#/components/responses/Forbidden"
+        '404':
+          $ref: "#/components/responses/NotFound"
+        '409':
+          $ref: "#/components/responses/Conflict"
+        '500':
+          $ref: "#/components/responses/ServerError"
+  /teach/samples/{sampleId}/freeze:
+    post:
+      tags: [Teach]
+      summary: 固化样例版本（置只读）
+      operationId: teach.freezeSample
+      x-owner: D
+      x-uc: UC-19
+      parameters:
+      - $ref: "#/components/parameters/SampleId"
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: "#/components/schemas/SampleFreezeRequest"
+      responses:
+        '200':
+          description: 成功
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/ApiResponse"
+        '400':
+          $ref: "#/components/responses/BadRequest"
+        '401':
+          $ref: "#/components/responses/Unauthorized"
+        '403':
+          $ref: "#/components/responses/Forbidden"
+        '404':
+          $ref: "#/components/responses/NotFound"
+        '409':
+          $ref: "#/components/responses/Conflict"
+        '500':
+          $ref: "#/components/responses/ServerError"
+  /teach/exercises/{exerciseId}/withdraw:
+    post:
+      tags: [Teach]
+      summary: 撤回已发布练习
+      operationId: teach.withdrawExercise
+      x-owner: D
+      x-uc: UC-20
+      parameters:
+      - $ref: "#/components/parameters/ExerciseId"
+      responses:
+        '200':
+          description: 成功
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/ApiResponse"
+        '400':
+          $ref: "#/components/responses/BadRequest"
+        '401':
+          $ref: "#/components/responses/Unauthorized"
+        '403':
+          $ref: "#/components/responses/Forbidden"
+        '404':
+          $ref: "#/components/responses/NotFound"
+        '409':
+          $ref: "#/components/responses/Conflict"
+        '500':
+          $ref: "#/components/responses/ServerError"
+  /teach/classes/{classId}/stats:
+    get:
+      tags: [Teach]
+      summary: 班级学情统计
+      operationId: teach.getClassStats
+      x-owner: D
+      x-uc: UC-23
+      parameters:
+      - $ref: "#/components/parameters/ClassId"
+      - name: exerciseId
+        in: query
+        required: true
+        schema: {type: integer, format: int64}
       responses:
         '200':
           description: 成功
@@ -1700,6 +1848,11 @@ components:
       schema: {type: integer, format: int64}
     ExerciseId:
       name: exerciseId
+      in: path
+      required: true
+      schema: {type: integer, format: int64}
+    SampleId:
+      name: sampleId
       in: path
       required: true
       schema: {type: integer, format: int64}
@@ -2357,6 +2510,13 @@ components:
         code: {type: integer, format: int32, example: 0}
         message: {type: string, example: 成功}
         data: {$ref: "#/components/schemas/LoginResult"}
+    AuthUserResponse:
+      type: object
+      required: [code, message]
+      properties:
+        code: {type: integer, format: int32, example: 0}
+        message: {type: string, example: 成功}
+        data: {$ref: "#/components/schemas/AuthUser"}
     ExtractConfirmRequest:
       type: object
       required: [charStart, charEnd]
@@ -2831,3 +2991,229 @@ components:
         itemAgreement: {type: number, format: double, nullable: true, description: 命题与关系合并口径}
         sampleSize: {type: integer, format: int32, description: 参与统计的条目总数}
         comparable: {type: boolean, description: 样本量不少于 10 时为 true，否则不展示百分比}
+    # ===================== D 域：教学（UC-19 ~ UC-23） =====================
+    SampleCreateRequest:
+      type: object
+      required: [sampleName, sourceType, guideVersion, textSnapshot]
+      properties:
+        sampleName: {type: string, maxLength: 200}
+        sourceType: {type: string, enum: [F, A]}
+        sourceDocId: {type: integer, format: int64, nullable: true}
+        guideVersion: {type: string, maxLength: 32}
+        textSnapshot: {type: string}
+        items:
+          type: array
+          items: {$ref: "#/components/schemas/SampleItemInput"}
+    SampleItemInput:
+      type: object
+      required: [itemType, seqNo]
+      properties:
+        itemType: {type: string, enum: [P, R]}
+        seqNo: {type: integer, minimum: 1, description: 按 item_type 独立编号，P/R 各自从 1 连续}
+        charStart: {type: integer, nullable: true}
+        charEnd: {type: integer, nullable: true}
+        labelL1: {type: string, nullable: true}
+        labelL2: {type: string, nullable: true}
+        relType: {type: string, nullable: true}
+        fromSeq: {type: string, nullable: true}
+        toSeq: {type: string, nullable: true}
+        explanation: {type: string, nullable: true}
+    SampleItemVO:
+      type: object
+      properties:
+        itemId: {type: integer, format: int64}
+        itemType: {type: string, enum: [P, R]}
+        seqNo: {type: integer, minimum: 1, description: 按 item_type 独立编号，P/R 各自从 1 连续}
+        charStart: {type: integer, nullable: true}
+        charEnd: {type: integer, nullable: true}
+        labelL1: {type: string, nullable: true}
+        labelL2: {type: string, nullable: true}
+        relType: {type: string, nullable: true}
+        fromSeq: {type: string, nullable: true}
+        toSeq: {type: string, nullable: true}
+        explanation: {type: string, nullable: true}
+    SampleSummaryVO:
+      type: object
+      properties:
+        sampleId: {type: integer, format: int64}
+        title: {type: string}
+        sourceType: {type: string}
+        status: {type: string, enum: [DRAFT, PENDING_SOLIDIFY, SOLIDIFIED, ARCHIVED]}
+        latestVersionNo: {type: integer}
+    SampleVersionVO:
+      type: object
+      properties:
+        sampleVersionId: {type: integer, format: int64}
+        versionNo: {type: integer}
+        guideVersion: {type: string}
+        textSnapshot: {type: string}
+        frozen: {type: boolean}
+        frozenAt: {type: string, format: date-time, nullable: true}
+        refCount: {type: integer}
+        items: {type: array, items: {$ref: "#/components/schemas/SampleItemVO"}}
+    SampleDetailVO:
+      type: object
+      properties:
+        sampleId: {type: integer, format: int64}
+        title: {type: string}
+        sourceType: {type: string}
+        status: {type: string, enum: [DRAFT, PENDING_SOLIDIFY, SOLIDIFIED, ARCHIVED]}
+        version: {$ref: "#/components/schemas/SampleVersionVO"}
+    SampleFreezeRequest:
+      type: object
+      required: [guideVersion]
+      properties:
+        guideVersion: {type: string, maxLength: 32}
+    PublishExerciseRequest:
+      type: object
+      required: [sampleVersionId, title, openAt, closeAt, targets]
+      properties:
+        sampleVersionId: {type: integer, format: int64}
+        title: {type: string, maxLength: 128}
+        openAt: {type: string, format: date-time}
+        closeAt: {type: string, format: date-time}
+        maxAttempts: {type: integer, minimum: 1}
+        feedbackPolicy: {type: string, enum: [N1, N2, S1, S2, F1, F2], nullable: true, default: N1, description: 第1位 N不开放/S仅统计/F完整；第2位 1提交后/2截止后}
+        targets:
+          type: array
+          minItems: 1
+          items: {$ref: "#/components/schemas/PublishTarget"}
+    PublishTarget:
+      type: object
+      required: [targetType]
+      properties:
+        targetType: {type: string, enum: [C, S], description: C 班级 / S 学生}
+        classId: {type: integer, format: int64, nullable: true}
+        studentId: {type: integer, format: int64, nullable: true}
+    ExerciseSummaryVO:
+      type: object
+      properties:
+        exerciseId: {type: integer, format: int64}
+        title: {type: string}
+        openAt: {type: string, format: date-time, nullable: true}
+        closeAt: {type: string, format: date-time, nullable: true}
+        maxAttempts: {type: integer}
+        feedbackPolicy: {type: string, enum: [N1, N2, S1, S2, F1, F2], nullable: true}
+        status: {type: string, enum: [DRAFT, PUBLISHED, WITHDRAWN, CLOSED]}
+    ExerciseDetailVO:
+      type: object
+      properties:
+        exerciseId: {type: integer, format: int64}
+        title: {type: string}
+        textSnapshot: {type: string}
+        guideVersion: {type: string}
+        openAt: {type: string, format: date-time, nullable: true}
+        closeAt: {type: string, format: date-time, nullable: true}
+        maxAttempts: {type: integer}
+        feedbackPolicy: {type: string, enum: [N1, N2, S1, S2, F1, F2], nullable: true}
+        status: {type: string, enum: [DRAFT, PUBLISHED, WITHDRAWN, CLOSED]}
+        answerItems: {type: array, items: {$ref: "#/components/schemas/SampleItemVO"}}
+    AnswerSubmitRequest:
+      type: object
+      properties:
+        items:
+          type: array
+          items: {$ref: "#/components/schemas/AnswerItemInput"}
+    AnswerItemInput:
+      type: object
+      required: [itemType, seqNo]
+      properties:
+        itemType: {type: string, enum: [P, R]}
+        seqNo: {type: integer, minimum: 1, description: 按 item_type 独立编号，P/R 各自从 1 连续}
+        charStart: {type: integer, nullable: true}
+        charEnd: {type: integer, nullable: true}
+        labelL1: {type: string, nullable: true}
+        labelL2: {type: string, nullable: true}
+        relType: {type: string, nullable: true}
+        fromSeq: {type: string, nullable: true}
+        toSeq: {type: string, nullable: true}
+    SubmitResultVO:
+      type: object
+      properties:
+        answerId: {type: integer, format: int64}
+        attemptNo: {type: integer}
+        status: {type: string}
+    CountEntryVO:
+      type: object
+      properties:
+        code: {type: string}
+        count: {type: integer}
+    TeachComparisonItemVO:
+      type: object
+      properties:
+        itemType: {type: string, enum: [P, R]}
+        answerRef: {type: string, nullable: true}
+        keyRef: {type: string, nullable: true}
+        conclusion: {type: string}
+        explanationRef: {type: string, nullable: true}
+        explanation: {type: string, nullable: true, description: 对应标准答案条目的教师解释说明（F 策略返回）}
+    ComparisonDetailVO:
+      type: object
+      properties:
+        comparisonId: {type: integer, format: int64}
+        answerId: {type: integer, format: int64}
+        sampleVersionId: {type: integer, format: int64}
+        propCounts: {type: array, items: {$ref: "#/components/schemas/CountEntryVO"}}
+        relCounts: {type: array, items: {$ref: "#/components/schemas/CountEntryVO"}}
+        items: {type: array, items: {$ref: "#/components/schemas/TeachComparisonItemVO"}}
+        computedAt: {type: string, format: date-time, nullable: true}
+    ClassStatsVO:
+      type: object
+      properties:
+        classId: {type: integer, format: int64}
+        exerciseId: {type: integer, format: int64}
+        expectedStudents: {type: integer, format: int64}
+        submittedStudents: {type: integer, format: int64}
+        unsubmittedStudentIds:
+          type: array
+          items: {type: integer, format: int64}
+        averageCompleteness: {type: number, format: double, description: 平均完整度（0-100，Σcompleteness / 提交数）}
+        sampleInsufficient: {type: boolean, description: 应作人数为 N、实际提交人数 < N/3 时为 true，不生成薄弱点}
+        conclusionCounts:
+          type: array
+          items: {$ref: "#/components/schemas/ConclusionCountVO"}
+        weakPoints:
+          type: array
+          items: {$ref: "#/components/schemas/WeakPointVO"}
+    ConclusionCountVO:
+      type: object
+      properties:
+        conclusion: {type: string}
+        count: {type: integer, format: int64}
+    WeakPointVO:
+      type: object
+      properties:
+        dimension: {type: string, enum: [L1, L2, REL_TYPE]}
+        code: {type: string}
+        labelL1: {type: string, nullable: true}
+        labelL2: {type: string, nullable: true}
+        relType: {type: string, nullable: true}
+        totalCount: {type: integer, format: int64}
+        errorCount: {type: integer, format: int64}
+        errorRate: {type: number, format: double, description: 非 OK 结论占比（0-1）}
+        typicalErrors:
+          type: array
+          items: {$ref: "#/components/schemas/TypicalErrorVO"}
+    TypicalErrorVO:
+      type: object
+      properties:
+        conclusion: {type: string}
+        count: {type: integer, format: int64}
+    PublishResultVO:
+      type: object
+      properties:
+        exerciseId: {type: integer, format: int64}
+        succeeded:
+          type: array
+          items: {$ref: "#/components/schemas/TargetResultVO"}
+        failed:
+          type: array
+          items: {$ref: "#/components/schemas/TargetResultVO"}
+    TargetResultVO:
+      type: object
+      properties:
+        targetId: {type: integer, format: int64}
+        targetType: {type: string, enum: [C, S]}
+        classId: {type: integer, format: int64, nullable: true}
+        studentId: {type: integer, format: int64, nullable: true}
+        failReason: {type: string, nullable: true}

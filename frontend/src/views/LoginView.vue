@@ -17,18 +17,19 @@ const route = useRoute();
 const router = useRouter();
 const toast = useToast();
 
-const loginName = ref('admin');
-const password = ref('admin123');
+const showDemo = import.meta.env.DEV && import.meta.env.VITE_USE_MOCK !== 'false';
+const loginName = ref(showDemo ? 'admin' : '');
+const password = ref(showDemo ? 'admin123' : '');
 const loading = ref(false);
 const errorMessage = ref('');
 
-const demoAccounts: DemoAccount[] = [
+const demoAccounts: DemoAccount[] = showDemo ? [
   { label: '管理员', loginName: 'admin', password: 'admin123' },
-  { label: '标注员', loginName: 'annotator', password: 'anno123' },
-  { label: '裁定者', loginName: 'adjudicator', password: 'adj123' },
+  { label: '标注员', loginName: 'annotator', password: 'annotator123' },
+  { label: '裁定者', loginName: 'adjudicator', password: 'adjudicator123' },
   { label: '教师', loginName: 'teacher', password: 'teacher123' },
   { label: '学生', loginName: 'student', password: 'student123' },
-];
+] : [];
 
 const redirectTarget = computed(() => {
   const target = route.query.redirect;
@@ -53,7 +54,10 @@ async function onSubmit(): Promise<void> {
     await router.replace(redirectTarget.value);
   } catch (error: unknown) {
     if (error instanceof ApiError) {
-      errorMessage.value = getErrorMessage(error.code, error.message);
+      errorMessage.value =
+        (error.code === 1004 || error.code === 1005) && error.message
+          ? error.message
+          : getErrorMessage(error.code, error.message);
     } else {
       errorMessage.value = '网络异常，请稍后重试';
     }
@@ -110,6 +114,7 @@ async function onSubmit(): Promise<void> {
               type="password"
               autocomplete="current-password"
               placeholder="请输入口令"
+              minlength="8"
               required
             />
           </label>
@@ -121,8 +126,8 @@ async function onSubmit(): Promise<void> {
           </button>
         </form>
 
-        <div class="demo">
-          <p class="demo-title">M0 演示账号（MSW 本地模拟，点击自动填充）</p>
+        <div v-if="showDemo" class="demo">
+          <p class="demo-title">本地演示账号（点击自动填充）</p>
           <div class="demo-list">
             <button
               v-for="account in demoAccounts"

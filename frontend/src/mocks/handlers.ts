@@ -1,11 +1,14 @@
 import { HttpResponse, delay, http } from 'msw';
-import type { Role, Session } from '@/auth/session';
+import { annotationHandlers } from './annotationHandlers';
+import type { Role, UserType } from '@/auth/session';
+import type { AuthUser, LoginResult } from '@/api/auth';
 
 interface Account {
   id: number;
   loginName: string;
   displayName: string;
   password: string;
+  userType: UserType;
   roles: Role[];
   activeRole: Role;
 }
@@ -16,6 +19,7 @@ const accounts: Account[] = [
     loginName: 'admin',
     displayName: '系统管理员',
     password: 'admin123',
+    userType: 'A',
     roles: ['ADMIN'],
     activeRole: 'ADMIN',
   },
@@ -23,7 +27,8 @@ const accounts: Account[] = [
     id: 2,
     loginName: 'annotator',
     displayName: '标注员甲',
-    password: 'anno123',
+    password: 'annotator123',
+    userType: 'N',
     roles: ['ANNOTATOR'],
     activeRole: 'ANNOTATOR',
   },
@@ -31,7 +36,8 @@ const accounts: Account[] = [
     id: 3,
     loginName: 'adjudicator',
     displayName: '裁定者',
-    password: 'adj123',
+    password: 'adjudicator123',
+    userType: 'J',
     roles: ['ADJUDICATOR'],
     activeRole: 'ADJUDICATOR',
   },
@@ -40,6 +46,7 @@ const accounts: Account[] = [
     loginName: 'teacher',
     displayName: '教师',
     password: 'teacher123',
+    userType: 'T',
     roles: ['TEACHER'],
     activeRole: 'TEACHER',
   },
@@ -48,6 +55,7 @@ const accounts: Account[] = [
     loginName: 'student',
     displayName: '学生甲',
     password: 'student123',
+    userType: 'S',
     roles: ['STUDENT'],
     activeRole: 'STUDENT',
   },
@@ -64,26 +72,52 @@ function fail(code: number, message: string, status: number) {
 export const handlers = [
   http.post('/api/v1/auth/login', async ({ request }) => {
     await delay(220);
-    const body = (await request.json()) as { loginName?: string; password?: string };
+    const body = (await request.json()) as { loginName?: string; password?: string; roleCode?: Role };
     const account = accounts.find(
       (item) => item.loginName === body.loginName && item.password === body.password,
     );
 
     if (!account) {
-      return fail(1004, '登录名或口令错误', 401);
+      return fail(1004, '账号或口令错误，或账号已锁定', 401);
+    }
+    if (body.roleCode && !account.roles.includes(body.roleCode)) {
+      return fail(1002, '指定的角色不在本人授权范围内', 403);
     }
 
-    const session: Session = {
+    const activeRole = body.roleCode ?? account.activeRole;
+    const result: LoginResult = {
       token: 'mock.' + account.loginName + '.' + Date.now(),
+      expiresAt: new Date(Date.now() + 8 * 3600 * 1000).toISOString(),
+      activeRole,
       user: {
-        id: account.id,
+        userId: account.id,
         loginName: account.loginName,
         displayName: account.displayName,
+        userType: account.userType,
+        roles: account.roles,
       },
-      roles: account.roles,
-      activeRole: account.activeRole,
     };
-    return HttpResponse.json(ok(session));
+    return HttpResponse.json(ok(result));
+  }),
+
+  http.get('/api/v1/auth/me', ({ request }) => {
+    const authorization = request.headers.get('Authorization') ?? '';
+    const token = authorization.startsWith('Bearer ') ? authorization.slice(7) : '';
+    const parts = token.split('.');
+    const account = parts.length >= 2 && parts[0] === 'mock'
+      ? accounts.find((item) => item.loginName === parts[1])
+      : undefined;
+    if (!account) {
+      return fail(1001, '未认证或会话已过期', 401);
+    }
+    const user: AuthUser = {
+      userId: account.id,
+      loginName: account.loginName,
+      displayName: account.displayName,
+      userType: account.userType,
+      roles: account.roles,
+    };
+    return HttpResponse.json(ok(user));
   }),
 
   http.get('/api/v1/health', () => {
@@ -96,4 +130,6 @@ export const handlers = [
       }),
     );
   }),
+
+  ...annotationHandlers,
 ];
