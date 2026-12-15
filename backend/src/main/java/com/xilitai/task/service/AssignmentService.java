@@ -36,6 +36,44 @@ public class AssignmentService {
         this.userMapper = userMapper;
     }
 
+    /**
+     * 范围鉴权入口：取某用户在某文书上的生效分配，供标注域（B）的 workbench／提交类接口调用。
+     *
+     * <p>契约只声明角色（{@code roles} claim），「谁能标哪份文书」由 res_assignment 判定，
+     * 见 docs/decisions/2026-12-15-A-demo-accounts-and-doc-baseline.md 决定 4。B 侧不要自行查 mapper，
+     * 统一走本方法，错误码口径为 A 域既有码，不新增：
+     * <ul>
+     *   <li>任务不存在 → 2001；任务未发布（DRAFT）→ 2002；</li>
+     *   <li>文书不属于该任务 → 2004；文书未确认提取 → 2005；</li>
+     *   <li>角色入参非 ANNOTATOR／ADJUDICATOR → 2008；</li>
+     *   <li>无生效分配（未分配或已撤销）→ 1002（越权，不泄露是否存在过分配）。</li>
+     * </ul>
+     */
+    public Assignment requireActiveAssignment(Long taskId, Long docId, Long userId, String assignmentRole) {
+        if (!"ANNOTATOR".equals(assignmentRole) && !"ADJUDICATOR".equals(assignmentRole)) {
+            throw new BusinessException(ErrorCode.ASSIGNMENT_INVALID, "分配角色只能为 ANNOTATOR 或 ADJUDICATOR");
+        }
+        Task task = requireTask(taskId);
+        if ("DRAFT".equals(task.getStatus())) {
+            throw new BusinessException(ErrorCode.TASK_STATUS_INVALID, "任务未发布，不可进入标注");
+        }
+        DocumentRecord doc = documentMapper.findByTaskAndId(taskId, docId);
+        if (doc == null) {
+            throw new BusinessException(ErrorCode.DOCUMENT_NOT_FOUND);
+        }
+        if (!"CONFIRMED".equals(doc.getExtractStatus())) {
+            throw new BusinessException(ErrorCode.EXTRACT_NOT_CONFIRMED);
+        }
+        if (userId == null) {
+            throw new BusinessException(ErrorCode.UNAUTHORIZED);
+        }
+        Assignment assignment = assignmentMapper.findByDocAndAssignee(docId, userId, assignmentRole);
+        if (assignment == null || !"ACTIVE".equals(assignment.getStatus())) {
+            throw new BusinessException(ErrorCode.FORBIDDEN, "该用户在此文书上没有生效分配");
+        }
+        return assignment;
+    }
+
     public List<AssignmentVO> list(Long taskId, Long docId) {
         requireTask(taskId);
         return assignmentMapper.listByTask(taskId, docId).stream().map(AssignmentVO::from).toList();

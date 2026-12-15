@@ -24,6 +24,8 @@ jobs:
         run: python tests/contract/check_openapi.py
       - name: Validate error code messages
         run: python tests/contract/check_error_codes.py
+      - name: Validate mapper and seed SQL against schema
+        run: python tests/contract/check_mapper_sql.py
 
   backend:
     name: Backend
@@ -54,6 +56,12 @@ jobs:
           mysql --protocol=TCP -h 127.0.0.1 -P 3306 -uroot -proot --default-character-set=utf8mb4 xilitai < backend/src/main/resources/db/seed.sql
       - name: Run tests
         working-directory: backend
+        # XILITAI_DB_IT=1 打开 SchemaConsistencyIT，用上面的 mysql service 真跑 mapper SQL 与 seed 闭环
+        env:
+          XILITAI_DB_IT: "1"
+          DB_URL: jdbc:mysql://127.0.0.1:3306/xilitai?useUnicode=true&characterEncoding=utf8&serverTimezone=Asia/Shanghai&allowPublicKeyRetrieval=true&useSSL=false
+          DB_USERNAME: root
+          DB_PASSWORD: root
         run: mvn -B test
 
   frontend:
@@ -75,3 +83,6 @@ jobs:
       - name: Type-check and build
         working-directory: frontend
         run: npm run build
+      - name: Run annotation regression suite
+        working-directory: frontend
+        run: npm test

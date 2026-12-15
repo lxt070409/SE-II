@@ -59,6 +59,16 @@ const accounts: Account[] = [
     roles: ['STUDENT'],
     activeRole: 'STUDENT',
   },
+  // 与 seed.sql 的 sys_user id=6 对应，供双标注员场景（同 doc 两名 ANNOTATOR）在 mock 下复现
+  {
+    id: 6,
+    loginName: 'annotator2',
+    displayName: '标注员乙',
+    password: 'annotator2pass',
+    userType: 'N',
+    roles: ['ANNOTATOR'],
+    activeRole: 'ANNOTATOR',
+  },
 ];
 
 function ok<T>(data: T): { code: number; message: string; data: T } {

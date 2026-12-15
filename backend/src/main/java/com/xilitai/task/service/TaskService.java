@@ -11,6 +11,7 @@ import com.xilitai.parse.SourceFormat;
 import com.xilitai.task.dto.TaskRequests;
 import com.xilitai.task.mapper.AssignmentMapper;
 import com.xilitai.task.mapper.DocumentMapper;
+import com.xilitai.task.mapper.GuideMapper;
 import com.xilitai.task.mapper.LabelConfigMapper;
 import com.xilitai.task.mapper.TaskMapper;
 import com.xilitai.task.model.Assignment;
@@ -63,6 +64,7 @@ public class TaskService {
     private final DocumentMapper documentMapper;
     private final LabelConfigMapper labelConfigMapper;
     private final AssignmentMapper assignmentMapper;
+    private final GuideMapper guideMapper;
     private final ParserFactory parserFactory;
     private final ObjectMapper objectMapper;
     private final long maxFileSize;
@@ -70,13 +72,14 @@ public class TaskService {
 
     public TaskService(TaskMapper taskMapper, DocumentMapper documentMapper,
                        LabelConfigMapper labelConfigMapper, AssignmentMapper assignmentMapper,
-                       ParserFactory parserFactory, ObjectMapper objectMapper,
+                       GuideMapper guideMapper, ParserFactory parserFactory, ObjectMapper objectMapper,
                        @Value("${xilitai.upload.max-file-size:20971520}") long maxFileSize,
                        @Value("${xilitai.storage.raw-dir:./data/uploads}") String rawDir) {
         this.taskMapper = taskMapper;
         this.documentMapper = documentMapper;
         this.labelConfigMapper = labelConfigMapper;
         this.assignmentMapper = assignmentMapper;
+        this.guideMapper = guideMapper;
         this.parserFactory = parserFactory;
         this.objectMapper = objectMapper;
         this.maxFileSize = maxFileSize;
@@ -86,6 +89,7 @@ public class TaskService {
     @Transactional(rollbackFor = Exception.class)
     public TaskVO create(TaskRequests.Create req, Long operatorId) {
         validateTimeRange(req.startAt(), req.endAt());
+        requireGuideRegistered(req.guideVersion());
         Task task = new Task();
         task.setTitle(req.title().trim());
         task.setCause(req.cause().trim());
@@ -312,6 +316,7 @@ public class TaskService {
         if (guideVersion.isEmpty() || guideVersion.length() > 32) {
             throw new BusinessException(ErrorCode.LABEL_CONFIG_INVALID, "指南版本不能为空且不超过 32 字符");
         }
+        requireGuideRegistered(guideVersion);
         List<LabelConfig> normalized = normalizeLabels(taskId, req.labels());
         labelConfigMapper.deleteByTask(taskId);
         labelConfigMapper.batchInsert(normalized);
@@ -662,6 +667,18 @@ public class TaskService {
             throw new BusinessException(ErrorCode.VALIDATION_ERROR, field + "长度不能超过 " + max);
         }
         return value;
+    }
+
+    /** res_guide 登记校验：schema.sql 对该表的注释要求 guide_version 必须存在。 */
+    private void requireGuideRegistered(String guideVersion) {
+        String version = guideVersion == null ? "" : guideVersion.trim();
+        if (version.isEmpty() || version.length() > 32) {
+            throw new BusinessException(ErrorCode.TASK_CONFIG_INCOMPLETE, "指南版本不能为空且不超过 32 字符");
+        }
+        if (guideMapper.countByVersion(version) == 0) {
+            throw new BusinessException(ErrorCode.TASK_CONFIG_INCOMPLETE,
+                    "标注指南版本未在 res_guide 登记：" + version);
+        }
     }
 
     private Task requireTask(Long taskId) {
