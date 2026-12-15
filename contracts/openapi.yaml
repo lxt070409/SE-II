@@ -2408,7 +2408,7 @@ components:
         title: {type: string, maxLength: 200}
         cause: {type: string, maxLength: 200}
         description: {type: string, maxLength: 2000}
-        guideVersion: {type: string, maxLength: 32}
+        guideVersion: {type: string, maxLength: 32, description: 必须是 res_guide 已登记的指南版本（seed 登记 GUIDE-2026.1 与 v1.2），未登记返回 400／2003}
         startAt: {type: string, format: date-time, nullable: true}
         endAt: {type: string, format: date-time, nullable: true}
     TaskUpdateRequest:
@@ -2570,7 +2570,7 @@ components:
       type: object
       required: [guideVersion, labels]
       properties:
-        guideVersion: {type: string, maxLength: 32}
+        guideVersion: {type: string, maxLength: 32, description: 必须是 res_guide 已登记的指南版本（seed 登记 GUIDE-2026.1 与 v1.2），未登记返回 400／2003}
         labels:
           type: array
           minItems: 1

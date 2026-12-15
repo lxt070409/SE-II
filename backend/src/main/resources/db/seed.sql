@@ -38,6 +38,20 @@ INSERT IGNORE INTO tch_class (class_id, class_name, teacher_id, term, descriptio
 INSERT IGNORE INTO tch_class_member (member_id, class_id, student_id) VALUES
   (1, 1, 5);
 
+-- 标注指南版本登记（res_guide）
+-- schema.sql 对 res_guide 的注释是「启动时校验 guide_version 存在」，TaskService#create 与
+-- #setLabels 已按此校验；因此凡被 res_task / tch_sample_version / res_annotation_draft
+-- 引用的 guide_version 都必须在此登记，否则演示数据建不出任务。
+-- file_name / file_path / file_hash 留空：指南正文目前内置于前端 GuideDrawer.vue（16 码，SRS 表 93），
+-- 尚无独立指南文件可落盘，登记版本口径即可。
+INSERT IGNORE INTO res_guide (guide_id, guide_version, file_name, file_path, file_hash, note, published_at, created_by) VALUES
+  (1, 'GUIDE-2026.1', NULL, NULL, NULL,
+   '标注任务基线指南；res_task(1).guide_version 与 label_snapshot 的 16 个标签码取自该版本（UC-01/UC-05）',
+   '2026-12-01 09:00:00.000', 1),
+  (2, 'v1.2', NULL, NULL, NULL,
+   '教学域样例基线指南；tch_sample_version(1).guide_version 使用该版本（UC-19）',
+   '2026-12-10 10:00:00.000', 4);
+
 -- 任务（1 个进行中任务）
 INSERT IGNORE INTO res_task (task_id, task_no, title, cause, description, status, guide_version, label_snapshot, start_at, end_at, created_by) VALUES
   (1, 'TASK-20261213-01', '买卖合同违约论证标注', '买卖合同纠纷', 'M0 演示任务', 'ACTIVE', 'GUIDE-2026.1',
