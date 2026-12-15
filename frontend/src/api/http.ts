@@ -11,12 +11,14 @@ export interface ApiEnvelope<T> {
 export class ApiError extends Error {
   readonly code: number;
   readonly status: number;
+  readonly data?: unknown;
 
-  constructor(code: number, message: string, status: number) {
+  constructor(code: number, message: string, status: number, data?: unknown) {
     super(message);
     this.name = 'ApiError';
     this.code = code;
     this.status = status;
+    this.data = data;
   }
 }
 
@@ -43,6 +45,7 @@ export async function request<T>(path: string, init: RequestInit = {}): Promise<
       payload?.code ?? response.status,
       payload?.message ?? '请求失败（HTTP ' + response.status + '）',
       response.status,
+      payload?.data,
     );
   }
   return payload.data;

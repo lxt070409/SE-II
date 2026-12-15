@@ -6,6 +6,7 @@ export interface SegToolsProps {
   redoCount?: number;
   maxUndo?: number;
   quoteProtect?: boolean;
+  lockQuoteProtect?: boolean;
   disabled?: boolean;
 }
 
@@ -16,6 +17,7 @@ withDefaults(defineProps<SegToolsProps>(), {
   redoCount: 0,
   maxUndo: 20,
   quoteProtect: true,
+  lockQuoteProtect: false,
   disabled: false,
 });
 
@@ -72,14 +74,18 @@ const emit = defineEmits<{
 
     <span class="seg-tools__divider" aria-hidden="true" />
 
-    <label class="seg-tools__toggle">
+    <label
+      class="seg-tools__toggle"
+      :class="{ 'seg-tools__toggle--locked': disabled || lockQuoteProtect }"
+      :title="lockQuoteProtect ? '契约强制保护引号与括号边界，不可关闭' : undefined"
+    >
       <input
         type="checkbox"
         :checked="quoteProtect"
-        :disabled="disabled"
+        :disabled="disabled || lockQuoteProtect"
         @change="emit('update:quoteProtect', ($event.target as HTMLInputElement).checked)"
       />
-      <span>引号/括号边界保护</span>
+      <span>{{ lockQuoteProtect ? '引号/括号边界保护（强制）' : '引号/括号边界保护' }}</span>
     </label>
   </div>
 </template>
@@ -124,6 +130,11 @@ const emit = defineEmits<{
   color: var(--text-secondary);
   cursor: pointer;
   user-select: none;
+}
+
+.seg-tools__toggle--locked {
+  cursor: default;
+  color: var(--text-muted);
 }
 
 .seg-tools__toggle input {
