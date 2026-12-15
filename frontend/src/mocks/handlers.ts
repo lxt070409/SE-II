@@ -1,6 +1,4 @@
 import { HttpResponse, delay, http } from 'msw';
-import type { Role } from '@/auth/session';
-import type { LoginResult } from '@/api/auth';
 import { annotationHandlers } from './annotationHandlers';
 import type { Role, UserType } from '@/auth/session';
 import type { AuthUser, LoginResult } from '@/api/auth';
