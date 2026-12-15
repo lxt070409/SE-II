@@ -2,13 +2,15 @@ import { HttpResponse, delay, http } from 'msw';
 import type { Role } from '@/auth/session';
 import type { LoginResult } from '@/api/auth';
 import { annotationHandlers } from './annotationHandlers';
+import type { Role, UserType } from '@/auth/session';
+import type { AuthUser, LoginResult } from '@/api/auth';
 
 interface Account {
   id: number;
   loginName: string;
   displayName: string;
   password: string;
-  userType: string;
+  userType: UserType;
   roles: Role[];
   activeRole: Role;
 }
@@ -27,7 +29,7 @@ const accounts: Account[] = [
     id: 2,
     loginName: 'annotator',
     displayName: '标注员甲',
-    password: 'anno123',
+    password: 'annotator123',
     userType: 'N',
     roles: ['ANNOTATOR'],
     activeRole: 'ANNOTATOR',
@@ -36,7 +38,7 @@ const accounts: Account[] = [
     id: 3,
     loginName: 'adjudicator',
     displayName: '裁定者',
-    password: 'adj123',
+    password: 'adjudicator123',
     userType: 'J',
     roles: ['ADJUDICATOR'],
     activeRole: 'ADJUDICATOR',
@@ -78,7 +80,7 @@ export const handlers = [
     );
 
     if (!account) {
-      return fail(1004, '账号或口令不正确', 401);
+      return fail(1004, '账号或口令错误，或账号已锁定', 401);
     }
     if (body.roleCode && !account.roles.includes(body.roleCode)) {
       return fail(1002, '指定的角色不在本人授权范围内', 403);
@@ -100,8 +102,24 @@ export const handlers = [
     return HttpResponse.json(ok(result));
   }),
 
-  http.get('/api/v1/auth/me', () => {
-    return fail(1001, '未认证或会话已过期', 401);
+  http.get('/api/v1/auth/me', ({ request }) => {
+    const authorization = request.headers.get('Authorization') ?? '';
+    const token = authorization.startsWith('Bearer ') ? authorization.slice(7) : '';
+    const parts = token.split('.');
+    const account = parts.length >= 2 && parts[0] === 'mock'
+      ? accounts.find((item) => item.loginName === parts[1])
+      : undefined;
+    if (!account) {
+      return fail(1001, '未认证或会话已过期', 401);
+    }
+    const user: AuthUser = {
+      userId: account.id,
+      loginName: account.loginName,
+      displayName: account.displayName,
+      userType: account.userType,
+      roles: account.roles,
+    };
+    return HttpResponse.json(ok(user));
   }),
 
   http.get('/api/v1/health', () => {

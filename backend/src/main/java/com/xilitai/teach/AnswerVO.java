@@ -48,12 +48,13 @@ public final class AnswerVO {
             int count) {
     }
 
-    /** 比对条目视图。 */
+    /** 比对条目视图。explanation 为对应标准答案条目的教师解释说明（F 策略返回）。 */
     public record ComparisonItemVO(
             String itemType,
             String answerRef,
             String keyRef,
             String conclusion,
-            String explanationRef) {
+            String explanationRef,
+            String explanation) {
     }
 }

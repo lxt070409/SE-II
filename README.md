@@ -1,6 +1,6 @@
 # 法律论证标注与教学支持系统 · 析理台
 
-软件工程与计算 II · 项目分工与对接说明 v1.4（2026-12-08）
+软件工程与计算 II · 项目分工与对接说明 v1.5（2026-12-14）
 
 面向法学论证教学与研究的标注平台：管理员创建任务、导入文书并确认提取结果；标注员把文书切分为片段、标注命题与关系、绘制论证图示并提交；裁定者对多轮标注做比对、逐条裁定并冻结定稿；成果侧导出数据与质量统计。教学侧用标准答案组织练习、自动比对并给出一致率与班级学情，教学数据与科研标注库相互隔离。
 
@@ -23,100 +23,116 @@
 
 | 层 | 选型 | 说明 |
 | --- | --- | --- |
-| 前端 | Vue 3 + Vite + Pinia + Vue Router，TypeScript，SVG 自绘图示 | 组件化与状态管理；视觉 token 与组件样式继承原型 `DESIGN.md`（天青浅蓝玻璃版） |
-| 后端 | Spring Boot 3 + MyBatis + MySQL 8 | Controller / Service / Mapper 三层；统一响应、全局异常、参数校验、事务与权限拦截 |
-| 文件解析 | 独立 `parse` 模块：TXT / DOCX / PDF | PDF 尽力提取，不完整时返回可读原文供管理员人工修正，不阻塞任务创建 |
-| 认证 | JWT Bearer + `role` claim | 角色 `ADMIN` / `ANNOTATOR` / `ADJUDICATOR` / `TEACHER` / `STUDENT`；同一账号可兼任，授权以任务/班级为范围 |
-| 契约 | `contracts/openapi.yaml` | 契约先行，唯一事实源；前端未冻结前用 msw mock |
-| 测试 | JUnit 5 · Vitest · CDP 回归 | 白盒覆盖 ≥70%，黑盒 24 用例，原型 188 项交互基线 |
+| 前端 | Vue 3.5 + Vite 7 + Pinia 3 + Vue Router 4，TypeScript 5.9，SVG 自绘图示 | 组件化与状态管理；视觉 token 与组件样式继承 `docs/DESIGN.md`（天青浅蓝玻璃版） |
+| 后端 | Spring Boot 3.5.6（Java 17）+ MyBatis 3 + MySQL 8 | Controller / Service / Mapper 三层；统一响应、全局异常、参数校验、事务与权限拦截 |
+| 文件解析 | 独立 `parse` 模块：TXT / DOCX / PDF / 粘贴文本 | PDF 尽力提取，不完整时返回可读原文供管理员人工修正，不阻塞任务创建 |
+| 认证 | JWT Bearer（HS256，claims：`sub` / `roles` / `activeRole` / `iat` / `exp`）+ 可配置 mock token | 角色 `ADMIN` / `ANNOTATOR` / `ADJUDICATOR` / `TEACHER` / `STUDENT`；同一账号可兼任，授权按激活角色与任务/班级范围判断；`xilitai.auth.mock-token-enabled` 默认 `true`，接受 `Bearer mock.<loginName>.<ts>`，生产部署应关闭 |
+| 契约 | `contracts/openapi.yaml` | 契约先行，唯一事实源（42 paths / 56 operations / 52 error codes）；前端客户端由 `npm run api:generate` 生成到 `frontend/src/api/generated/`（gitignored） |
+| 测试 | 当前：JUnit 5 后端单测 + 契约校验脚本 + 前端类型检查与构建 | Vitest、CDP 回归、黑盒 24 用例、单测 ≥70% 与原型 188 项交互基线为后续里程碑目标，当前尚未落地 |
 
 ## 仓库结构
 
-第 12 章的 `xilitai/` 即本仓库根目录；方括号内为目录 Owner，路径同时作为 CODEOWNERS 条目。
+第 12 章的 `xilitai/` 即本仓库根目录；方括号内为目录 Owner，路径同时作为 CODEOWNERS 条目。括号内落地状态以 2026-12-14 仓库现状为准。
 
 ```text
 SE-II/
-├─ frontend/                      Vue 3 + Vite
-│  ├─ src/api/                    [各域] auth/task/annotation/adjudication/export/teach.ts
-│  ├─ src/styles/                 [B] tokens.css
-│  ├─ src/components/             [B] GlassCard / Drawer / Modal / Toast / SegTools
-│  │  └─ diagram/                 [B] SVG 论证图示组件
-│  ├─ src/stores/                 [各域] Pinia：auth=D，其余=域 Owner
+├─ frontend/                      [B] Vue 3.5 + TypeScript + Vite 7
+│  ├─ src/api/                    [各域] http.ts / auth.ts / admin.ts / teach.ts / errorMessages.ts + generated/（生成客户端，gitignored）
+│  ├─ src/auth/                   [D] 会话模型 session.ts
+│  ├─ src/styles/                 [B] tokens.css / base.css
+│  ├─ src/components/             [B] GlassCard / Drawer / Modal / Dropdown / Tooltip / ToastHost / SegTools / GuideDrawer
+│  │  └─ diagram/                 [B] SVG 论证图示类型定义 types.ts（渲染待 M2 落地）
+│  ├─ src/mocks/                  [B] MSW mock：browser.ts / handlers.ts
+│  ├─ src/stores/                 [各域] Pinia：auth.ts（D）；其余域 store 待落地
 │  ├─ src/router/                 [B] 路由与角色守卫（消费 D 认证）
 │  └─ src/views/
-│     ├─ admin/                   [A] UC-01～06、17
-│     ├─ workbench/               [B] UC-07～12
-│     ├─ adjudication/            [B] UC-13～16 页面（API 由 C 提供）
-│     └─ teach/                   [D] UC-19～23
-├─ backend/                       Spring Boot 3，包根 com.xilitai
+│     ├─ admin/                   [A] TaskListView / TaskWizardView / TaskDetailView / UserAdminView / ClassAdminView（已落地）
+│     ├─ workbench/               [B] WorkbenchPlaceholderView（占位，M2 落地 UC-07～12）
+│     ├─ adjudication/            [B] AdjudicationPlaceholderView（占位，M3 落地 UC-13～16）
+│     └─ teach/                   [D] SampleList / SampleDetail / SampleNew / ExerciseList / ExerciseDetail / StatView + TeachLayout
+├─ backend/                       Spring Boot 3.5.6（Java 17），包根 com.xilitai
 │  └─ src/main/
 │     ├─ java/com/xilitai/
-│     │  ├─ common/web/           [A] 统一响应 / 全局异常 / ErrorCode
-│     │  ├─ common/security/      [D] JWT 解析 / role 拦截器
-│     │  ├─ auth/                 [D] 登录 UC-24
-│     │  ├─ task/                 [A] 任务域 UC-01～06
-│     │  ├─ parse/                [A] ParserFactory + Txt/Docx/PdfParser
-│     │  ├─ annotation/           [B] 标注域 UC-07～12
-│     │  ├─ adjudication/         [C] 裁定域 UC-13～16 + AdjudicationFlow
-│     │  ├─ export/               [C] 导出引擎 + 质量统计 UC-17、18
-│     │  └─ teach/                [D] 教学域 UC-19～23 + CompareStrategy
+│     │  ├─ common/web/           [A] ApiResponse / BusinessException / ErrorCode / GlobalExceptionHandler / PageVO / AuthContext / MockTokenAuthFilter
+│     │  ├─ common/security/      [D] JWT 签发解析 / JwtAuthInterceptor / SecurityService / AuthUserContext
+│     │  ├─ auth/                 [D] 登录 UC-24（已落地）
+│     │  ├─ task/                 [A] 任务域 UC-01～06（已落地）
+│     │  ├─ user/                 [A] 用户管理 UC-05（已落地）
+│     │  ├─ classes/              [A] 班级与成员 UC-05（已落地）
+│     │  ├─ parse/                [A] ParserFactory + Txt/Docx/PdfParser + CandidateExtractor（已落地）
+│     │  ├─ annotation/           [B] 标注域 UC-07～12：草稿校验器与 Mapper 已落地，Controller 仍返回 3005 占位（M2 接通）
+│     │  ├─ adjudication/         [C] 裁定域 UC-13～16（占位，M3 落地）
+│     │  ├─ export/               [C] 导出引擎 + 质量统计 UC-17、18（占位，M4 落地）
+│     │  └─ teach/                [D] 教学域 UC-19～23 + compare/CompareStrategy（已落地）
 │     └─ resources/
-│        ├─ mapper/               [各域] MyBatis XML，按域分子目录
-│        └─ db/                   [C] schema.sql + 迁移脚本
+│        ├─ mapper/               [各域] MyBatis XML，按域分子目录（auth / task / user / classes / annotation / teach；adjudication / export 占位）
+│        ├─ application.yml       端口 8080、context-path /api/v1、mock 开关、上传与存储配置
+│        └─ db/                   [C] schema.sql（37 表 + 1 视图）+ seed.sql（无迁移脚本 / Flyway）
 ├─ contracts/
-│  ├─ openapi.yaml                [A] 契约唯一事实源（第 11 章清单）
-│  └─ generated/                  [CI] TS 类型 / DTO 接口，禁止手改
-├─ docs/                          [A] 需求 / 用例 / 本说明 / 里程碑报告
+│  ├─ openapi.yaml                [A] 契约唯一事实源（42 paths / 56 operations）
+│  └─ generated/                  预留空目录（当前仅 .gitkeep；生成物位于 frontend/src/api/generated/）
+├─ docs/                          [A 汇总] 设计说明 / 数据字典 / 决策记录
 │  ├─ DESIGN.md                   [B] 视觉规范
-│  └─ data-dictionary.md          [C] 数据字典
+│  ├─ data-dictionary.md          [C] 数据字典
+│  ├─ decisions/                  [A] 决策记录（角色码、schema/契约对齐等）
+│  └─ placeholder-m0-d/           [D] M0 占位存档（不参与构建）
 ├─ tests/
-│  ├─ unit/                       [各成员] 本域白盒单测 ≥70%
-│  ├─ integration/                [D 牵头] B+C / A+D / C+A 结对脚本
-│  └─ e2e/                        [D] 黑盒 24 用例 + CDP 188 项基线
-├─ .github/workflows/             [A] lint → 单测 → 契约校验 → 集成 → e2e
+│  ├─ contract/                   [A] check_openapi.py / check_error_codes.py / annotation-m1-cases.md（已落地）
+│  ├─ unit/                       [各成员] 占位（.gitkeep）；当前后端单测位于 backend/src/test/
+│  ├─ integration/                [D 牵头] 占位（规划）
+│  └─ e2e/                        [D] 占位（规划：黑盒 24 用例 + CDP 188 项基线）
+├─ .github/workflows/ci.yml       [A] CI：契约校验 → 后端测试 → 前端生成客户端并构建
 ├─ .gitignore
 └─ README.md
 ```
 
-## 快速开始（M0 目标）
+## 快速开始
 
-环境：JDK 25（编译 release=17）、Maven 3.9、Node 24、MySQL 8。
+环境：JDK 25（编译 release=17）、Maven 3.9、Node 24（`engines` 要求 ≥20.19）、MySQL 8。
 
 ```bash
-# 1. 初始化数据库（schema 由 C 维护，seed 脚本随 M0 提供）
-mysql -u root -p < backend/src/main/resources/db/schema.sql
+# 1. 初始化数据库（schema 与 seed 由 C 维护，与 CI 一致；schema 不含 USE，需先建库或指定目标库）
+mysql -u root -p -e "CREATE DATABASE IF NOT EXISTS xilitai DEFAULT CHARACTER SET utf8mb4;"
+mysql -u root -p --default-character-set=utf8mb4 xilitai < backend/src/main/resources/db/schema.sql
+mysql -u root -p --default-character-set=utf8mb4 xilitai < backend/src/main/resources/db/seed.sql
 
-# 2. 后端：http://localhost:8080/api/v1
+# 2. 后端：http://localhost:8080/api/v1（默认连接 localhost:3306/xilitai，root 空口令，可用 DB_URL / DB_USERNAME / DB_PASSWORD 覆盖）
 cd backend
 mvn spring-boot:run
 
 # 3. 前端：http://localhost:5173，/api 代理到 8080
 cd frontend
-npm install
+npm ci
 npm run dev
 ```
 
-契约冻结（M1）前，前端在 `frontend/src/api/` 用 msw mock 开发；契约冻结后逐个域切真实接口。
+- 生成客户端：`npm run api:generate` 读取 `contracts/openapi.yaml`，输出到 `frontend/src/api/generated/`（目录已在 `.gitignore` 中忽略，禁止手改）；`dev` / `build` / `typecheck` 前会经 `pre*` 脚本自动执行。
+- 前端开发模式默认启用 MSW mock（`VITE_USE_MOCK` 未设为 `false` 时）；设置 `VITE_USE_MOCK=false` 后走 Vite `/api` 代理调用后端真实接口。
+- 认证当前为 JWT + mock token 双轨：正式登录签发 HS256 JWT（`jwt.secret` 至少 32 字节、`jwt.ttl-hours` 默认 8，连续 5 次登录失败锁定 15 分钟）；后端 `xilitai.auth.mock-token-enabled` 默认 `true` 时同时接受前端 MSW 签发的 `Bearer mock.<loginName>.<ts>`，生产部署应设为 `false`。
+- 演示账号（MSW 与 seed 一致，口令均不少于 8 位）：`admin / admin123`、`annotator / annotator123`、`adjudicator / adjudicator123`、`teacher / teacher123`、`student / student123`；seed 另含 `annotator2 / annotator2pass`。
 
 ## 接口契约
 
-- 统一前缀 `/api/v1`；响应体 `{code, message, data}`，分页 `data` 为 `PageVO`。
-- 错误码分段：`10xx` 认证、`20xx` 任务、`30xx` 标注、`40xx` 裁定、`50xx` 教学、`90xx` 通用；常量集中在 `ErrorCode` 枚举。
-- 认证：`Authorization: Bearer <token>`，JWT 携带 `role` claim；授权按任务/班级范围判断。
+- 统一前缀 `/api/v1`；响应体 `{code, message, data}`（成功 `code=0`），分页 `data` 为 `PageVO`。
+- 当前契约规模：42 paths / 56 operations / 56 unique operationIds，错误码 52 个（`ErrorCode` 枚举，另有 `SUCCESS(0)`）；由 `tests/contract/check_openapi.py` 与 `tests/contract/check_error_codes.py` 校验。
+- 错误码分段：`10xx` 认证（1001～1005）、`20xx` 任务/用户/班级（2001～2024）、`30xx` 标注（3001～3005）、`40xx` 裁定（4001～4002）、`50xx` 教学（5001～5010）、`90xx` 通用（9001～9006）；常量集中在 `ErrorCode`，前端文案表 `frontend/src/api/errorMessages.ts` 与之逐码一致。
+- 认证：`Authorization: Bearer <token>`；JWT（HS256）claims 为 `sub`（用户 ID 字符串）、`roles`（角色码列表）、`activeRole`（本次激活角色）、`iat` / `exp`；授权按激活角色与任务/班级范围判断。认证拦截器排除路径（白名单）由 `SecurityWebConfig` 配置为 `/auth/login`、`/health`、`/error`。
 - 分页 `page` / `size`；时间统一 ISO 8601。
 - 命名：`operationId` 为「域.动词」（如 `task.create`、`annotation.submit`），CI 据此生成前端函数名与后端 Controller 方法名；请求体 `XxxRequest`，响应 `XxxVO`，枚举全大写、类型 PascalCase。
-- 契约变更只改 `contracts/openapi.yaml`，由 A 评审合入并周知全员；`contracts/generated/` 只允许 CI 写入。
+- 契约变更只改 `contracts/openapi.yaml`，由 A 评审合入并周知全员；`frontend/src/api/generated/` 由 `npm run api:generate` 生成（已 gitignore，禁止手改）。
 
 ## 数据归属
 
 | 聚合 / 表 | Owner | 说明 |
 | --- | --- | --- |
-| task、document、label_config、assignment、user、class | A | 任务与资源；标签体系绑定指南版本 |
-| segment_version、proposition、relation、submission_round | B | 切分版本与标注轮次；提交后进入待裁定 |
-| adjudication_decision、freeze_snapshot、export_record、quality_stat | C | 裁定与冻结不可变快照；导出记录保留指南版本 |
-| teach_answer、exercise、student_submission、compare_report | D | 教学独立库表，不与科研表互写 |
+| `sys_user`、`sys_user_role`、`sys_login_log`、`sys_user_credential` | D | 用户、角色、登录日志与凭证（认证） |
+| `res_task`、`res_label_config`、`res_document`、`res_assignment`、`res_guide` | A | 任务与资源；标签体系绑定指南版本 |
+| `tch_class`、`tch_class_member` | A | 班级与成员（供教学域只读引用） |
+| `res_segment_version`、`res_segment`、`res_annotation_draft`、`res_annotation_proposition`、`res_annotation_relation`、`res_annotation_submission`、`res_prop_set_version`、`res_proposition`、`res_relation`、`res_relation_layout` | B | 切分版本、标注草稿/命题/关系/提交与定稿命题集；提交后进入待裁定 |
+| `res_adjudication`、`res_freeze_snapshot`、`res_export_log`、`res_quality_stat`、`res_audit_log` | C | 裁定与冻结不可变快照；导出记录保留指南版本；质量统计与审计日志 |
+| `tch_sample`、`tch_sample_version`、`tch_sample_item`、`tch_exercise`、`tch_exercise_target`、`tch_answer`、`tch_answer_item`、`tch_comparison`、`tch_comparison_item`、`tch_followup`、`tch_report` | D | 教学独立库表，不与科研表互写 |
 
-跨聚合只引用 ID，不做跨 owner 联表；统计类跨域读取由 C 提供视图或读接口。`schema.sql` 由 C 维护，各域提交本域 DDL 变更 PR。
+跨聚合只引用 ID，不建跨 owner 外键、不做跨 owner 联表；统计类跨域读取由 C 提供视图或读接口。全库共 37 张表（`sys_` 4、`res_` 20、`tch_` 13）与 1 个只读视图 `v_annotation_submission`，表结构以 `backend/src/main/resources/db/schema.sql` 为准；`schema.sql` 与 `docs/data-dictionary.md` 由 C 统一维护，各域提交本域 DDL 变更 PR。
 
 ## 里程碑
 
@@ -129,32 +145,36 @@ npm run dev
 | M4 | W6 | UC-17～18 导出与统计；UC-19～23 教学闭环 | 导出含指南版本；科研/教学隔离验证；24 用例全部可演示 |
 | M5 | W7 | 全量回归与验收 | 黑盒 24 用例逐条过、单测 ≥70%、188 项基线回归、演示录屏 |
 
+当前仓库状态（2026-12-14）：契约 42 paths / 56 operations；登录、任务/用户/班级、文件解析、教学域已落地；标注域仅草稿校验与路由占位（返回 3005）；裁定/导出为占位；前端工作台/裁定页面为占位。表中其余内容为里程碑计划口径。
+
 单个 UC 的完成定义：代码合入 `develop` + 单测绿 + 黑盒用例脚本留档 + openapi 与文档同步 + 备份成员评审通过。
 
 ## 协作约定
 
-- 分支：`main`（验收）/ `develop`（集成）/ `feat-成员-UC号`（如 `feat-b-uc08`）。
+- 分支：`main`（验收）/ `develop`（集成）/ `feat-成员-UC号`（如 `feat-b-uc08`）/ `fix/<成员>-<主题>`（如 `fix/a-role-code`）。
 - 提交：`feat(UC-08): 命题标注保存`；PR 评审人固定为该 UC 的备份成员。
 - 节奏：每日 15 分钟站会；周三、周日晚集成窗合 `develop`，跑集成测试与冒烟；每个里程碑打 tag `M0`～`M5`。
 - 跟踪：每个 UC 一个 issue，状态为待开发/开发中/待评审/待验收/完成；阻塞超过一天升级给 A。
-- 环境：`docs`/`backend` 的 schema 与 seed 统一初始化；前端 dev 代理 `/api` → 8080；CI 跑单测 + openapi 校验。
+- 环境：`backend/src/main/resources/db/schema.sql` + `seed.sql` 统一初始化；前端 dev 代理 `/api` → 8080；CI 跑契约校验（`check_openapi.py`、`check_error_codes.py`）、后端 `mvn test`、前端 `npm run api:generate` + `npm run build`。
 
 ## 测试与验收
 
-- 白盒：各成员本域单测，覆盖 ≥70%；重点边界为切分引号保护、关系循环检测、一致率取整、冻结不可变、导出文件名保留。
-- 黑盒：按 UC 主流程与分支写等价类/边界/判定表用例，随 PR 提交，共 24 条。
-- 集成：B+C 标注→裁定交接、A+D 权限矩阵与科研/教学隔离、C+A 导出携带指南版本，结对脚本放 `tests/integration/`。
-- 回归：D 维护 CDP 回归跑器，按需求附录 C 反向索引逐 REQ 核对，M5 出验收报告与演示录屏。
+- 白盒：后端 JUnit 5 单测（`backend/src/test/`，覆盖认证/JWT、任务、解析、教学与标注校验等）与 `tests/contract/` 契约/错误码校验已落地；各成员本域单测覆盖 ≥70% 为 M5 验收目标。
+- 黑盒：按 UC 主流程与分支写等价类/边界/判定表用例，随 PR 提交，共 24 条（`tests/e2e/` 当前仅占位，随里程碑补齐）。
+- 集成：B+C 标注→裁定交接、A+D 权限矩阵与科研/教学隔离、C+A 导出携带指南版本，结对脚本放 `tests/integration/`（当前仅占位，规划）。
+- 回归：D 维护 CDP 回归跑器（规划），按需求附录 C 反向索引逐 REQ 核对，M5 出验收报告与演示录屏。
 
 ## 目录归属规则
 
-目录树路径即 CODEOWNERS 条目；跨域修改他人目录必须经该目录 Owner 评审。`contracts/generated/` 只由 CI 写入；`schema` 变更由各域 Owner 提 DDL PR、C 合入 `schema.sql`；前端新增页面先落对应 `views/` 子目录，公共组件下沉 `components/` 并由 B 评审。
+目录树路径即 CODEOWNERS 条目；跨域修改他人目录必须经该目录 Owner 评审。`frontend/src/api/generated/` 由 `npm run api:generate` 生成并被 `.gitignore` 忽略，禁止手改；`contracts/generated/` 仅为预留空目录。`schema` 变更由各域 Owner 提 DDL PR、C 合入 `schema.sql` 并同步 `docs/data-dictionary.md`；前端新增页面先落对应 `views/` 子目录，公共组件下沉 `components/` 并由 B 评审。
 
 ## 文档
 
-- `contracts/openapi.yaml`：接口契约唯一事实源（第 11 章端点清单）。
+- `contracts/openapi.yaml`：接口契约唯一事实源（42 paths / 56 operations）。
 - `docs/DESIGN.md`：视觉规范（天青浅蓝玻璃版）。
-- `docs/data-dictionary.md`：数据字典。
+- `docs/data-dictionary.md`：数据字典（与 `schema.sql` 同步，37 表 + 1 视图）。
+- `docs/decisions/`：决策记录（角色码、schema/契约对齐等）。
+- `docs/placeholder-m0-d/`：D 域 M0 占位存档（不参与构建）。
 - 本 README：仓库结构、分工、里程碑与协作口径。
 
 ## 说明

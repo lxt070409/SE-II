@@ -1,6 +1,7 @@
 <script setup lang="ts">
 import { computed, onMounted, ref } from 'vue';
 import { useRoute, useRouter } from 'vue-router';
+import { useAuthStore } from '@/stores/auth';
 import {
   getExercise,
   saveAnswer,
@@ -14,6 +15,8 @@ import {
 
 const route = useRoute();
 const router = useRouter();
+const auth = useAuthStore();
+const isTeacher = computed(() => auth.activeRole === 'TEACHER');
 
 const exerciseId = Number(route.params.exerciseId);
 
@@ -40,12 +43,15 @@ const saving = ref(false);
 const submitting = ref(false);
 const notice = ref('');
 
-let nextSeq = 1;
+function nextSeqFor(type: 'P' | 'R'): number {
+  const sameType = answers.value.filter((it) => it.itemType === type);
+  return sameType.reduce((max, it) => Math.max(max, it.seqNo), 0) + 1;
+}
 
 function addAnswer(type: 'P' | 'R'): void {
   answers.value.push({
     itemType: type,
-    seqNo: nextSeq++,
+    seqNo: nextSeqFor(type),
     charStart: '',
     charEnd: '',
     labelL1: '',
@@ -150,10 +156,14 @@ const propTotal = computed(() => countTotal(comparison.value?.propCounts ?? []))
 const relTotal = computed(() => countTotal(comparison.value?.relCounts ?? []));
 
 async function loadComparison(): Promise<void> {
+  if (isTeacher.value) {
+    comparison.value = null;
+    return;
+  }
   try {
     comparison.value = await getComparison(exerciseId);
   } catch (e: unknown) {
-    // 未提交时无比对结果，静默忽略
+    // 未提交、N 策略或未到反馈时点时无比对反馈，静默忽略
     comparison.value = null;
   }
 }
@@ -186,14 +196,15 @@ onMounted(load);
     <template v-else-if="detail">
       <h1>{{ detail.title }}</h1>
       <p class="sub">指南 {{ detail.guideVersion }} · 可重作 {{ detail.maxAttempts }} 次</p>
+      <p v-if="isTeacher" class="teacher-hint">教师预览：仅查看练习内容，作答与比对反馈对学生开放。</p>
 
       <div class="card">
         <h2>练习材料</h2>
         <p class="snapshot">{{ detail.textSnapshot }}</p>
       </div>
 
-      <!-- 作答区 -->
-      <div class="card">
+      <!-- 作答区（仅学生可见） -->
+      <div v-if="!isTeacher" class="card">
         <div class="card-head">
           <h2>我的作答（{{ answers.length }} 条）</h2>
           <div class="actions">
@@ -240,8 +251,8 @@ onMounted(load);
         <p v-if="notice" class="notice">{{ notice }}</p>
       </div>
 
-      <!-- 比对反馈区 -->
-      <div v-if="comparison" class="card">
+      <!-- 比对反馈区（仅学生可见） -->
+      <div v-if="!isTeacher && comparison" class="card">
         <h2>比对反馈</h2>
 
         <div class="summary">
@@ -266,6 +277,9 @@ onMounted(load);
           </span>
         </div>
 
+        <p v-if="!comparison.items.length && comparison.propCounts.length" class="soft">
+          仅展示统计汇总，不展示逐条比对。
+        </p>
         <table v-if="comparison.items.length" class="table">
           <thead>
             <tr>
@@ -286,7 +300,7 @@ onMounted(load);
                   {{ conclusionLabel(item.conclusion) }}
                 </span>
               </td>
-              <td class="soft">{{ item.explanationRef || '—' }}</td>
+              <td class="soft">{{ item.explanation || '该条无解释说明' }}</td>
             </tr>
           </tbody>
         </table>
@@ -329,6 +343,12 @@ h1 {
   margin: 6px 0 0;
   color: var(--ink-soft);
   font-size: 13.5px;
+}
+
+.teacher-hint {
+  margin: 10px 0 0;
+  color: var(--ink-muted);
+  font-size: 12.5px;
 }
 
 .hint {

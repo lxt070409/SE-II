@@ -596,7 +596,7 @@ CREATE TABLE IF NOT EXISTS tch_sample_item (
   item_id BIGINT NOT NULL AUTO_INCREMENT,
   sample_version_id BIGINT NOT NULL,
   item_type CHAR(1) NOT NULL COMMENT 'P 命题 / R 关系',
-  seq_no INT NOT NULL,
+  seq_no INT NOT NULL COMMENT '命题/关系各自按 item_type 从 1 连续编号；关系 from_seq/to_seq 引用命题 seq_no',
   char_start INT NULL,
   char_end INT NULL,
   label_l1 VARCHAR(8) NULL,
@@ -682,7 +682,7 @@ CREATE TABLE IF NOT EXISTS tch_answer_item (
   answer_item_id BIGINT NOT NULL AUTO_INCREMENT,
   answer_id BIGINT NOT NULL,
   item_type CHAR(1) NOT NULL COMMENT 'P 命题 / R 关系',
-  seq_no INT NOT NULL COMMENT '学生自编序号，同一轮内唯一',
+  seq_no INT NOT NULL COMMENT '按 item_type 独立编号（P/R 各自从 1 连续），同一作答同类型唯一',
   char_start INT NULL,
   char_end INT NULL,
   label_l1 VARCHAR(8) NULL,
@@ -693,7 +693,7 @@ CREATE TABLE IF NOT EXISTS tch_answer_item (
   created_at DATETIME(3) NOT NULL DEFAULT CURRENT_TIMESTAMP(3),
   updated_at DATETIME(3) NOT NULL DEFAULT CURRENT_TIMESTAMP(3) ON UPDATE CURRENT_TIMESTAMP(3),
   PRIMARY KEY (answer_item_id),
-  UNIQUE KEY uk_tch_answer_item (answer_id, seq_no),
+  UNIQUE KEY uk_tch_answer_item (answer_id, item_type, seq_no),
   CONSTRAINT ck_tch_answer_item_type CHECK (item_type IN ('P','R'))
 ) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4 COLLATE=utf8mb4_0900_ai_ci COMMENT='作答条目';
 

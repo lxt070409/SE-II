@@ -3,55 +3,61 @@
         "http://mybatis.org/dtd/mybatis-3-mapper.dtd">
 <mapper namespace="com.xilitai.teach.StatMapper">
 
-    <select id="countExpectedStudents" resultType="long">
-        SELECT COUNT(*)
+    <select id="listExpectedStudentIds" resultType="long">
+        SELECT student_id
         FROM tch_class_member
         WHERE class_id = #{classId}
           AND left_at IS NULL
+        ORDER BY student_id
     </select>
 
-    <select id="countSubmittedStudents" resultType="long">
-        SELECT COUNT(DISTINCT student_id)
-        FROM tch_answer
-        WHERE exercise_id = #{exerciseId}
-          AND status = 'SUBMITTED'
-    </select>
-
-    <select id="listSubmittedStudentIds" resultType="long">
-        SELECT DISTINCT student_id
-        FROM tch_answer
-        WHERE exercise_id = #{exerciseId}
-          AND status = 'SUBMITTED'
-    </select>
-
-    <select id="countConclusions" resultType="com.xilitai.teach.StatMapper$ConclusionCountRow">
-        SELECT ci.conclusion AS conclusion,
-               COUNT(*)      AS count
-        FROM tch_comparison_item ci
-        JOIN tch_comparison c ON ci.comparison_id = c.comparison_id
-        JOIN tch_answer a ON c.answer_id = a.answer_id
+    <select id="listLatestSubmittedAnswers" resultType="com.xilitai.teach.StatMapper$SubmittedAnswerRow">
+        SELECT a.answer_id    AS answerId,
+               a.student_id   AS studentId,
+               a.completeness AS completeness
+        FROM tch_answer a
+        JOIN tch_class_member m
+          ON m.class_id = #{classId}
+         AND m.student_id = a.student_id
+         AND m.left_at IS NULL
         WHERE a.exercise_id = #{exerciseId}
           AND a.status = 'SUBMITTED'
-        GROUP BY ci.conclusion
+          AND a.attempt_no = (
+              SELECT MAX(a2.attempt_no)
+              FROM tch_answer a2
+              WHERE a2.exercise_id = a.exercise_id
+                AND a2.student_id = a.student_id
+                AND a2.status = 'SUBMITTED'
+          )
+        ORDER BY a.student_id
     </select>
 
-    <select id="listWeakPoints" resultType="com.xilitai.teach.StatMapper$WeakPointRow">
-        SELECT ai.label_l1 AS labelL1,
-               ai.label_l2 AS labelL2,
-               ai.rel_type AS relType,
-               COUNT(*)    AS errorCount
+    <select id="listComparisonDetails" resultType="com.xilitai.teach.StatMapper$ComparisonDetailRow">
+        SELECT c.answer_id     AS answerId,
+               ci.item_type    AS itemType,
+               ci.answer_ref   AS answerRef,
+               ci.key_ref      AS keyRef,
+               ci.conclusion   AS conclusion,
+               ai.label_l1     AS answerLabelL1,
+               ai.label_l2     AS answerLabelL2,
+               ai.rel_type     AS answerRelType,
+               si.label_l1     AS sampleLabelL1,
+               si.label_l2     AS sampleLabelL2,
+               si.rel_type     AS sampleRelType
         FROM tch_comparison_item ci
-        JOIN tch_comparison c ON ci.comparison_id = c.comparison_id
-        JOIN tch_answer a ON c.answer_id = a.answer_id
+        JOIN tch_comparison c ON c.comparison_id = ci.comparison_id
         LEFT JOIN tch_answer_item ai
-               ON ai.answer_id = a.answer_id
-              AND ci.item_type = 'P'
-              AND CAST(ci.answer_ref AS UNSIGNED) = ai.seq_no
-        WHERE a.exercise_id = #{exerciseId}
-          AND a.status = 'SUBMITTED'
-          AND ci.conclusion IN ('LD','RD','MI')
-        GROUP BY ai.label_l1, ai.label_l2, ai.rel_type
-        ORDER BY errorCount DESC
+               ON ai.answer_id = c.answer_id
+              AND ai.item_type = ci.item_type
+              AND ai.seq_no = CAST(ci.answer_ref AS UNSIGNED)
+        LEFT JOIN tch_sample_item si
+               ON si.sample_version_id = c.sample_version_id
+              AND si.item_type = ci.item_type
+              AND si.seq_no = CAST(ci.key_ref AS UNSIGNED)
+        WHERE c.answer_id IN
+        <foreach collection="answerIds" item="answerId" open="(" separator="," close=")">
+            #{answerId}
+        </foreach>
     </select>
 
 </mapper>

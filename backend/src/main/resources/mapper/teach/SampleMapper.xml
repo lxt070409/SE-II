@@ -81,7 +81,8 @@
 
     <update id="freezeVersion">
         UPDATE tch_sample_version
-        SET frozen_by = #{frozenBy},
+        SET guide_version = #{guideVersion},
+            frozen_by = #{frozenBy},
             frozen_at = #{frozenAt}
         WHERE sample_version_id = #{sampleVersionId}
     </update>

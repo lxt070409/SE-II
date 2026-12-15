@@ -1,17 +1,19 @@
 export type Role = 'ADMIN' | 'ANNOTATOR' | 'ADJUDICATOR' | 'TEACHER' | 'STUDENT';
+export type UserType = 'A' | 'N' | 'J' | 'T' | 'S';
 
 export interface SessionUser {
-  id: number;
+  userId: number;
   loginName: string;
   displayName: string;
+  userType: UserType;
+  roles: Role[];
 }
 
 export interface Session {
   token: string;
   expiresAt: string;
-  user: SessionUser;
-  roles: Role[];
   activeRole: Role;
+  user: SessionUser;
 }
 
 const STORAGE_KEY = 'xilitai.session';
@@ -23,7 +25,19 @@ export function loadSession(): Session | null {
       return null;
     }
     const parsed = JSON.parse(raw) as Partial<Session>;
-    if (!parsed.token || !parsed.user || !parsed.activeRole || !Array.isArray(parsed.roles)) {
+    const user = parsed.user;
+    if (
+      !parsed.token ||
+      typeof parsed.expiresAt !== 'string' ||
+      !parsed.activeRole ||
+      !user ||
+      typeof user.userId !== 'number' ||
+      !user.loginName ||
+      !user.displayName ||
+      !user.userType ||
+      !Array.isArray(user.roles) ||
+      !user.roles.includes(parsed.activeRole)
+    ) {
       return null;
     }
     return parsed as Session;

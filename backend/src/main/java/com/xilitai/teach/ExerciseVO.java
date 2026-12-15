@@ -36,19 +36,19 @@ public final class ExerciseVO {
             List<SampleVO.SampleItemVO> answerItems) {
     }
 
-    /** 发布结果（逐对象）。 */
+    /** 发布结果（逐对象，部分成功语义）。 */
     public record PublishResult(
             long exerciseId,
-            List<TargetResult> results) {
+            List<TargetResult> succeeded,
+            List<TargetResult> failed) {
     }
 
-    /** 单个对象发布结果。 */
+    /** 单个对象发布结果。失败项携带 failReason。 */
     public record TargetResult(
             long targetId,
             String targetType,
             Long classId,
             Long studentId,
-            boolean success,
             String failReason) {
     }
 }

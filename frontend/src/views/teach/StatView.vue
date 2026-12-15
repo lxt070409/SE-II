@@ -25,9 +25,24 @@ function conclusionLabel(code: string): string {
   return CONCLUSION_LABELS[code] ?? code;
 }
 
+const DIMENSION_LABELS: Record<string, string> = {
+  L1: '一级标签',
+  L2: '二级标签',
+  REL_TYPE: '关系类型',
+};
+
 function weakLabel(w: { labelL1: string | null; labelL2: string | null; relType: string | null }): string {
   if (w.relType) return `关系 ${w.relType}`;
   return [w.labelL1, w.labelL2].filter(Boolean).join(' / ') || '未标注';
+}
+
+function errorRateText(rate: number): string {
+  return `${(rate * 100).toFixed(1)}%`;
+}
+
+function typicalErrorText(w: { typicalErrors: { conclusion: string; count: number }[] }): string {
+  if (!w.typicalErrors.length) return '—';
+  return w.typicalErrors.map((t) => `${conclusionLabel(t.conclusion)}×${t.count}`).join('、');
 }
 
 async function load(): Promise<void> {
@@ -92,6 +107,10 @@ const submitRate = (): string => {
           <span class="stat-num">{{ submitRate() }}</span>
           <span class="stat-label">提交率</span>
         </div>
+        <div class="stat">
+          <span class="stat-num">{{ stats.averageCompleteness.toFixed(2) }}%</span>
+          <span class="stat-label">平均完整度</span>
+        </div>
       </div>
 
       <div class="card">
@@ -105,20 +124,29 @@ const submitRate = (): string => {
       </div>
 
       <div class="card">
-        <h2>薄弱点（按错误次数）</h2>
-        <table v-if="stats.weakPoints.length" class="table">
+        <h2>薄弱点 Top3（按非 OK 占比）</h2>
+        <p v-if="stats.sampleInsufficient" class="hint danger">
+          样本不足（已提交 {{ stats.submittedStudents }}/{{ stats.expectedStudents }}），暂不生成薄弱点。
+        </p>
+        <table v-else-if="stats.weakPoints.length" class="table">
           <thead>
             <tr>
               <th>#</th>
+              <th>维度</th>
               <th>薄弱点</th>
-              <th>错误次数</th>
+              <th>错误 / 总数</th>
+              <th>错误占比</th>
+              <th>典型错误</th>
             </tr>
           </thead>
           <tbody>
-            <tr v-for="(w, i) in stats.weakPoints" :key="i">
+            <tr v-for="(w, i) in stats.weakPoints" :key="w.dimension + w.code">
               <td class="mono">{{ i + 1 }}</td>
+              <td>{{ DIMENSION_LABELS[w.dimension] ?? w.dimension }}</td>
               <td class="strong">{{ weakLabel(w) }}</td>
-              <td class="mono">{{ w.errorCount }}</td>
+              <td class="mono">{{ w.errorCount }} / {{ w.totalCount }}</td>
+              <td class="mono">{{ errorRateText(w.errorRate) }}</td>
+              <td class="soft">{{ typicalErrorText(w) }}</td>
             </tr>
           </tbody>
         </table>
@@ -127,7 +155,8 @@ const submitRate = (): string => {
 
       <div class="card">
         <h2>未提交学生</h2>
-        <p v-if="stats.unsubmittedStudentIds.length" class="soft">
+        <p v-if="stats.expectedStudents === 0" class="soft">班级暂无在班学生。</p>
+        <p v-else-if="stats.unsubmittedStudentIds.length" class="soft">
           共 {{ stats.unsubmittedStudentIds.length }} 人未提交：
           <span class="mono">{{ stats.unsubmittedStudentIds.join('、') }}</span>
         </p>

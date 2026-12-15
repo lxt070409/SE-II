@@ -1503,7 +1503,7 @@ paths:
               $ref: "#/components/schemas/PublishExerciseRequest"
       responses:
         '200':
-          description: 成功
+          description: 成功；data 为 PublishResultVO（succeeded/failed 明细）
           content:
             application/json:
               schema:
@@ -1522,7 +1522,7 @@ paths:
           $ref: "#/components/responses/ServerError"
     get:
       tags: [Teach]
-      summary: 练习列表
+      summary: 练习列表（教师查本人发布，学生查本人可作答）
       operationId: teach.listExercises
       x-owner: D
       x-uc: UC-20
@@ -3009,7 +3009,7 @@ components:
       required: [itemType, seqNo]
       properties:
         itemType: {type: string, enum: [P, R]}
-        seqNo: {type: integer}
+        seqNo: {type: integer, minimum: 1, description: 按 item_type 独立编号，P/R 各自从 1 连续}
         charStart: {type: integer, nullable: true}
         charEnd: {type: integer, nullable: true}
         labelL1: {type: string, nullable: true}
@@ -3023,7 +3023,7 @@ components:
       properties:
         itemId: {type: integer, format: int64}
         itemType: {type: string, enum: [P, R]}
-        seqNo: {type: integer}
+        seqNo: {type: integer, minimum: 1, description: 按 item_type 独立编号，P/R 各自从 1 连续}
         charStart: {type: integer, nullable: true}
         charEnd: {type: integer, nullable: true}
         labelL1: {type: string, nullable: true}
@@ -3069,11 +3069,11 @@ components:
       required: [sampleVersionId, title, openAt, closeAt, targets]
       properties:
         sampleVersionId: {type: integer, format: int64}
-        title: {type: string, maxLength: 200}
+        title: {type: string, maxLength: 128}
         openAt: {type: string, format: date-time}
         closeAt: {type: string, format: date-time}
         maxAttempts: {type: integer, minimum: 1}
-        feedbackPolicy: {type: string, enum: [AFTER_SUBMIT, IMMEDIATE], nullable: true}
+        feedbackPolicy: {type: string, enum: [N1, N2, S1, S2, F1, F2], nullable: true, default: N1, description: 第1位 N不开放/S仅统计/F完整；第2位 1提交后/2截止后}
         targets:
           type: array
           minItems: 1
@@ -3082,7 +3082,7 @@ components:
       type: object
       required: [targetType]
       properties:
-        targetType: {type: string, enum: [CLASS, STUDENT]}
+        targetType: {type: string, enum: [C, S], description: C 班级 / S 学生}
         classId: {type: integer, format: int64, nullable: true}
         studentId: {type: integer, format: int64, nullable: true}
     ExerciseSummaryVO:
@@ -3093,7 +3093,7 @@ components:
         openAt: {type: string, format: date-time, nullable: true}
         closeAt: {type: string, format: date-time, nullable: true}
         maxAttempts: {type: integer}
-        feedbackPolicy: {type: string, nullable: true}
+        feedbackPolicy: {type: string, enum: [N1, N2, S1, S2, F1, F2], nullable: true}
         status: {type: string, enum: [DRAFT, PUBLISHED, WITHDRAWN, CLOSED]}
     ExerciseDetailVO:
       type: object
@@ -3105,7 +3105,7 @@ components:
         openAt: {type: string, format: date-time, nullable: true}
         closeAt: {type: string, format: date-time, nullable: true}
         maxAttempts: {type: integer}
-        feedbackPolicy: {type: string, nullable: true}
+        feedbackPolicy: {type: string, enum: [N1, N2, S1, S2, F1, F2], nullable: true}
         status: {type: string, enum: [DRAFT, PUBLISHED, WITHDRAWN, CLOSED]}
         answerItems: {type: array, items: {$ref: "#/components/schemas/SampleItemVO"}}
     AnswerSubmitRequest:
@@ -3119,7 +3119,7 @@ components:
       required: [itemType, seqNo]
       properties:
         itemType: {type: string, enum: [P, R]}
-        seqNo: {type: integer}
+        seqNo: {type: integer, minimum: 1, description: 按 item_type 独立编号，P/R 各自从 1 连续}
         charStart: {type: integer, nullable: true}
         charEnd: {type: integer, nullable: true}
         labelL1: {type: string, nullable: true}
@@ -3146,6 +3146,7 @@ components:
         keyRef: {type: string, nullable: true}
         conclusion: {type: string}
         explanationRef: {type: string, nullable: true}
+        explanation: {type: string, nullable: true, description: 对应标准答案条目的教师解释说明（F 策略返回）}
     ComparisonDetailVO:
       type: object
       properties:
@@ -3166,6 +3167,8 @@ components:
         unsubmittedStudentIds:
           type: array
           items: {type: integer, format: int64}
+        averageCompleteness: {type: number, format: double, description: 平均完整度（0-100，Σcompleteness / 提交数）}
+        sampleInsufficient: {type: boolean, description: 应作人数为 N、实际提交人数 < N/3 时为 true，不生成薄弱点}
         conclusionCounts:
           type: array
           items: {$ref: "#/components/schemas/ConclusionCountVO"}
@@ -3180,7 +3183,37 @@ components:
     WeakPointVO:
       type: object
       properties:
+        dimension: {type: string, enum: [L1, L2, REL_TYPE]}
+        code: {type: string}
         labelL1: {type: string, nullable: true}
         labelL2: {type: string, nullable: true}
         relType: {type: string, nullable: true}
+        totalCount: {type: integer, format: int64}
         errorCount: {type: integer, format: int64}
+        errorRate: {type: number, format: double, description: 非 OK 结论占比（0-1）}
+        typicalErrors:
+          type: array
+          items: {$ref: "#/components/schemas/TypicalErrorVO"}
+    TypicalErrorVO:
+      type: object
+      properties:
+        conclusion: {type: string}
+        count: {type: integer, format: int64}
+    PublishResultVO:
+      type: object
+      properties:
+        exerciseId: {type: integer, format: int64}
+        succeeded:
+          type: array
+          items: {$ref: "#/components/schemas/TargetResultVO"}
+        failed:
+          type: array
+          items: {$ref: "#/components/schemas/TargetResultVO"}
+    TargetResultVO:
+      type: object
+      properties:
+        targetId: {type: integer, format: int64}
+        targetType: {type: string, enum: [C, S]}
+        classId: {type: integer, format: int64, nullable: true}
+        studentId: {type: integer, format: int64, nullable: true}
+        failReason: {type: string, nullable: true}

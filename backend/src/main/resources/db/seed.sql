@@ -25,8 +25,8 @@ INSERT IGNORE INTO sys_user_role (user_role_id, user_id, role_code, granted_by, 
 -- 凭证（BCrypt 散列；口令与决策记录 D6 一致，便于真实登录与 mock 切换）
 INSERT IGNORE INTO sys_user_credential (user_id, password_hash) VALUES
   (1, '$2a$10$82agWg5tz6H8ijqcZWx7kujcoquoP/NEKrCjxvogEVAdst4CaDF0G'), -- admin / admin123
-  (2, '$2a$10$dsQIimMptnQgS/lOn2zMguaNt0gXdETWOTZKPTuDdbVEEYgWK7zYG'), -- annotator / anno123
-  (3, '$2a$10$hPJYX3JP.CB7oiMJCQi5rOWGEIYiF.38ToHnuGGO3GfWSH7nDJ8PG'), -- adjudicator / adj123
+  (2, '$2a$10$LJzA7sjwolvS53c1V2EgwOQURjsN5exnuIsdDvgxfWqITU4QINHba'), -- annotator / annotator123
+  (3, '$2a$10$wCY1jwKCoaTURPj0juIpV.twU/5usob0WXKgAq42FdMVnDkSq7WqO'), -- adjudicator / adjudicator123
   (4, '$2a$10$WwhDMwS/a/1wnKbZcRSie.IWvq/ANPMTMYZUjw2g/6FogZdhvHBxq'), -- teacher / teacher123
   (5, '$2a$10$2K993HhbGciw1dwpDlkjJehzkKbr89yP/N/CVPO.Gl5nQGa/EEcIq'), -- student / student123
   (6, '$2a$10$A5ZxtfWNRzIsLrfB9OoyDuzq.ar2IGq3TH/7.EJDkRE.i7KTsv5dy'); -- annotator2 / annotator2pass
@@ -91,14 +91,14 @@ INSERT IGNORE INTO tch_sample (sample_id, title, source_type, source_doc_id, sta
 
 -- 样例版本（已固化，指南 v1.2）
 INSERT IGNORE INTO tch_sample_version (sample_version_id, sample_id, version_no, guide_version, text_snapshot, frozen_by, frozen_at, ref_count) VALUES
-  (1, 1, 1, 'v1.2', '原告主张被告迟延履行主要债务，经催告后在合理期限内仍未履行，故请求解除合同。被告辩称其已履行主要义务，迟延部分不影响合同目的实现。法院认为，被告迟延履行构成根本违约，支持原告解除合同的请求。', 4, '2026-12-10 10:00:00.000', 1);
+  (1, 1, 1, 'v1.2', '原告主张被告迟延履行主要债务，经催告后在合理期限内仍未履行，故请求解除合同。被告辩称其已履行主要义务，迟延部分不影响合同目的实现。法院认为，被告迟延履行构成根本违约，支持原告解除合同的请求。此外，被告在庭审中未能提供充分证据证明其曾就迟延履行作出合理说明，亦未证明迟延履行系因不可归责于其自身的事由所致，故其抗辩意见不足以阻却合同解除权的行使。综合全案事实与法律规定，原告的诉讼请求具有事实和法律依据，依法应予支持。', 4, '2026-12-10 10:00:00.000', 1);
 
--- 样例条目（3 命题 + 2 关系）
+-- 样例条目（4 命题 + 2 关系；P、R 各自从 1 编号）
 INSERT IGNORE INTO tch_sample_item (item_id, sample_version_id, item_type, seq_no, char_start, char_end, label_l1, label_l2, rel_type, from_seq, to_seq, explanation) VALUES
   (1, 1, 'P', 1, 0, 24, 'AS', NULL, NULL, NULL, NULL, '原告主张解除合同，属主张类命题'),
   (2, 1, 'P', 2, 25, 49, 'SF', NULL, NULL, NULL, NULL, '被告迟延履行的事实判断'),
   (3, 1, 'P', 3, 50, 74, 'SM', 'SM-C', NULL, NULL, NULL, '合同解除权的实质理由'),
-  (4, 1, 'P', 4, 75, 99, 'JG', NULL, NULL, NULL, NULL, '法院支持解除的裁判结论'),
+  (4, 1, 'P', 4, 75, 95, 'JG', NULL, NULL, NULL, NULL, '法院支持解除的裁判结论'),
   (5, 1, 'R', 1, NULL, NULL, NULL, NULL, 'S', '2', '1', '事实支持主张'),
   (6, 1, 'R', 2, NULL, NULL, NULL, NULL, 'S', '3', '4', '理由支持结论');
 
@@ -113,9 +113,9 @@ INSERT IGNORE INTO tch_exercise_target (target_id, exercise_id, target_type, cla
 
 -- 作答（学生 5 已提交，第 1 轮）
 INSERT IGNORE INTO tch_answer (answer_id, exercise_id, student_id, attempt_no, status, completeness, submitted_at, view_count, last_viewed_at) VALUES
-  (1, 1, 5, 1, 'SUBMITTED', 100.00, '2026-12-11 14:30:00.000', 1, '2026-12-11 14:35:00.000');
+  (1, 1, 5, 1, 'SUBMITTED', 75.00, '2026-12-11 14:30:00.000', 1, '2026-12-11 14:35:00.000');
 
--- 作答明细（学生切分 3 命题 + 1 关系，其中漏了命题4、关系2，标签1 误标）
+-- 作答明细（学生切分 3 命题 + 1 关系，其中漏了命题4、关系2，命题3 标签误标；完整度 3/4=75.00）
 INSERT IGNORE INTO tch_answer_item (answer_item_id, answer_id, item_type, seq_no, char_start, char_end, label_l1, label_l2, rel_type, from_seq, to_seq) VALUES
   (1, 1, 'P', 1, 0, 24, 'AS', NULL, NULL, NULL, NULL),
   (2, 1, 'P', 2, 25, 49, 'SF', NULL, NULL, NULL, NULL),

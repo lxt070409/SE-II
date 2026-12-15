@@ -24,6 +24,26 @@ public interface ExerciseMapper {
     /** 统计练习总数。 */
     long countExercises(@Param("publishedBy") long publishedBy);
 
+    /** 分页列出面向某学生可作答的练习（已发布且 target 含本人）。 */
+    List<ExerciseRow> listExercisesForStudent(@Param("studentId") long studentId,
+                                              @Param("offset") int offset,
+                                              @Param("size") int size);
+
+    /** 统计面向某学生可作答的练习总数。 */
+    long countExercisesForStudent(@Param("studentId") long studentId);
+
+    /** 统计学生对练习的有效发布对象数（非失败 target，班级需当前在班）。 */
+    long countAccessibleTargetsForStudent(@Param("exerciseId") long exerciseId,
+                                          @Param("studentId") long studentId);
+
+    /** 统计学生在教师任课班级中的有效成员关系数。 */
+    long countActiveMembershipInTeacherClass(@Param("studentId") long studentId,
+                                             @Param("teacherId") long teacherId);
+
+    /** 统计学生在教师任课班级中的历史成员关系数（含已离班）。 */
+    long countAnyMembershipInTeacherClass(@Param("studentId") long studentId,
+                                          @Param("teacherId") long teacherId);
+
     /** 按 ID 取练习。 */
     ExerciseRow findExercise(@Param("exerciseId") long exerciseId);
 

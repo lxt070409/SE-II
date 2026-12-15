@@ -58,7 +58,7 @@ public class SampleController {
             AuthUserContext context,
             @PathVariable long sampleId) {
         securityService.requireRole(context, "TEACHER");
-        return ApiResponse.ok(sampleService.getSample(sampleId));
+        return ApiResponse.ok(sampleService.getSample(sampleId, context.userId()));
     }
 
     /** 固化样例版本（置只读）。 */

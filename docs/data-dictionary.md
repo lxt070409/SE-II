@@ -789,7 +789,7 @@ Owner：C（数据负责人·裁定成果域）
 | `item_id` | BIGINT | 是 | AUTO_INCREMENT | 主键 |
 | `sample_version_id` | BIGINT | 是 | — | 样例版本 tch_sample_version.sample_version_id |
 | `item_type` | CHAR(1) | 是 | — | P 命题 / R 关系 |
-| `seq_no` | INT | 是 | — | 样例条目序号 |
+| `seq_no` | INT | 是 | — | 样例条目序号：命题（P）与关系（R）各自按 `item_type` 从 1 连续编号；关系 `from_seq`/`to_seq` 引用同版本命题的 `seq_no` |
 | `char_start` | INT | 否 | — | 字符区间起点，0 基、左闭右开 |
 | `char_end` | INT | 否 | — | 字符区间终点，左闭右开 |
 | `label_l1` | VARCHAR(8) | 否 | — | 一级标签代码 |
@@ -895,7 +895,7 @@ Owner：C（数据负责人·裁定成果域）
 | `answer_item_id` | BIGINT | 是 | AUTO_INCREMENT | 主键 |
 | `answer_id` | BIGINT | 是 | — | 作答 tch_answer.answer_id |
 | `item_type` | CHAR(1) | 是 | — | P 命题 / R 关系 |
-| `seq_no` | INT | 是 | — | 学生自编序号，同一作答内唯一 |
+| `seq_no` | INT | 是 | — | 学生自编序号：按 `item_type` 独立编号（P 与 R 各自从 1 连续），同一作答内同类型唯一；关系 `from_seq`/`to_seq` 引用本作答命题的 `seq_no` |
 | `char_start` | INT | 否 | — | 字符区间起点，0 基、左闭右开 |
 | `char_end` | INT | 否 | — | 字符区间终点，左闭右开 |
 | `label_l1` | VARCHAR(8) | 否 | — | 一级标签代码 |
@@ -909,7 +909,7 @@ Owner：C（数据负责人·裁定成果域）
 索引与约束：
 
 - `PRIMARY KEY (answer_item_id)`
-- `UNIQUE KEY uk_tch_answer_item (answer_id, seq_no)`
+- `UNIQUE KEY uk_tch_answer_item (answer_id, item_type, seq_no)`
 - `CONSTRAINT ck_tch_answer_item_type CHECK (item_type IN ('P','R'))`
 
 ### 3.33 `tch_comparison`（比对汇总）
@@ -1111,13 +1111,13 @@ Owner：C（数据负责人·裁定成果域）
 | `tch_class_member` | `idx_tch_class_member_student` | 学生所在班级 |
 | `tch_sample` | `idx_tch_sample_status` | 样例按状态筛选 |
 | `tch_sample_version` | `UNIQUE uk_tch_sample_version` | 样例版本号唯一 |
-| `tch_sample_item` | `idx_tch_sample_item` | 按版本取样例条目 |
+| `tch_sample_item` | `idx_tch_sample_item` | 按版本取样例条目（`sample_version_id, seq_no`） |
 | `tch_exercise` | `idx_tch_exercise_sample` | 按样例版本取练习 |
 | `tch_exercise` | `idx_tch_exercise_source` | 按来源练习取针对性练习 |
 | `tch_exercise_target` | `idx_tch_target_exercise` | 练习发布对象 |
 | `tch_exercise_target` | `idx_tch_target_class` | 按班级取发布对象 |
 | `tch_answer` | `UNIQUE uk_ex_stu_attempt` | 同一学生同一练习轮次唯一（取最新作答） |
-| `tch_answer_item` | `UNIQUE uk_tch_answer_item` | 同一作答内条目序号唯一 |
+| `tch_answer_item` | `UNIQUE uk_tch_answer_item` | 同一作答内同类型条目序号唯一（`answer_id, item_type, seq_no`） |
 | `tch_comparison` | `UNIQUE uk_tch_comparison_answer` | 一次作答一条比对汇总 |
 | `tch_comparison_item` | `idx_tch_cmp_item` | 按比对取条目结论 |
 | `tch_followup` | `idx_tch_followup_source` | 按来源练习取跟进记录 |
@@ -1168,6 +1168,7 @@ Owner：C（数据负责人·裁定成果域）
 | 教学表字段 | SRS 附录 B 表 85/87/88/91 | tch_exercise 补齐 title/published_by/published_at/source_exercise_id 与时间/次数约束；tch_answer 补 view_count/last_viewed_at；tch_answer_item 补 item_type 并把 item_seq 改名 seq_no；from_seq/to_seq 全部 VARCHAR(32) 支持集合/嵌套表达式 | 逐项对齐 SRS 与契约；设计 v1.2 已同步 tch_exercise/tch_answer/tch_answer_item/tch_followup 摘要 |
 | 教学状态值 | SRS 为数字状态 0–3 | 沿用 VARCHAR 大写：tch_exercise 增加 WITHDRAWN（2）；tch_sample 保持 DRAFT/PENDING_SOLIDIFY/SOLIDIFIED/ARCHIVED | 映射见 §4，服务层按映射输出/接收 |
 | feedback_policy | SRS 正交：第1位 N/S/F、第2位 1/2 | schema CHAR(2)，取值 N1/N2/S1/S2/F1/F2；默认 N1 | schema、字典与设计 v1.2 同步修正 |
+| 教学 seq_no 规则 | SRS 表 85/87/88/91 与设计 v1.2 教学域约定 | 样例条目 `tch_sample_item.seq_no` 与作答条目 `tch_answer_item.seq_no` 均按 `item_type` 独立编号：命题（P）与关系（R）各自从 1 连续；`tch_answer_item` 唯一键为 `(answer_id, item_type, seq_no)`，允许同一作答内 P1 与 R1 共存；关系的 `from_seq`/`to_seq` 始终引用命题的 `seq_no` | schema、数据字典与前端生成序号一致，避免命题与关系序号互相挤占 |
 | 标签显示名 | SRS 表 93 + 用例 BR-B06 | seed、TaskService、前端指南、本字典统一为：SF 个别事实判断 / GF 一般事实判断 / SM 实质理由 / SM-C 合同及合同解释 / GM 形式理由 / GM-L 法律条文 / GM-I 法律解释 / GM-U 习惯与行业惯例 / GM-M 道德与价值观念 / GM-O 其他 / IS 争议焦点 / AS 主张 / SS 支持性陈述 / JG 裁判结论 / JD 裁判理由说明 / Non-O 其他非论证单元 | seed、TaskService、前端指南、字典与设计 v1.2 统一，消除多套命名 |
 | 班级与凭证归属 | SRS 表 72：tch_class/tch_class_member 属 SYS（REQ-ADM-005 班级归 A）；认证凭证属 D | tch_class/tch_class_member 归 A，联合主键保留 member_id UNIQUE；新增 sys_user_credential 归 D | 与分工文档和 SRS 一致 |
 | 个人切分 | UC-07/BR-B01～B04 要求各标注员独立切分并可提交 | 个人切分草稿存 `res_annotation_draft.segments_json`（共享 CAS）；`res_segment_version` 仅保留统一切分；提交快照存 `res_annotation_submission` | 采用 B 草案的工作草稿 + 不可变提交快照模型，已合入 schema；设计 v1.2 仍写个人切分在 res_segment_version，待同步 |

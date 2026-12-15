@@ -31,12 +31,15 @@ const items = ref<EditableItem[]>([]);
 const saving = ref(false);
 const error = ref('');
 
-let nextSeq = 1;
+function nextSeqFor(type: 'P' | 'R'): number {
+  const sameType = items.value.filter((it) => it.itemType === type);
+  return sameType.reduce((max, it) => Math.max(max, it.seqNo), 0) + 1;
+}
 
 function addItem(type: 'P' | 'R'): void {
   items.value.push({
     itemType: type,
-    seqNo: nextSeq++,
+    seqNo: nextSeqFor(type),
     charStart: '',
     charEnd: '',
     labelL1: '',
@@ -67,6 +70,10 @@ async function submit(): Promise<void> {
   }
   if (!textSnapshot.value.trim()) {
     error.value = '原文快照不能为空';
+    return;
+  }
+  if (textSnapshot.value.trim().length <= 200) {
+    error.value = '原文快照须超过 200 字（固化前校验五项完成度）';
     return;
   }
 
@@ -117,7 +124,7 @@ async function submit(): Promise<void> {
     </div>
 
     <h1>新建标准答案样例</h1>
-    <p class="sub">填写样例基本信息与原文快照，并添加命题 / 关系标注条目。</p>
+    <p class="sub">填写样例基本信息与原文快照，并添加命题 / 关系标注条目（命题与关系各自从 1 编号）。</p>
 
     <p v-if="error" class="hint danger">{{ error }}</p>
 
@@ -146,7 +153,7 @@ async function submit(): Promise<void> {
         v-model="textSnapshot"
         class="textarea"
         rows="8"
-        placeholder="粘贴或录入作为标准答案依据的原文文本…"
+        placeholder="粘贴或录入作为标准答案依据的原文文本（固化需超过 200 字）…"
       ></textarea>
     </div>
 
@@ -179,12 +186,12 @@ async function submit(): Promise<void> {
         <template v-else>
           <div class="row">
             <input v-model="it.relType" class="input small" placeholder="关系类型" aria-label="关系类型" />
-            <input v-model="it.fromSeq" class="input small" placeholder="起点序号" aria-label="起点序号" />
-            <input v-model="it.toSeq" class="input small" placeholder="终点序号" aria-label="终点序号" />
+            <input v-model="it.fromSeq" class="input small" placeholder="起点（引用命题序号）" aria-label="起点序号" />
+            <input v-model="it.toSeq" class="input small" placeholder="终点（引用命题序号）" aria-label="终点序号" />
           </div>
         </template>
 
-        <input v-model="it.explanation" class="input" placeholder="说明（可选）" aria-label="说明" />
+        <input v-model="it.explanation" class="input" placeholder="说明（固化必填）" aria-label="说明" />
       </div>
     </div>
   </section>

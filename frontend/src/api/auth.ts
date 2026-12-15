@@ -1,5 +1,5 @@
 import { request } from './http';
-import type { Role, Session } from '@/auth/session';
+import type { Role, Session, UserType } from '@/auth/session';
 
 export interface LoginRequest {
   loginName: string;
@@ -11,7 +11,7 @@ export interface AuthUser {
   userId: number;
   loginName: string;
   displayName: string;
-  userType: string;
+  userType: UserType;
   roles: Role[];
 }
 
@@ -37,17 +37,18 @@ export function logout(): Promise<void> {
   return request<void>('/auth/logout', { method: 'POST' });
 }
 
-/** 把后端 LoginResult 规整为前端 Session。 */
+/** 以契约 LoginResult 结构写入前端会话，不做字段改名或层级搬移。 */
 export function toSession(result: LoginResult): Session {
   return {
     token: result.token,
     expiresAt: result.expiresAt,
+    activeRole: result.activeRole,
     user: {
-      id: result.user.userId,
+      userId: result.user.userId,
       loginName: result.user.loginName,
       displayName: result.user.displayName,
+      userType: result.user.userType,
+      roles: result.user.roles,
     },
-    roles: result.user.roles,
-    activeRole: result.activeRole,
   };
 }

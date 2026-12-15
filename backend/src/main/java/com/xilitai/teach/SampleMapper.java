@@ -38,6 +38,7 @@ public interface SampleMapper {
     int insertVersion(SampleVersionEntity version);
 
     int freezeVersion(@Param("sampleVersionId") long sampleVersionId,
+                      @Param("guideVersion") String guideVersion,
                       @Param("frozenBy") long frozenBy,
                       @Param("frozenAt") OffsetDateTime frozenAt);
 
