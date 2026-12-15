@@ -3,9 +3,11 @@ info:
   title: 法律论证标注与教学支持系统 API
   version: 0.2.0
   description: |
-    M1 阶段契约：A 任务/用户/班级域 25 个与 B 标注域 10 个已补全，其余域随 M1 评审冻结后合并为 v1.0.0。
+    M1 阶段契约：A 任务/用户/班级域 25 个、B 标注域 10 个（含待裁定清单）、C 裁定与成果域 6 个（仅契约，M3／M4 实现）、
+    D 认证 3 个与教学域 12 个已补全，其余随 M1 评审冻结后合并为 v1.0.0。
     统一前缀 /api/v1；成功 code=0；错误码分段 10xx 认证、20xx 任务、30xx 标注、40xx 裁定、50xx 教学、90xx 通用。
-    端点总数 51。契约唯一事实源为本文件，generated 目录只由生成命令写入。
+    端点总数 56（42 paths），由 tests/contract/check_openapi.py 校验；后端 `GET /health` 为运维探针，不计入业务契约。
+    契约唯一事实源为本文件，generated 目录只由生成命令写入。
 servers:
   - url: /api/v1
 tags:
@@ -2406,7 +2408,7 @@ components:
         title: {type: string, maxLength: 200}
         cause: {type: string, maxLength: 200}
         description: {type: string, maxLength: 2000}
-        guideVersion: {type: string, maxLength: 32}
+        guideVersion: {type: string, maxLength: 32, description: 必须是 res_guide 已登记的指南版本（seed 登记 GUIDE-2026.1 与 v1.2），未登记返回 400／2003}
         startAt: {type: string, format: date-time, nullable: true}
         endAt: {type: string, format: date-time, nullable: true}
     TaskUpdateRequest:
@@ -2568,7 +2570,7 @@ components:
       type: object
       required: [guideVersion, labels]
       properties:
-        guideVersion: {type: string, maxLength: 32}
+        guideVersion: {type: string, maxLength: 32, description: 必须是 res_guide 已登记的指南版本（seed 登记 GUIDE-2026.1 与 v1.2），未登记返回 400／2003}
         labels:
           type: array
           minItems: 1
@@ -3014,7 +3016,7 @@ components:
         charEnd: {type: integer, nullable: true}
         labelL1: {type: string, nullable: true}
         labelL2: {type: string, nullable: true}
-        relType: {type: string, nullable: true}
+        relType: {type: string, enum: [S, A, J, M, I], nullable: true, description: 关系码，与 schema.sql 的 ck_res_relation_type 及指南一致}
         fromSeq: {type: string, nullable: true}
         toSeq: {type: string, nullable: true}
         explanation: {type: string, nullable: true}
@@ -3028,7 +3030,7 @@ components:
         charEnd: {type: integer, nullable: true}
         labelL1: {type: string, nullable: true}
         labelL2: {type: string, nullable: true}
-        relType: {type: string, nullable: true}
+        relType: {type: string, enum: [S, A, J, M, I], nullable: true, description: 关系码，与 schema.sql 的 ck_res_relation_type 及指南一致}
         fromSeq: {type: string, nullable: true}
         toSeq: {type: string, nullable: true}
         explanation: {type: string, nullable: true}
@@ -3124,7 +3126,7 @@ components:
         charEnd: {type: integer, nullable: true}
         labelL1: {type: string, nullable: true}
         labelL2: {type: string, nullable: true}
-        relType: {type: string, nullable: true}
+        relType: {type: string, enum: [S, A, J, M, I], nullable: true, description: 关系码，与 schema.sql 的 ck_res_relation_type 及指南一致}
         fromSeq: {type: string, nullable: true}
         toSeq: {type: string, nullable: true}
     SubmitResultVO:
@@ -3187,7 +3189,7 @@ components:
         code: {type: string}
         labelL1: {type: string, nullable: true}
         labelL2: {type: string, nullable: true}
-        relType: {type: string, nullable: true}
+        relType: {type: string, enum: [S, A, J, M, I], nullable: true, description: 关系码，与 schema.sql 的 ck_res_relation_type 及指南一致}
         totalCount: {type: integer, format: int64}
         errorCount: {type: integer, format: int64}
         errorRate: {type: number, format: double, description: 非 OK 结论占比（0-1）}

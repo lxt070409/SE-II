@@ -1,0 +1,28 @@
+# 生产／验收部署 profile（`--spring.profiles.active=prod`）。
+# 目的：把「生产关闭 mock 口令通道、密钥必须由环境注入」从文档口径变成运行期约束，
+# 见 docs/decisions/2026-12-15-A-demo-accounts-and-doc-baseline.md 决定 4。
+# 未注入下列环境变量时启动即失败（占位符无法解析），而不是退回仓库内的开发默认值。
+server:
+  error:
+    include-message: never
+
+spring:
+  datasource:
+    url: ${DB_URL}
+    username: ${DB_USERNAME}
+    password: ${DB_PASSWORD}
+
+jwt:
+  secret: ${JWT_SECRET}
+  ttl-hours: ${JWT_TTL_HOURS:8}
+
+xilitai:
+  auth:
+    mock-token-enabled: false
+  storage:
+    raw-dir: ${RAW_STORAGE_DIR}
+
+logging:
+  level:
+    root: INFO
+    com.xilitai: INFO

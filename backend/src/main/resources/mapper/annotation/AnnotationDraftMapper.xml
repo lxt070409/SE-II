@@ -1,8 +1,11 @@
 <?xml version="1.0" encoding="UTF-8"?>
 <!DOCTYPE mapper PUBLIC "-//mybatis.org//DTD Mapper 3.0//EN" "https://mybatis.org/dtd/mybatis-3-mapper.dtd">
 <mapper namespace="com.xilitai.annotation.mapper.AnnotationDraftMapper">
+  <!-- CAS 版本落在 res_annotation_draft（三个集合共享的 version 列在此表）；
+       res_segment_version 是指南颗粒度版本表，没有 annotator_id / draft_status，勿混用。
+       真库验证：backend/src/test/java/com/xilitai/persistence/SchemaConsistencyIT.java -->
   <update id="advanceVersion">
-    UPDATE segment_version
+    UPDATE res_annotation_draft
        SET version = version + 1, updated_by = #{annotatorId}, updated_at = CURRENT_TIMESTAMP(3)
      WHERE doc_id = #{docId} AND annotator_id = #{annotatorId}
        AND version = #{expectedVersion} AND draft_status = 'DRAFT'
@@ -10,7 +13,7 @@
 
   <select id="findForUpdate" resultType="com.xilitai.annotation.mapper.AnnotationDraftMapper$DraftState">
     SELECT version, updated_by, updated_at, draft_status AS status
-      FROM segment_version
+      FROM res_annotation_draft
      WHERE doc_id = #{docId} AND annotator_id = #{annotatorId}
        FOR UPDATE
   </select>

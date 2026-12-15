@@ -1,0 +1,23 @@
+# DB 侧集成测试专用 profile（仅 `SchemaConsistencyIT` 使用，`@ActiveProfiles("test")`）。
+# 存在意义：M1 之前后端只有纯单元测试，mapper XML 里的 SQL 从未真正执行过，
+# 因此出现过「查询不存在的表 segment_version 但 CI 全绿」这类缺陷。
+# 该测试由环境变量 XILITAI_DB_IT=1 显式开启（见 .github/workflows/ci.yml 的 Backend job），
+# 未开启时整类跳过，本地无 MySQL 也不阻塞 `mvn -B test`。
+spring:
+  datasource:
+    # 默认值对齐 CI 的 mysql service（MYSQL_ROOT_PASSWORD=root, MYSQL_DATABASE=xilitai）。
+    # 本地要跑：先导入 schema.sql 与 seed.sql，再按需覆盖 DB_URL / DB_USERNAME / DB_PASSWORD。
+    url: ${DB_URL:jdbc:mysql://127.0.0.1:3306/xilitai?useUnicode=true&characterEncoding=utf8&serverTimezone=Asia/Shanghai&allowPublicKeyRetrieval=true&useSSL=false}
+    username: ${DB_USERNAME:root}
+    password: ${DB_PASSWORD:root}
+    hikari:
+      maximum-pool-size: 4
+      connection-timeout: 5000
+  sql:
+    init:
+      mode: never
+
+logging:
+  level:
+    root: WARN
+    com.xilitai: INFO

@@ -22,7 +22,8 @@ INSERT IGNORE INTO sys_user_role (user_role_id, user_id, role_code, granted_by, 
   (5, 5, 'STUDENT', 1, '学生'),
   (6, 6, 'ANNOTATOR', 1, '标注员');
 
--- 凭证（BCrypt 散列；口令与决策记录 D6 一致，便于真实登录与 mock 切换）
+-- 凭证（BCrypt cost=10 散列；演示账号与口令见 docs/decisions/2026-12-15-A-demo-accounts-and-doc-baseline.md，
+-- 真实登录与 MSW mock 使用同一套账号，便于关闭 mock 后继续演示）
 INSERT IGNORE INTO sys_user_credential (user_id, password_hash) VALUES
   (1, '$2a$10$82agWg5tz6H8ijqcZWx7kujcoquoP/NEKrCjxvogEVAdst4CaDF0G'), -- admin / admin123
   (2, '$2a$10$LJzA7sjwolvS53c1V2EgwOQURjsN5exnuIsdDvgxfWqITU4QINHba'), -- annotator / annotator123
@@ -36,6 +37,20 @@ INSERT IGNORE INTO tch_class (class_id, class_name, teacher_id, term, descriptio
   (1, '法学论证训练 2026 秋', 4, '2026-2027-1', 'M0 演示班级');
 INSERT IGNORE INTO tch_class_member (member_id, class_id, student_id) VALUES
   (1, 1, 5);
+
+-- 标注指南版本登记（res_guide）
+-- schema.sql 对 res_guide 的注释是「启动时校验 guide_version 存在」，TaskService#create 与
+-- #setLabels 已按此校验；因此凡被 res_task / tch_sample_version / res_annotation_draft
+-- 引用的 guide_version 都必须在此登记，否则演示数据建不出任务。
+-- file_name / file_path / file_hash 留空：指南正文目前内置于前端 GuideDrawer.vue（16 码，SRS 表 93），
+-- 尚无独立指南文件可落盘，登记版本口径即可。
+INSERT IGNORE INTO res_guide (guide_id, guide_version, file_name, file_path, file_hash, note, published_at, created_by) VALUES
+  (1, 'GUIDE-2026.1', NULL, NULL, NULL,
+   '标注任务基线指南；res_task(1).guide_version 与 label_snapshot 的 16 个标签码取自该版本（UC-01/UC-05）',
+   '2026-12-01 09:00:00.000', 1),
+  (2, 'v1.2', NULL, NULL, NULL,
+   '教学域样例基线指南；tch_sample_version(1).guide_version 使用该版本（UC-19）',
+   '2026-12-10 10:00:00.000', 4);
 
 -- 任务（1 个进行中任务）
 INSERT IGNORE INTO res_task (task_id, task_no, title, cause, description, status, guide_version, label_snapshot, start_at, end_at, created_by) VALUES
