@@ -13,14 +13,16 @@ INSERT IGNORE INTO sys_user (user_id, login_name, display_name, user_type, statu
   (5, 'student', '学生甲', 'S', 'ACTIVE'),
   (6, 'annotator2', '标注员乙', 'N', 'ACTIVE');
 
--- 角色
+-- 角色（admin 兼任 ANNOTATOR：设计 8.1「同一账号可兼任角色，登录时先选本次进入角色」的演示数据，
+-- 用于验证 mock 与 JWT 两条通道的激活角色收口；见 docs/decisions/2026-12-16-A-M2-auth-convergence-and-ci-gate.md）
 INSERT IGNORE INTO sys_user_role (user_role_id, user_id, role_code, granted_by, scope_note) VALUES
   (1, 1, 'ADMIN', 1, '系统管理员'),
   (2, 2, 'ANNOTATOR', 1, '标注员'),
   (3, 3, 'ADJUDICATOR', 1, '裁定者'),
   (4, 4, 'TEACHER', 1, '教师'),
   (5, 5, 'STUDENT', 1, '学生'),
-  (6, 6, 'ANNOTATOR', 1, '标注员');
+  (6, 6, 'ANNOTATOR', 1, '标注员'),
+  (7, 1, 'ANNOTATOR', 1, '管理员兼任标注员（M2 激活角色演示）');
 
 -- 凭证（BCrypt cost=10 散列；演示账号与口令见 docs/decisions/2026-12-15-A-demo-accounts-and-doc-baseline.md，
 -- 真实登录与 MSW mock 使用同一套账号，便于关闭 mock 后继续演示）
