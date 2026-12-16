@@ -117,6 +117,12 @@ const routes: RouteRecordRaw[] = [
         component: () => import('@/views/teach/StatView.vue'),
         meta: { title: '班级学情', roles: ['TEACHER'] },
       },
+      {
+        path: 'followup',
+        name: 'teach-followup',
+        component: () => import('@/views/teach/FollowupView.vue'),
+        meta: { title: '跟进练习', roles: ['TEACHER'] },
+      },
     ],
   },
   {

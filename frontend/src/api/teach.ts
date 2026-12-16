@@ -297,3 +297,57 @@ export interface ClassStats {
 export function getClassStats(classId: number, exerciseId: number): Promise<ClassStats> {
   return request<ClassStats>(`/teach/classes/${classId}/stats?exerciseId=${exerciseId}`);
 }
+
+/* ------------------------------ UC-23 跟进练习 ------------------------------ */
+
+export type WeakPointType = 'L' | 'R';
+
+export interface FollowupCandidateSample {
+  sampleId: number;
+  sampleVersionId: number;
+  title: string;
+  guideVersion: string;
+  coverCount: number;
+}
+
+export interface FollowupCandidateList {
+  items: FollowupCandidateSample[];
+  total: number;
+}
+
+export interface FollowupCreateRequest {
+  sourceExerciseId: number;
+  weakPointType: WeakPointType;
+  weakPointCode: string;
+  sampleVersionId: number;
+  title: string;
+  targetScope?: string;
+  openAt?: string;
+  closeAt?: string;
+  maxAttempts?: number;
+  feedbackPolicy?: FeedbackPolicy;
+}
+
+export interface FollowupResult {
+  followupId: number;
+  sourceExerciseId: number;
+  newExerciseId: number;
+  weakPointType: WeakPointType;
+  weakPointCode: string;
+}
+
+export function listFollowupCandidates(
+  weakPointType: WeakPointType,
+  weakPointCode: string,
+): Promise<FollowupCandidateList> {
+  return request<FollowupCandidateList>(
+    `/teach/followup/candidates?weakPointType=${weakPointType}&weakPointCode=${encodeURIComponent(weakPointCode)}`,
+  );
+}
+
+export function createFollowup(payload: FollowupCreateRequest): Promise<FollowupResult> {
+  return request<FollowupResult>('/teach/followup', {
+    method: 'POST',
+    body: JSON.stringify(payload),
+  });
+}

@@ -1,0 +1,92 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<!DOCTYPE mapper PUBLIC "-//mybatis.org//DTD Mapper 3.0//EN"
+        "http://mybatis.org/dtd/mybatis-3-mapper.dtd">
+<mapper namespace="com.xilitai.teach.FollowupMapper">
+
+    <!--
+      薄弱点匹配口径（对齐设计书 8.7 / tch_followup 字段语义）：
+      - weak_point_type = 'L'：薄弱点是标签；weak_point_code 形如 "SM-C"（一级-二级）或 "SM"（仅一级）。
+        匹配命题条目：label_l1 = 一级，且当 code 含二级时 label_l2 = 二级。
+      - weak_point_type = 'R'：薄弱点是关系类型；weak_point_code 为关系码（如 M）。
+        匹配关系条目：rel_type = code。
+      候选样例限定：教师本人（created_by）且已固化（status='SOLIDIFIED'）。
+    -->
+
+    <sql id="LabelMatch">
+        <!-- L 类型：一级标签匹配；若 code 含 '-' 则二级也必须匹配 -->
+        i.label_l1 = #{l1}
+        <if test="l2 != null">
+            AND i.label_l2 = #{l2}
+        </if>
+    </sql>
+
+    <select id="listCandidateSamples" resultType="com.xilitai.teach.FollowupMapper$CandidateRow">
+        SELECT s.sample_id          AS sampleId,
+               v.sample_version_id  AS sampleVersionId,
+               s.title              AS title,
+               v.guide_version      AS guideVersion,
+               COUNT(i.item_id)     AS coverCount
+        FROM tch_sample s
+        JOIN tch_sample_version v ON v.sample_id = s.sample_id
+        JOIN tch_sample_item i ON i.sample_version_id = v.sample_version_id
+        WHERE s.created_by = #{teacherId}
+          AND s.status = 'SOLIDIFIED'
+          AND v.frozen_at IS NOT NULL
+          AND (
+              <choose>
+                  <when test="weakPointType == 'R'">
+                      i.item_type = 'R' AND i.rel_type = #{weakPointCode}
+                  </when>
+                  <otherwise>
+                      i.item_type = 'P' AND i.label_l1 = #{l1}
+                      <if test="l2 != null">
+                          AND i.label_l2 = #{l2}
+                      </if>
+                  </otherwise>
+              </choose>
+          )
+        GROUP BY s.sample_id, v.sample_version_id, s.title, v.guide_version
+        ORDER BY coverCount DESC, v.sample_version_id DESC
+    </select>
+
+    <select id="countCandidateItems" resultType="long">
+        SELECT COUNT(*)
+        FROM tch_sample_item i
+        JOIN tch_sample_version v ON v.sample_version_id = i.sample_version_id
+        JOIN tch_sample s ON s.sample_id = v.sample_id
+        WHERE i.sample_version_id = #{sampleVersionId}
+          AND s.status = 'SOLIDIFIED'
+          AND (
+              <choose>
+                  <when test="weakPointType == 'R'">
+                      i.item_type = 'R' AND i.rel_type = #{weakPointCode}
+                  </when>
+                  <otherwise>
+                      i.item_type = 'P' AND i.label_l1 = #{l1}
+                      <if test="l2 != null">
+                          AND i.label_l2 = #{l2}
+                      </if>
+                  </otherwise>
+              </choose>
+          )
+    </select>
+
+    <insert id="insertFollowup" useGeneratedKeys="true" keyProperty="followupId" parameterType="com.xilitai.teach.FollowupMapper$FollowupEntity">
+        INSERT INTO tch_followup
+            (source_exercise_id, new_exercise_id, weak_point_type, weak_point_code, target_scope, created_by)
+        VALUES
+            (#{sourceExerciseId}, #{newExerciseId}, #{weakPointType}, #{weakPointCode}, #{targetScope}, #{createdBy})
+    </insert>
+
+    <select id="findFollowup" resultType="com.xilitai.teach.FollowupMapper$FollowupRow">
+        SELECT followup_id         AS followupId,
+               source_exercise_id  AS sourceExerciseId,
+               new_exercise_id     AS newExerciseId,
+               weak_point_type     AS weakPointType,
+               weak_point_code     AS weakPointCode,
+               target_scope        AS targetScope
+        FROM tch_followup
+        WHERE followup_id = #{followupId}
+    </select>
+
+</mapper>

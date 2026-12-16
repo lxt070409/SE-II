@@ -1446,7 +1446,7 @@ paths:
           content:
             application/json:
               schema:
-                $ref: "#/components/schemas/ApiResponse"
+                $ref: "#/components/schemas/SamplePageResponse"
         '400':
           $ref: "#/components/responses/BadRequest"
         '401':
@@ -1477,7 +1477,7 @@ paths:
           content:
             application/json:
               schema:
-                $ref: "#/components/schemas/ApiResponse"
+                $ref: "#/components/schemas/SampleCreateResponse"
         '400':
           $ref: "#/components/responses/BadRequest"
         '401':
@@ -1509,7 +1509,7 @@ paths:
           content:
             application/json:
               schema:
-                $ref: "#/components/schemas/ApiResponse"
+                $ref: "#/components/schemas/PublishResultResponse"
         '400':
           $ref: "#/components/responses/BadRequest"
         '401':
@@ -1537,7 +1537,7 @@ paths:
           content:
             application/json:
               schema:
-                $ref: "#/components/schemas/ApiResponse"
+                $ref: "#/components/schemas/ExercisePageResponse"
         '400':
           $ref: "#/components/responses/BadRequest"
         '401':
@@ -1565,7 +1565,7 @@ paths:
           content:
             application/json:
               schema:
-                $ref: "#/components/schemas/ApiResponse"
+                $ref: "#/components/schemas/ExerciseDetailResponse"
         '400':
           $ref: "#/components/responses/BadRequest"
         '401':
@@ -1599,7 +1599,7 @@ paths:
           content:
             application/json:
               schema:
-                $ref: "#/components/schemas/ApiResponse"
+                $ref: "#/components/schemas/AnswerSaveResponse"
         '400':
           $ref: "#/components/responses/BadRequest"
         '401':
@@ -1633,7 +1633,7 @@ paths:
           content:
             application/json:
               schema:
-                $ref: "#/components/schemas/ApiResponse"
+                $ref: "#/components/schemas/AnswerSubmitResponse"
         '400':
           $ref: "#/components/responses/BadRequest"
         '401':
@@ -1661,7 +1661,7 @@ paths:
           content:
             application/json:
               schema:
-                $ref: "#/components/schemas/ApiResponse"
+                $ref: "#/components/schemas/TeachComparisonResponse"
         '400':
           $ref: "#/components/responses/BadRequest"
         '401':
@@ -1689,7 +1689,7 @@ paths:
           content:
             application/json:
               schema:
-                $ref: "#/components/schemas/ApiResponse"
+                $ref: "#/components/schemas/SampleDetailResponse"
         '400':
           $ref: "#/components/responses/BadRequest"
         '401':
@@ -1783,7 +1783,76 @@ paths:
           content:
             application/json:
               schema:
-                $ref: "#/components/schemas/ApiResponse"
+                $ref: "#/components/schemas/ClassStatsResponse"
+        '400':
+          $ref: "#/components/responses/BadRequest"
+        '401':
+          $ref: "#/components/responses/Unauthorized"
+        '403':
+          $ref: "#/components/responses/Forbidden"
+        '404':
+          $ref: "#/components/responses/NotFound"
+        '409':
+          $ref: "#/components/responses/Conflict"
+        '500':
+          $ref: "#/components/responses/ServerError"
+  /teach/followup/candidates:
+    get:
+      tags: [Teach]
+      summary: 按薄弱点筛选候选已固化样例
+      description: 教师依据学情薄弱点，筛选本人已固化且覆盖该薄弱点的样例版本，用于发起跟进练习
+      operationId: followup.listCandidates
+      x-owner: D
+      x-uc: UC-23
+      parameters:
+      - name: weakPointType
+        in: query
+        required: true
+        schema: {type: string, enum: [L, R], description: L 标签 / R 关系类型}
+      - name: weakPointCode
+        in: query
+        required: true
+        schema: {type: string, maxLength: 16, description: 薄弱点代码，如 SM-C 或 M}
+      responses:
+        '200':
+          description: 成功
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/FollowupCandidateListResponse"
+        '400':
+          $ref: "#/components/responses/BadRequest"
+        '401':
+          $ref: "#/components/responses/Unauthorized"
+        '403':
+          $ref: "#/components/responses/Forbidden"
+        '404':
+          $ref: "#/components/responses/NotFound"
+        '409':
+          $ref: "#/components/responses/Conflict"
+        '500':
+          $ref: "#/components/responses/ServerError"
+  /teach/followup:
+    post:
+      tags: [Teach]
+      summary: 发起跟进练习
+      description: 生成派生练习草稿（source_exercise_id 指向原练习）并写跟进记录；仅建成 DRAFT，由教师后续手动发布
+      operationId: followup.create
+      x-owner: D
+      x-uc: UC-23
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: "#/components/schemas/FollowupCreateRequest"
+      responses:
+        '200':
+          description: 成功
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/FollowupCreateResponse"
         '400':
           $ref: "#/components/responses/BadRequest"
         '401':
@@ -3219,3 +3288,137 @@ components:
         classId: {type: integer, format: int64, nullable: true}
         studentId: {type: integer, format: int64, nullable: true}
         failReason: {type: string, nullable: true}
+    # ============ D 域：教学响应包装（data 建模，对齐后端 Controller 返回） ============
+    SamplePage:
+      type: object
+      properties:
+        items: {type: array, items: {$ref: "#/components/schemas/SampleSummaryVO"}}
+        total: {type: integer, format: int64}
+        page: {type: integer}
+        size: {type: integer}
+    SamplePageResponse:
+      type: object
+      required: [code, message]
+      properties:
+        code: {type: integer, format: int32, example: 0}
+        message: {type: string, example: 成功}
+        data: {$ref: "#/components/schemas/SamplePage"}
+    SampleCreateResponse:
+      type: object
+      required: [code, message]
+      properties:
+        code: {type: integer, format: int32, example: 0}
+        message: {type: string, example: 成功}
+        data: {type: integer, format: int64, description: 新建样例 ID}
+    SampleDetailResponse:
+      type: object
+      required: [code, message]
+      properties:
+        code: {type: integer, format: int32, example: 0}
+        message: {type: string, example: 成功}
+        data: {$ref: "#/components/schemas/SampleDetailVO"}
+    PublishResultResponse:
+      type: object
+      required: [code, message]
+      properties:
+        code: {type: integer, format: int32, example: 0}
+        message: {type: string, example: 成功}
+        data: {$ref: "#/components/schemas/PublishResultVO"}
+    ExercisePage:
+      type: object
+      properties:
+        items: {type: array, items: {$ref: "#/components/schemas/ExerciseSummaryVO"}}
+        total: {type: integer, format: int64}
+        page: {type: integer}
+        size: {type: integer}
+    ExercisePageResponse:
+      type: object
+      required: [code, message]
+      properties:
+        code: {type: integer, format: int32, example: 0}
+        message: {type: string, example: 成功}
+        data: {$ref: "#/components/schemas/ExercisePage"}
+    ExerciseDetailResponse:
+      type: object
+      required: [code, message]
+      properties:
+        code: {type: integer, format: int32, example: 0}
+        message: {type: string, example: 成功}
+        data: {$ref: "#/components/schemas/ExerciseDetailVO"}
+    AnswerSaveResponse:
+      type: object
+      required: [code, message]
+      properties:
+        code: {type: integer, format: int32, example: 0}
+        message: {type: string, example: 成功}
+        data: {type: integer, format: int64, description: 作答 ID}
+    AnswerSubmitResponse:
+      type: object
+      required: [code, message]
+      properties:
+        code: {type: integer, format: int32, example: 0}
+        message: {type: string, example: 成功}
+        data: {$ref: "#/components/schemas/SubmitResultVO"}
+    TeachComparisonResponse:
+      type: object
+      required: [code, message]
+      properties:
+        code: {type: integer, format: int32, example: 0}
+        message: {type: string, example: 成功}
+        data: {$ref: "#/components/schemas/ComparisonDetailVO"}
+    ClassStatsResponse:
+      type: object
+      required: [code, message]
+      properties:
+        code: {type: integer, format: int32, example: 0}
+        message: {type: string, example: 成功}
+        data: {$ref: "#/components/schemas/ClassStatsVO"}
+    FollowupCandidateSampleVO:
+      type: object
+      properties:
+        sampleId: {type: integer, format: int64}
+        sampleVersionId: {type: integer, format: int64}
+        title: {type: string}
+        guideVersion: {type: string}
+        coverCount: {type: integer, format: int64, description: 该样例覆盖该薄弱点的条目数}
+    FollowupCandidateListVO:
+      type: object
+      properties:
+        items: {type: array, items: {$ref: "#/components/schemas/FollowupCandidateSampleVO"}}
+        total: {type: integer, format: int64}
+    FollowupCandidateListResponse:
+      type: object
+      required: [code, message]
+      properties:
+        code: {type: integer, format: int32, example: 0}
+        message: {type: string, example: 成功}
+        data: {$ref: "#/components/schemas/FollowupCandidateListVO"}
+    FollowupCreateRequest:
+      type: object
+      required: [sourceExerciseId, weakPointType, weakPointCode, sampleVersionId, title]
+      properties:
+        sourceExerciseId: {type: integer, format: int64}
+        weakPointType: {type: string, enum: [L, R]}
+        weakPointCode: {type: string, maxLength: 16}
+        sampleVersionId: {type: integer, format: int64}
+        title: {type: string, maxLength: 128}
+        targetScope: {type: string, maxLength: 256, nullable: true}
+        openAt: {type: string, format: date-time, nullable: true, description: 缺省继承原练习开放时间}
+        closeAt: {type: string, format: date-time, nullable: true, description: 缺省继承原练习截止时间}
+        maxAttempts: {type: integer, minimum: 1, nullable: true, description: 缺省继承原练习}
+        feedbackPolicy: {type: string, enum: [N1, N2, S1, S2, F1, F2], nullable: true, description: 缺省继承原练习}
+    FollowupResultVO:
+      type: object
+      properties:
+        followupId: {type: integer, format: int64}
+        sourceExerciseId: {type: integer, format: int64}
+        newExerciseId: {type: integer, format: int64}
+        weakPointType: {type: string, enum: [L, R]}
+        weakPointCode: {type: string}
+    FollowupCreateResponse:
+      type: object
+      required: [code, message]
+      properties:
+        code: {type: integer, format: int32, example: 0}
+        message: {type: string, example: 成功}
+        data: {$ref: "#/components/schemas/FollowupResultVO"}
