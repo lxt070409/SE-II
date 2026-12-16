@@ -1,6 +1,9 @@
 <script setup lang="ts">
 import { ref } from 'vue';
-import { getClassStats, type ClassStats } from '@/api/teach';
+import { useRouter } from 'vue-router';
+import { getClassStats, type ClassStats, type WeakPoint } from '@/api/teach';
+
+const router = useRouter();
 
 const classId = ref<number | ''>('');
 const exerciseId = ref<number | ''>('');
@@ -67,6 +70,27 @@ const submitRate = (): string => {
   const rate = (stats.value.submittedStudents / stats.value.expectedStudents) * 100;
   return `${rate.toFixed(0)}%`;
 };
+
+function followupParams(w: WeakPoint): { weakPointType: 'L' | 'R'; weakPointCode: string } {
+  if (w.dimension === 'REL_TYPE') {
+    return { weakPointType: 'R', weakPointCode: w.relType ?? w.code };
+  }
+  const code = w.labelL2 ? `${w.labelL1}-${w.labelL2}` : w.labelL1 ?? w.code;
+  return { weakPointType: 'L', weakPointCode: code };
+}
+
+function goFollowup(w: WeakPoint): void {
+  if (exerciseId.value === '') return;
+  const p = followupParams(w);
+  void router.push({
+    name: 'teach-followup',
+    query: {
+      sourceExerciseId: String(exerciseId.value),
+      weakPointType: p.weakPointType,
+      weakPointCode: p.weakPointCode,
+    },
+  });
+}
 </script>
 
 <template>
@@ -137,6 +161,7 @@ const submitRate = (): string => {
               <th>错误 / 总数</th>
               <th>错误占比</th>
               <th>典型错误</th>
+              <th></th>
             </tr>
           </thead>
           <tbody>
@@ -147,6 +172,9 @@ const submitRate = (): string => {
               <td class="mono">{{ w.errorCount }} / {{ w.totalCount }}</td>
               <td class="mono">{{ errorRateText(w.errorRate) }}</td>
               <td class="soft">{{ typicalErrorText(w) }}</td>
+              <td>
+                <button class="link" @click="goFollowup(w)">发起跟进</button>
+              </td>
             </tr>
           </tbody>
         </table>
@@ -334,5 +362,19 @@ h1 {
   font-family: var(--font-mono);
   font-size: 12px;
   color: var(--ink-soft);
+}
+
+.link {
+  border: none;
+  background: none;
+  padding: 0;
+  color: var(--accent-ink);
+  font-size: 13px;
+  cursor: pointer;
+  white-space: nowrap;
+}
+
+.link:hover {
+  text-decoration: underline;
 }
 </style>

@@ -39,4 +39,9 @@ public final class ExerciseRequest {
             Long classId,
             Long studentId) {
     }
+
+    /** 发布已有草稿请求：仅指定本次发布对象，其余配置沿用草稿。 */
+    public record PublishDraft(
+            @NotEmpty(message = "发布对象不能为空") List<@Valid Target> targets) {
+    }
 }

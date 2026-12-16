@@ -37,6 +37,16 @@ public class ExerciseController {
         return ApiResponse.ok(exerciseService.publishExercise(context.userId(), request));
     }
 
+    /** 发布已有草稿（operationId: teach.publishDraft）。 */
+    @PostMapping("/{exerciseId}/publish")
+    public ApiResponse<ExerciseVO.PublishResult> publishDraft(
+            AuthUserContext context,
+            @PathVariable long exerciseId,
+            @Valid @RequestBody ExerciseRequest.PublishDraft request) {
+        securityService.requireRole(context, "TEACHER");
+        return ApiResponse.ok(exerciseService.publishDraft(context.userId(), exerciseId, request));
+    }
+
     /** 练习列表（operationId: teach.listExercises）：教师看本人发布，学生看本人可作答练习。 */
     @GetMapping
     public ApiResponse<PageVO<ExerciseVO.ExerciseSummary>> list(

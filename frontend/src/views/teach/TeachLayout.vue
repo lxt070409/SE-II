@@ -40,6 +40,7 @@ function logout(): void {
           <RouterLink to="/teach/samples">标准答案样例</RouterLink>
           <RouterLink to="/teach/exercises">练习管理</RouterLink>
           <RouterLink to="/teach/stats">班级学情</RouterLink>
+          <RouterLink to="/teach/followup">跟进练习</RouterLink>
         </template>
         <template v-else>
           <RouterLink to="/teach/exercises">我的练习</RouterLink>

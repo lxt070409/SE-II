@@ -48,20 +48,7 @@ public class ExerciseService {
         if (req.title().length() > 128) {
             throw new BusinessException(ErrorCode.VALIDATION_ERROR, "练习标题长度不能超过 128 个字符");
         }
-        var version = sampleMapper.findVersion(req.sampleVersionId());
-        if (version == null) {
-            throw new BusinessException(ErrorCode.SAMPLE_NOT_FOUND, "样例版本不存在");
-        }
-        var sample = sampleMapper.findSample(version.sampleId());
-        if (sample == null) {
-            throw new BusinessException(ErrorCode.SAMPLE_NOT_FOUND, "样例不存在");
-        }
-        if (sample.createdBy() != teacherId) {
-            throw new BusinessException(ErrorCode.FORBIDDEN, "只能发布本人创建的样例");
-        }
-        if (version.frozenAt() == null) {
-            throw new BusinessException(ErrorCode.SAMPLE_NOT_FROZEN, "样例未固化，不可发布");
-        }
+        validateFrozenOwnSample(teacherId, req.sampleVersionId());
         if (req.closeAt() != null && req.openAt() != null && !req.closeAt().isAfter(req.openAt())) {
             throw new BusinessException(ErrorCode.EXERCISE_WINDOW_INVALID, "截止时间须晚于开放时间");
         }
@@ -78,16 +65,66 @@ public class ExerciseService {
         exercise.setMaxAttempts(req.maxAttempts() == null ? 1 : req.maxAttempts());
         exercise.setFeedbackPolicy(policy);
         exercise.setStatus(TeachStatus.EXERCISE_DRAFT);
+        exercise.setCreatedBy(teacherId);
         exerciseMapper.insertExercise(exercise);
 
+        return publishTargets(teacherId, exercise.getExerciseId(), req.targets());
+    }
+
+    /** 发布已存在的草稿：仅创建人可发布，且草稿状态、样例固化、时间窗须仍有效。 */
+    @Transactional
+    public ExerciseVO.PublishResult publishDraft(long teacherId, long exerciseId,
+                                                 ExerciseRequest.PublishDraft req) {
+        var exercise = exerciseMapper.findExercise(exerciseId);
+        if (exercise == null) {
+            throw new BusinessException(ErrorCode.EXERCISE_NOT_FOUND, "练习不存在");
+        }
+        if (exercise.createdBy() == null || exercise.createdBy() != teacherId) {
+            throw new BusinessException(ErrorCode.FORBIDDEN, "只能发布本人的练习草稿");
+        }
+        if (!TeachStatus.EXERCISE_DRAFT.equals(exercise.status())) {
+            throw new BusinessException(ErrorCode.VALIDATION_ERROR, "仅草稿状态的练习可发布");
+        }
+        validateFrozenOwnSample(teacherId, exercise.sampleVersionId());
+        if (exercise.openAt() == null || exercise.closeAt() == null
+                || !exercise.closeAt().isAfter(exercise.openAt())) {
+            throw new BusinessException(ErrorCode.EXERCISE_WINDOW_INVALID, "截止时间须晚于开放时间");
+        }
+        return publishTargets(teacherId, exerciseId, req.targets());
+    }
+
+    /** 校验样例版本存在、归属教师且已固化；不满足时抛出业务异常。 */
+    private void validateFrozenOwnSample(long teacherId, long sampleVersionId) {
+        var version = sampleMapper.findVersion(sampleVersionId);
+        if (version == null) {
+            throw new BusinessException(ErrorCode.SAMPLE_NOT_FOUND, "样例版本不存在");
+        }
+        var sample = sampleMapper.findSample(version.sampleId());
+        if (sample == null) {
+            throw new BusinessException(ErrorCode.SAMPLE_NOT_FOUND, "样例不存在");
+        }
+        if (sample.createdBy() != teacherId) {
+            throw new BusinessException(ErrorCode.FORBIDDEN, "只能发布本人创建的样例");
+        }
+        if (version.frozenAt() == null) {
+            throw new BusinessException(ErrorCode.SAMPLE_NOT_FROZEN, "样例未固化，不可发布");
+        }
+    }
+
+    /** 逐对象校验并写入发布对象，随后写入发布人/时间并置为已发布。 */
+    private ExerciseVO.PublishResult publishTargets(long teacherId, long exerciseId,
+                                                    List<ExerciseRequest.Target> targets) {
+        if (targets == null || targets.isEmpty()) {
+            throw new BusinessException(ErrorCode.VALIDATION_ERROR, "发布对象不能为空");
+        }
         List<ExerciseVO.TargetResult> succeeded = new ArrayList<>();
         List<ExerciseVO.TargetResult> failed = new ArrayList<>();
         Set<String> seenTargets = new HashSet<>();
-        for (ExerciseRequest.Target t : req.targets()) {
+        for (ExerciseRequest.Target t : targets) {
             String failReason = validateTarget(teacherId, t, seenTargets);
             boolean success = failReason == null;
             ExerciseMapper.TargetEntity target = new ExerciseMapper.TargetEntity();
-            target.setExerciseId(exercise.getExerciseId());
+            target.setExerciseId(exerciseId);
             target.setTargetType(t.targetType());
             target.setClassId(t.classId());
             target.setStudentId(t.studentId());
@@ -103,8 +140,8 @@ public class ExerciseService {
             }
         }
 
-        exerciseMapper.markPublished(exercise.getExerciseId(), teacherId, OffsetDateTime.now());
-        return new ExerciseVO.PublishResult(exercise.getExerciseId(), succeeded, failed);
+        exerciseMapper.markPublished(exerciseId, teacherId, OffsetDateTime.now());
+        return new ExerciseVO.PublishResult(exerciseId, succeeded, failed);
     }
 
     /** 校验单个发布对象，返回 null 表示成功，否则返回失败原因。 */
@@ -154,7 +191,7 @@ public class ExerciseService {
         return null;
     }
 
-    /** 分页列出教师发布的练习。 */
+    /** 分页列出教师本人创建的草稿与发布的练习。 */
     public List<ExerciseVO.ExerciseSummary> listExercises(long teacherId, int page, int size) {
         int offset = Math.max(0, (page - 1)) * size;
         return exerciseMapper.listExercises(teacherId, offset, size).stream()
@@ -178,7 +215,7 @@ public class ExerciseService {
         return exerciseMapper.countExercisesForStudent(studentId);
     }
 
-    /** 取练习详情：教师仅可查看本人发布的练习；学生须在发布对象内且练习已发布未撤回。 */
+    /** 取练习详情：教师可查看本人草稿或本人发布的练习；学生须在发布对象内且练习已发布未撤回。 */
     public ExerciseVO.ExerciseDetail getExercise(long exerciseId, long userId, String activeRole) {
         var exercise = exerciseMapper.findExercise(exerciseId);
         if (exercise == null) {
@@ -186,7 +223,11 @@ public class ExerciseService {
         }
         boolean includeExplanation;
         if ("TEACHER".equals(activeRole)) {
-            if (exercise.publishedBy() == null || exercise.publishedBy() != userId) {
+            boolean ownDraft = TeachStatus.EXERCISE_DRAFT.equals(exercise.status())
+                    && exercise.createdBy() != null && exercise.createdBy() == userId;
+            boolean ownPublished = !TeachStatus.EXERCISE_DRAFT.equals(exercise.status())
+                    && exercise.publishedBy() != null && exercise.publishedBy() == userId;
+            if (!ownDraft && !ownPublished) {
                 throw new BusinessException(ErrorCode.FORBIDDEN, "只能查看本人发布的练习");
             }
             includeExplanation = true;

@@ -1,10 +1,12 @@
 <script setup lang="ts">
 import { computed, onMounted, ref } from 'vue';
-import { useRouter } from 'vue-router';
+import { useRoute, useRouter } from 'vue-router';
 import { useAuthStore } from '@/stores/auth';
 import {
   listExercises,
+  getExercise,
   publishExercise,
+  publishDraft,
   withdrawExercise,
   type ExerciseSummary,
   type FeedbackPolicy,
@@ -15,11 +17,13 @@ import {
 
 const auth = useAuthStore();
 const router = useRouter();
+const route = useRoute();
 
 const isTeacher = computed(() => auth.activeRole === 'TEACHER');
 
 const loading = ref(true);
 const error = ref('');
+const notice = ref('');
 const exercises = ref<ExerciseSummary[]>([]);
 const total = ref(0);
 const page = ref(1);
@@ -62,6 +66,8 @@ function goto(pageNo: number): void {
 
 const showPublish = ref(false);
 const publishing = ref(false);
+const publishMode = ref<'create' | 'draft'>('create');
+const draftExercise = ref<ExerciseSummary | null>(null);
 
 const pubTitle = ref('');
 const pubSampleVersionId = ref<number | ''>('');
@@ -84,6 +90,8 @@ const FEEDBACK_OPTIONS: { value: FeedbackPolicy; label: string }[] = [
 ];
 
 function openPublish(): void {
+  publishMode.value = 'create';
+  draftExercise.value = null;
   pubTitle.value = '';
   pubSampleVersionId.value = '';
   pubOpenAt.value = new Date().toISOString().slice(0, 16);
@@ -97,6 +105,38 @@ function openPublish(): void {
   showPublish.value = true;
 }
 
+function openDraftPublish(e: ExerciseSummary): void {
+  if (e.status !== 'DRAFT') return;
+  publishMode.value = 'draft';
+  draftExercise.value = e;
+  pubTargetType.value = 'C';
+  pubClassId.value = '';
+  pubStudentId.value = '';
+  publishResult.value = null;
+  showPublish.value = true;
+}
+
+function feedbackLabel(value: FeedbackPolicy | null): string {
+  return FEEDBACK_OPTIONS.find((opt) => opt.value === value)?.label ?? '—';
+}
+
+function buildTarget(): PublishTarget | null {
+  const target: PublishTarget =
+    pubTargetType.value === 'C'
+      ? { targetType: 'C', classId: Number(pubClassId.value) || undefined }
+      : { targetType: 'S', studentId: Number(pubStudentId.value) || undefined };
+
+  if (pubTargetType.value === 'C' && !target.classId) {
+    error.value = '请填写班级 ID';
+    return null;
+  }
+  if (pubTargetType.value === 'S' && !target.studentId) {
+    error.value = '请填写学生 ID';
+    return null;
+  }
+  return target;
+}
+
 function toOffsetDateTime(local: string): string {
   // <input type="datetime-local"> 给出 "YYYY-MM-DDTHH:mm"，补全为 ISO 偏移时间
   return new Date(local).toISOString();
@@ -104,6 +144,29 @@ function toOffsetDateTime(local: string): string {
 
 async function doPublish(): Promise<void> {
   error.value = '';
+  if (publishMode.value === 'draft') {
+    if (!draftExercise.value) {
+      error.value = '待发布的草稿不存在';
+      return;
+    }
+    const target = buildTarget();
+    if (!target) return;
+
+    publishing.value = true;
+    try {
+      publishResult.value = await publishDraft(draftExercise.value.exerciseId, { targets: [target] });
+      if (publishResult.value.failed.length === 0) {
+        showPublish.value = false;
+      }
+      await load();
+    } catch (e: unknown) {
+      error.value = e instanceof Error ? e.message : '发布失败';
+    } finally {
+      publishing.value = false;
+    }
+    return;
+  }
+
   if (!pubTitle.value.trim()) {
     error.value = '练习标题不能为空';
     return;
@@ -117,19 +180,8 @@ async function doPublish(): Promise<void> {
     return;
   }
 
-  const target: PublishTarget =
-    pubTargetType.value === 'C'
-      ? { targetType: 'C', classId: Number(pubClassId.value) || undefined }
-      : { targetType: 'S', studentId: Number(pubStudentId.value) || undefined };
-
-  if (pubTargetType.value === 'C' && !target.classId) {
-    error.value = '请填写班级 ID';
-    return;
-  }
-  if (pubTargetType.value === 'S' && !target.studentId) {
-    error.value = '请填写学生 ID';
-    return;
-  }
+  const target = buildTarget();
+  if (!target) return;
 
   const payload: PublishExerciseRequest = {
     sampleVersionId: Number(pubSampleVersionId.value),
@@ -169,7 +221,42 @@ function openExercise(exerciseId: number): void {
   void router.push({ name: 'teach-exercise-detail', params: { exerciseId } });
 }
 
-onMounted(load);
+async function openDraftFromQuery(): Promise<void> {
+  const raw = route.query.exerciseId;
+  const value = Array.isArray(raw) ? raw[0] : raw;
+  if (!isTeacher.value || typeof value !== 'string' || !/^\d+$/.test(value)) return;
+  const exerciseId = Number(value);
+  notice.value = '';
+  const existing = exercises.value.find((e) => e.exerciseId === exerciseId);
+  if (existing) {
+    if (existing.status === 'DRAFT') openDraftPublish(existing);
+    else notice.value = `练习 #${exerciseId} 当前状态为「${statusLabel(existing.status)}」，仅草稿可发布。`;
+    return;
+  }
+  try {
+    const detail = await getExercise(exerciseId);
+    if (detail.status === 'DRAFT') {
+      openDraftPublish({
+        exerciseId: detail.exerciseId,
+        title: detail.title,
+        openAt: detail.openAt,
+        closeAt: detail.closeAt,
+        maxAttempts: detail.maxAttempts,
+        feedbackPolicy: detail.feedbackPolicy,
+        status: detail.status,
+      });
+    } else {
+      notice.value = `练习 #${exerciseId} 当前状态为「${statusLabel(detail.status)}」，仅草稿可发布。`;
+    }
+  } catch (e: unknown) {
+    notice.value = e instanceof Error ? e.message : '未找到待发布的练习草稿';
+  }
+}
+
+onMounted(async () => {
+  await load();
+  await openDraftFromQuery();
+});
 </script>
 
 <template>
@@ -182,6 +269,7 @@ onMounted(load);
       <button v-if="isTeacher" class="primary" @click="openPublish">发布练习</button>
     </div>
 
+    <p v-if="notice" class="hint">{{ notice }}</p>
     <p v-if="loading" class="hint">正在加载…</p>
     <p v-else-if="error" class="hint danger">{{ error }}</p>
     <p v-else-if="exercises.length === 0" class="hint">
@@ -216,6 +304,9 @@ onMounted(load);
             >
               撤回
             </button>
+            <button v-else-if="e.status === 'DRAFT'" class="ghost" @click="openDraftPublish(e)">
+              发布
+            </button>
             <span v-else class="soft">—</span>
           </td>
         </tr>
@@ -228,12 +319,13 @@ onMounted(load);
       <button :disabled="page >= totalPages" @click="goto(page + 1)">下一页</button>
     </div>
 
-    <!-- 发布练习弹层 -->
+    <!-- 发布练习 / 发布草稿弹层 -->
     <div v-if="showPublish" class="overlay" @click.self="showPublish = false">
       <div class="dialog">
-        <h2>发布练习</h2>
+        <h2>{{ publishMode === 'create' ? '发布练习' : '发布练习草稿' }}</h2>
         <p v-if="error" class="hint danger">{{ error }}</p>
 
+        <template v-if="publishMode === 'create'">
         <div class="field">
           <label for="pubTitle">练习标题</label>
           <input id="pubTitle" v-model="pubTitle" class="input" maxlength="128" />
@@ -267,6 +359,17 @@ onMounted(load);
             </select>
           </div>
         </div>
+        </template>
+        <template v-else-if="draftExercise">
+          <div class="draft-summary">
+            <p><span>练习标题</span><strong>{{ draftExercise.title }}</strong></p>
+            <p><span>开放时间</span><span class="mono">{{ draftExercise.openAt ? new Date(draftExercise.openAt).toLocaleString() : '—' }}</span></p>
+            <p><span>截止时间</span><span class="mono">{{ draftExercise.closeAt ? new Date(draftExercise.closeAt).toLocaleString() : '—' }}</span></p>
+            <p><span>可重作</span><span class="mono">{{ draftExercise.maxAttempts }} 次</span></p>
+            <p><span>反馈策略</span><span>{{ feedbackLabel(draftExercise.feedbackPolicy) }}</span></p>
+          </div>
+          <p class="field-hint">沿用草稿的样例版本、标题、时间窗、可重作次数与反馈策略，仅需选择本次发布对象。</p>
+        </template>
         <div class="field">
           <label for="pubTargetType">发布对象</label>
           <select id="pubTargetType" v-model="pubTargetType" class="input">
@@ -311,7 +414,7 @@ onMounted(load);
         <div class="dialog-actions">
           <button class="ghost" @click="showPublish = false">取消</button>
           <button class="primary" :disabled="publishing" @click="doPublish">
-            {{ publishing ? '发布中…' : '发布' }}
+            {{ publishing ? '发布中…' : publishMode === 'draft' ? '发布草稿' : '发布' }}
           </button>
         </div>
       </div>
@@ -452,6 +555,26 @@ h1 {
 .field-hint {
   margin: 5px 0 0;
   font-size: 11.5px;
+  color: var(--ink-muted);
+}
+
+.draft-summary {
+  margin: 0 0 8px;
+  padding: 12px 14px;
+  border: 1px solid var(--rule);
+  border-radius: var(--radius-sm);
+  background: var(--paper);
+  font-size: 13px;
+}
+
+.draft-summary p {
+  display: flex;
+  gap: 10px;
+  margin: 4px 0;
+}
+
+.draft-summary p > span:first-child {
+  flex: 0 0 72px;
   color: var(--ink-muted);
 }
 

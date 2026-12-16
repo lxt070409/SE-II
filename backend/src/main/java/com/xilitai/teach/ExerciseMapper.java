@@ -16,13 +16,13 @@ public interface ExerciseMapper {
 
     // ---- 练习 ----
 
-    /** 分页列出某教师发布的练习。 */
-    List<ExerciseRow> listExercises(@Param("publishedBy") long publishedBy,
+    /** 分页列出某教师创建的草稿与本人发布的练习。 */
+    List<ExerciseRow> listExercises(@Param("teacherId") long teacherId,
                                     @Param("offset") int offset,
                                     @Param("size") int size);
 
-    /** 统计练习总数。 */
-    long countExercises(@Param("publishedBy") long publishedBy);
+    /** 统计某教师创建的草稿与本人发布的练习总数。 */
+    long countExercises(@Param("teacherId") long teacherId);
 
     /** 分页列出面向某学生可作答的练习（已发布且 target 含本人）。 */
     List<ExerciseRow> listExercisesForStudent(@Param("studentId") long studentId,
@@ -86,7 +86,24 @@ public interface ExerciseMapper {
             Long publishedBy,
             OffsetDateTime publishedAt,
             String status,
-            Long sourceExerciseId) {
+            Long sourceExerciseId,
+            Long createdBy) {
+
+        /** 兼容既有测试与调用方的 11 参构造（无 created_by）。 */
+        public ExerciseRow(long exerciseId,
+                           long sampleVersionId,
+                           String title,
+                           OffsetDateTime openAt,
+                           OffsetDateTime closeAt,
+                           int maxAttempts,
+                           String feedbackPolicy,
+                           Long publishedBy,
+                           OffsetDateTime publishedAt,
+                           String status,
+                           Long sourceExerciseId) {
+            this(exerciseId, sampleVersionId, title, openAt, closeAt, maxAttempts,
+                    feedbackPolicy, publishedBy, publishedAt, status, sourceExerciseId, null);
+        }
     }
 
     record TargetRow(
@@ -113,6 +130,7 @@ public interface ExerciseMapper {
         private OffsetDateTime publishedAt;
         private String status;
         private Long sourceExerciseId;
+        private Long createdBy;
 
         public long getExerciseId() { return exerciseId; }
         public void setExerciseId(long exerciseId) { this.exerciseId = exerciseId; }
@@ -136,6 +154,8 @@ public interface ExerciseMapper {
         public void setStatus(String status) { this.status = status; }
         public Long getSourceExerciseId() { return sourceExerciseId; }
         public void setSourceExerciseId(Long sourceExerciseId) { this.sourceExerciseId = sourceExerciseId; }
+        public Long getCreatedBy() { return createdBy; }
+        public void setCreatedBy(Long createdBy) { this.createdBy = createdBy; }
     }
 
     class TargetEntity {
