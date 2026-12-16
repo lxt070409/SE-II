@@ -20,7 +20,8 @@ const accounts: Account[] = [
     displayName: '系统管理员',
     password: 'admin123',
     userType: 'A',
-    roles: ['ADMIN'],
+    // 与 seed 的 sys_user_role 第 7 行同数：admin 兼任 ANNOTATOR，登录时可选本次进入角色（设计 8.1）
+    roles: ['ADMIN', 'ANNOTATOR'],
     activeRole: 'ADMIN',
   },
   {
@@ -96,7 +97,7 @@ export const handlers = [
 
     const activeRole = body.roleCode ?? account.activeRole;
     const result: LoginResult = {
-      token: 'mock.' + account.loginName + '.' + Date.now(),
+      token: 'mock.' + account.loginName + '.' + activeRole + '.' + Date.now(),
       expiresAt: new Date(Date.now() + 8 * 3600 * 1000).toISOString(),
       activeRole,
       user: {
