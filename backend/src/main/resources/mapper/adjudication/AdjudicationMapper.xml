@@ -1,0 +1,53 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<!DOCTYPE mapper PUBLIC "-//mybatis.org//DTD Mapper 3.0//EN" "https://mybatis.org/dtd/mybatis-3-mapper.dtd">
+<mapper namespace="com.xilitai.adjudication.mapper.AdjudicationMapper">
+
+  <!-- 有效提交快照：只取 current_round 非空的行（等同视图 v_annotation_submission 的口径）。 -->
+  <select id="listSubmissions" resultType="com.xilitai.adjudication.mapper.AdjudicationMapper$SubmissionRow">
+    SELECT s.submission_id, s.task_id, s.doc_id, s.annotator_id,
+           u.display_name AS annotator_name,
+           s.round_type, s.version, s.snapshot_json, s.submitted_at
+    FROM res_annotation_submission s
+    LEFT JOIN sys_user u ON u.user_id = s.annotator_id
+    WHERE s.doc_id = #{docId}
+      AND s.current_round IS NOT NULL
+    ORDER BY s.submitted_at, s.submission_id
+  </select>
+
+  <select id="listDecisions" resultType="com.xilitai.adjudication.mapper.AdjudicationMapper$DecisionRow">
+    SELECT item_key, decision, source_ref, merged_text, label_code,
+           relation_type, subject_key, object_key, comment
+    FROM res_adjudication
+    WHERE doc_id = #{docId}
+      AND round = #{round}
+      AND item_type = #{itemType}
+  </select>
+
+  <insert id="upsertDecision">
+    INSERT INTO res_adjudication
+      (doc_id, round, item_type, item_key, decision, source_ref, merged_text, label_code,
+       relation_type, subject_key, object_key, comment, decided_by)
+    VALUES
+      (#{docId}, #{round}, #{itemType}, #{itemKey}, #{decision}, #{sourceRef}, #{mergedText}, #{labelCode},
+       #{relationType}, #{subjectKey}, #{objectKey}, #{comment}, #{decidedBy})
+    ON DUPLICATE KEY UPDATE
+      decision = VALUES(decision),
+      source_ref = VALUES(source_ref),
+      merged_text = VALUES(merged_text),
+      label_code = VALUES(label_code),
+      relation_type = VALUES(relation_type),
+      subject_key = VALUES(subject_key),
+      object_key = VALUES(object_key),
+      comment = VALUES(comment),
+      decided_by = VALUES(decided_by),
+      decided_at = CURRENT_TIMESTAMP(3),
+      updated_at = CURRENT_TIMESTAMP(3)
+  </insert>
+
+  <select id="countFreeze" resultType="int">
+    SELECT COUNT(*)
+    FROM res_freeze_snapshot
+    WHERE doc_id = #{docId}
+  </select>
+
+</mapper>
