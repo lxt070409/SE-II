@@ -14,9 +14,11 @@
                published_by       AS publishedBy,
                published_at       AS publishedAt,
                status             AS status,
-               source_exercise_id AS sourceExerciseId
+               source_exercise_id AS sourceExerciseId,
+               created_by         AS createdBy
         FROM tch_exercise
-        WHERE published_by = #{publishedBy}
+        WHERE (status = 'DRAFT' AND created_by = #{teacherId})
+           OR (status &lt;&gt; 'DRAFT' AND published_by = #{teacherId})
         ORDER BY created_at DESC
         LIMIT #{size} OFFSET #{offset}
     </select>
@@ -24,7 +26,8 @@
     <select id="countExercises" resultType="long">
         SELECT COUNT(*)
         FROM tch_exercise
-        WHERE published_by = #{publishedBy}
+        WHERE (status = 'DRAFT' AND created_by = #{teacherId})
+           OR (status &lt;&gt; 'DRAFT' AND published_by = #{teacherId})
     </select>
 
     <sql id="StudentAccessibleExists">
@@ -56,7 +59,8 @@
                e.published_by       AS publishedBy,
                e.published_at       AS publishedAt,
                e.status             AS status,
-               e.source_exercise_id AS sourceExerciseId
+               e.source_exercise_id AS sourceExerciseId,
+               e.created_by         AS createdBy
         FROM tch_exercise e
         WHERE <include refid="StudentAccessibleExists"/>
         ORDER BY e.created_at DESC, e.exercise_id DESC
@@ -113,16 +117,17 @@
                published_by       AS publishedBy,
                published_at       AS publishedAt,
                status             AS status,
-               source_exercise_id AS sourceExerciseId
+               source_exercise_id AS sourceExerciseId,
+               created_by         AS createdBy
         FROM tch_exercise
         WHERE exercise_id = #{exerciseId}
     </select>
 
     <insert id="insertExercise" useGeneratedKeys="true" keyProperty="exerciseId" parameterType="com.xilitai.teach.ExerciseMapper$ExerciseEntity">
         INSERT INTO tch_exercise
-            (sample_version_id, title, open_at, close_at, max_attempts, feedback_policy, published_by, published_at, status, source_exercise_id)
+            (sample_version_id, title, open_at, close_at, max_attempts, feedback_policy, published_by, published_at, status, source_exercise_id, created_by)
         VALUES
-            (#{sampleVersionId}, #{title}, #{openAt}, #{closeAt}, #{maxAttempts}, #{feedbackPolicy}, #{publishedBy}, #{publishedAt}, #{status}, #{sourceExerciseId})
+            (#{sampleVersionId}, #{title}, #{openAt}, #{closeAt}, #{maxAttempts}, #{feedbackPolicy}, #{publishedBy}, #{publishedAt}, #{status}, #{sourceExerciseId}, #{createdBy})
     </insert>
 
     <update id="updateExerciseStatus">

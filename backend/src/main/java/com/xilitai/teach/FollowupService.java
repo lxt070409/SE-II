@@ -121,6 +121,7 @@ public class FollowupService {
         exercise.setFeedbackPolicy(policy);
         exercise.setStatus(TeachStatus.EXERCISE_DRAFT);
         exercise.setSourceExerciseId(req.sourceExerciseId());
+        exercise.setCreatedBy(teacherId);
         exerciseMapper.insertExercise(exercise);
 
         // 写跟进记录

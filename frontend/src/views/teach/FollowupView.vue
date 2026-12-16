@@ -153,7 +153,7 @@ async function create(): Promise<void> {
           {{ creating ? '生成中…' : '生成跟进练习草稿' }}
         </button>
       </div>
-      <p class="soft">生成后为 DRAFT 草稿，需在「练习管理」中手动发布。</p>
+      <p class="soft">生成后为 DRAFT 草稿，可在下方结果卡片直接前往「练习管理」发布。</p>
     </div>
 
     <div v-if="result" class="card result">
@@ -161,7 +161,9 @@ async function create(): Promise<void> {
       <p>新练习 ID：<span class="mono strong">{{ result.newExerciseId }}</span></p>
       <p>跟进记录 ID：<span class="mono">{{ result.followupId }}</span></p>
       <p class="soft">
-        <RouterLink to="/teach/exercises">前往练习管理</RouterLink> 手动发布该草稿。
+        <RouterLink :to="{ path: '/teach/exercises', query: { exerciseId: result.newExerciseId } }">
+          前往练习管理发布该草稿
+        </RouterLink>
       </p>
     </div>
   </section>

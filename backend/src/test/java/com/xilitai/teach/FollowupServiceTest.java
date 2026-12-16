@@ -3,6 +3,7 @@ package com.xilitai.teach;
 import com.xilitai.common.web.BusinessException;
 import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.Test;
+import org.mockito.ArgumentCaptor;
 
 import java.time.OffsetDateTime;
 import java.util.List;
@@ -144,7 +145,16 @@ class FollowupServiceTest {
         assertThat(result.weakPointCode()).isEqualTo("SM-C");
 
         // 派生练习应为 DRAFT，source_exercise_id 指向原练习
-        verify(exerciseMapper).insertExercise(any(ExerciseMapper.ExerciseEntity.class));
+        ArgumentCaptor<ExerciseMapper.ExerciseEntity> captor =
+                ArgumentCaptor.forClass(ExerciseMapper.ExerciseEntity.class);
+        verify(exerciseMapper).insertExercise(captor.capture());
+        ExerciseMapper.ExerciseEntity draft = captor.getValue();
+        assertThat(draft.getStatus()).isEqualTo(TeachStatus.EXERCISE_DRAFT);
+        assertThat(draft.getCreatedBy()).isEqualTo(4L);
+        assertThat(draft.getPublishedBy()).isNull();
+        assertThat(draft.getPublishedAt()).isNull();
+        assertThat(draft.getSourceExerciseId()).isEqualTo(1L);
+        assertThat(draft.getTitle()).isEqualTo("跟进练习");
         verify(followupMapper).insertFollowup(any(FollowupMapper.FollowupEntity.class));
     }
 

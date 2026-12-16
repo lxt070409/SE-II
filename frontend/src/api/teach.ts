@@ -157,6 +157,10 @@ export interface PublishExerciseRequest {
   targets: PublishTarget[];
 }
 
+export interface PublishDraftRequest {
+  targets: PublishTarget[];
+}
+
 export interface TargetResult {
   targetId: number;
   targetType: 'C' | 'S';
@@ -177,6 +181,14 @@ export function listExercises(page = 1, size = 20): Promise<PageVO<ExerciseSumma
 
 export function publishExercise(payload: PublishExerciseRequest): Promise<PublishResult> {
   return request<PublishResult>('/teach/exercises', {
+    method: 'POST',
+    body: JSON.stringify(payload),
+  });
+}
+
+/** 发布已有练习草稿：仅提交发布对象，其余配置沿用草稿。 */
+export function publishDraft(exerciseId: number, payload: PublishDraftRequest): Promise<PublishResult> {
+  return request<PublishResult>(`/teach/exercises/${exerciseId}/publish`, {
     method: 'POST',
     body: JSON.stringify(payload),
   });

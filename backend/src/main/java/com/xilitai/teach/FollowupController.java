@@ -28,7 +28,7 @@ public class FollowupController {
         this.securityService = securityService;
     }
 
-    /** 候选样例列表（operationId: followup.listCandidates）。 */
+    /** 候选样例列表（operationId: teach.listFollowupCandidates）。 */
     @GetMapping("/candidates")
     public ApiResponse<FollowupVO.CandidateList> candidates(
             AuthUserContext context,
@@ -39,7 +39,7 @@ public class FollowupController {
                 context.userId(), weakPointType, weakPointCode));
     }
 
-    /** 发起跟进练习（operationId: followup.create）。 */
+    /** 发起跟进练习（operationId: teach.createFollowup）。 */
     @PostMapping
     public ApiResponse<FollowupVO.FollowupResult> create(
             AuthUserContext context,
