@@ -1,5 +1,6 @@
 /**
- * 纯前端 SVG 论证图示分层拓扑布局计算纯函数（讲义 18：将纯计算从 Vue 组件解耦）。
+ * 纯前端 SVG 论证图示分层拓扑布局与论证链高亮纯函数（讲义 18：从 Vue 组件解耦）
+ * 对齐《项目设计说明书 V1.5》§6.5：节点按类型着色，形状区分主结论 / 中间结论 / 基础前提。
  */
 
 import {
@@ -9,6 +10,8 @@ import {
   type AnnotationRelation,
 } from '@/api/generated';
 
+export type PropositionNodeRole = 'conclusion' | 'intermediate' | 'premise' | 'isolated';
+
 export interface DiagramLayoutNode {
   key: string;
   kind: 'PROPOSITION' | 'RELATION';
@@ -17,6 +20,7 @@ export interface DiagramLayoutNode {
   label: string;
   subText: string;
   relType?: string;
+  role?: PropositionNodeRole;
   tone: string;
   x: number;
   y: number;
@@ -26,6 +30,9 @@ export interface DiagramLayoutNode {
 
 export interface DiagramLayoutEdge {
   id: string;
+  fromKey: string;
+  toKey: string;
+  relId: string;
   x1: number;
   y1: number;
   x2: number;
@@ -43,6 +50,12 @@ export interface DiagramLayoutResult {
   excludedPropositions: AnnotationProposition[];
 }
 
+export interface HighlightChainResult {
+  active: boolean;
+  nodeKeys: Set<string>;
+  edgeIds: Set<string>;
+}
+
 function refKey(ref: AnnotationRef): string {
   return `${ref.kind === AnnotationRef.kind.PROPOSITION ? 'P' : 'R'}:${ref.id}`;
 }
@@ -57,6 +70,67 @@ function propTone(labelCode: string | null): string {
   return 'non';
 }
 
+function computePropositionRoles(
+  argPropositions: AnnotationProposition[],
+  relations: AnnotationRelation[],
+): Map<string, PropositionNodeRole> {
+  const incoming = new Set<string>();
+  const outgoing = new Set<string>();
+
+  const markNestedSources = (
+    ref: AnnotationRef,
+    relMap: Map<string, AnnotationRelation>,
+    seen = new Set<string>(),
+  ) => {
+    if (ref.kind === AnnotationRef.kind.PROPOSITION) {
+      outgoing.add(ref.id);
+      return;
+    }
+    if (seen.has(ref.id)) return;
+    seen.add(ref.id);
+    const r = relMap.get(ref.id);
+    if (!r) return;
+    if (r.type === IdentityAnnotationRelation.type.I) {
+      r.memberRefs.forEach((m) => markNestedSources(m, relMap, seen));
+    } else {
+      markNestedSources(r.fromRef, relMap, seen);
+      markNestedSources(r.toRef, relMap, seen);
+    }
+  };
+
+  const relMap = new Map(relations.map((r) => [r.id, r]));
+  for (const r of relations) {
+    if (r.type === IdentityAnnotationRelation.type.I) {
+      for (const m of r.memberRefs) {
+        if (m.kind === AnnotationRef.kind.PROPOSITION) {
+          incoming.add(m.id);
+          outgoing.add(m.id);
+        }
+      }
+    } else if (r.type === 'J' || r.type === 'M') {
+      // 组合(J)与匹配(M)两端共同汇入关系节点，均为前提构成而非结论
+      markNestedSources(r.fromRef, relMap);
+      markNestedSources(r.toRef, relMap);
+    } else {
+      markNestedSources(r.fromRef, relMap);
+      if (r.toRef.kind === AnnotationRef.kind.PROPOSITION) {
+        incoming.add(r.toRef.id);
+      }
+    }
+  }
+
+  const roles = new Map<string, PropositionNodeRole>();
+  for (const p of argPropositions) {
+    const hasIn = incoming.has(p.id);
+    const hasOut = outgoing.has(p.id);
+    if (hasIn && !hasOut) roles.set(p.id, 'conclusion');
+    else if (hasIn && hasOut) roles.set(p.id, 'intermediate');
+    else if (!hasIn && hasOut) roles.set(p.id, 'premise');
+    else roles.set(p.id, 'isolated');
+  }
+  return roles;
+}
+
 export function computeArgumentDiagramLayout(
   propositions: AnnotationProposition[],
   relations: AnnotationRelation[],
@@ -68,6 +142,7 @@ export function computeArgumentDiagramLayout(
   const excludedPropositions = propositions.filter((p) =>
     Boolean(p.labelCode && nonPropositionCodes.has(p.labelCode)),
   );
+  const propRoles = computePropositionRoles(argPropositions, relations);
 
   const depthMap = new Map<string, number>();
   for (const p of argPropositions) {
@@ -105,6 +180,7 @@ export function computeArgumentDiagramLayout(
   };
 
   for (const p of argPropositions) {
+    const role = propRoles.get(p.id) ?? 'isolated';
     pushLayer(0, {
       key: `P:${p.id}`,
       kind: 'PROPOSITION',
@@ -112,11 +188,12 @@ export function computeArgumentDiagramLayout(
       code: p.code,
       label: p.subLabelCode || p.labelCode || '未标注',
       subText: p.text.length > 11 ? `${p.text.slice(0, 11)}…` : p.text,
+      role,
       tone: propTone(p.labelCode),
       x: 0,
       y: 0,
-      w: 156,
-      h: 58,
+      w: role === 'conclusion' ? 168 : 156,
+      h: role === 'conclusion' ? 66 : 58,
     });
   }
 
@@ -139,12 +216,12 @@ export function computeArgumentDiagramLayout(
   }
 
   const sortedLayers = [...layers.keys()].sort((a, b) => a - b);
-  const rowGap = 96;
+  const rowGap = 100;
   const colGap = 24;
   const padX = 28;
-  const padY = 26;
+  const padY = 28;
 
-  let maxRowWidth = 460;
+  let maxRowWidth = 480;
   for (const layerIdx of sortedLayers) {
     const row = layers.get(layerIdx) ?? [];
     const width =
@@ -159,7 +236,7 @@ export function computeArgumentDiagramLayout(
     const totalW =
       row.reduce((sum, item) => sum + item.w, 0) + Math.max(0, row.length - 1) * colGap;
     let cursorX = (maxRowWidth - totalW) / 2;
-    const centerY = padY + rowIndex * rowGap + 29;
+    const centerY = padY + rowIndex * rowGap + 33;
     for (const node of row) {
       node.x = cursorX + node.w / 2;
       node.y = centerY;
@@ -171,14 +248,19 @@ export function computeArgumentDiagramLayout(
 
   const edges: DiagramLayoutEdge[] = [];
   for (const r of relations) {
-    const relNode = nodeIndex.get(`R:${r.id}`);
+    const relKey = `R:${r.id}`;
+    const relNode = nodeIndex.get(relKey);
     if (!relNode) continue;
     if (r.type === IdentityAnnotationRelation.type.I) {
       r.memberRefs.forEach((m, idx) => {
-        const target = nodeIndex.get(refKey(m));
+        const targetKey = refKey(m);
+        const target = nodeIndex.get(targetKey);
         if (!target) return;
         edges.push({
           id: `${r.id}-m-${idx}`,
+          fromKey: relKey,
+          toKey: targetKey,
+          relId: r.id,
           x1: relNode.x,
           y1: relNode.y,
           x2: target.x,
@@ -189,11 +271,16 @@ export function computeArgumentDiagramLayout(
         });
       });
     } else {
-      const fromNode = nodeIndex.get(refKey(r.fromRef));
-      const toNode = nodeIndex.get(refKey(r.toRef));
+      const fromKey = refKey(r.fromRef);
+      const toKey = refKey(r.toRef);
+      const fromNode = nodeIndex.get(fromKey);
+      const toNode = nodeIndex.get(toKey);
       if (fromNode) {
         edges.push({
           id: `${r.id}-from`,
+          fromKey,
+          toKey: relKey,
+          relId: r.id,
           x1: fromNode.x,
           y1: fromNode.y,
           x2: relNode.x,
@@ -204,15 +291,19 @@ export function computeArgumentDiagramLayout(
         });
       }
       if (toNode) {
+        const isJointConstituent = r.type === 'J' || r.type === 'M';
         edges.push({
           id: `${r.id}-to`,
-          x1: relNode.x,
-          y1: relNode.y,
-          x2: toNode.x,
-          y2: toNode.y,
+          fromKey: isJointConstituent ? toKey : relKey,
+          toKey: isJointConstituent ? relKey : toKey,
+          relId: r.id,
+          x1: isJointConstituent ? toNode.x : relNode.x,
+          y1: isJointConstituent ? toNode.y : relNode.y,
+          x2: isJointConstituent ? relNode.x : toNode.x,
+          y2: isJointConstituent ? relNode.y : toNode.y,
           relType: r.type,
           dashed: r.type === 'A',
-          arrow: true,
+          arrow: !isJointConstituent,
         });
       }
     }
@@ -220,9 +311,58 @@ export function computeArgumentDiagramLayout(
 
   return {
     width: maxRowWidth,
-    height: Math.max(220, padY * 2 + sortedLayers.length * rowGap),
+    height: Math.max(240, padY * 2 + sortedLayers.length * rowGap),
     nodes,
     edges,
     excludedPropositions,
   };
+}
+
+/**
+ * 给定选中节点 key（如 "P:prop_5" 或 "R:rel_2"），双向遍历计算其完整上下游论证支撑链。
+ */
+export function computeHighlightChain(
+  selectedKey: string | null,
+  edges: DiagramLayoutEdge[],
+): HighlightChainResult {
+  if (!selectedKey) {
+    return { active: false, nodeKeys: new Set(), edgeIds: new Set() };
+  }
+
+  const forward = new Map<string, DiagramLayoutEdge[]>();
+  const backward = new Map<string, DiagramLayoutEdge[]>();
+  for (const e of edges) {
+    const f = forward.get(e.fromKey) ?? [];
+    f.push(e);
+    forward.set(e.fromKey, f);
+
+    const b = backward.get(e.toKey) ?? [];
+    b.push(e);
+    backward.set(e.toKey, b);
+  }
+
+  const nodeKeys = new Set<string>([selectedKey]);
+  const edgeIds = new Set<string>();
+
+  const walk = (start: string, adj: Map<string, DiagramLayoutEdge[]>, nextOf: (e: DiagramLayoutEdge) => string) => {
+    const stack = [start];
+    const visited = new Set<string>([start]);
+    while (stack.length > 0) {
+      const cur = stack.pop()!;
+      for (const edge of adj.get(cur) ?? []) {
+        edgeIds.add(edge.id);
+        const nxt = nextOf(edge);
+        nodeKeys.add(nxt);
+        if (!visited.has(nxt)) {
+          visited.add(nxt);
+          stack.push(nxt);
+        }
+      }
+    }
+  };
+
+  walk(selectedKey, backward, (e) => e.fromKey);
+  walk(selectedKey, forward, (e) => e.toKey);
+
+  return { active: true, nodeKeys, edgeIds };
 }

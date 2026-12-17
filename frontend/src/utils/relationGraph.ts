@@ -1,8 +1,9 @@
 /**
- * 关系图结构校验与双图判环（严格对齐后端 AnnotationDraftValidator.java §35–90）
- * 1) 依赖图 dependencies：检查嵌套引用环（R -> 引用端点）；
- * 2) 有向语义图 directed：仅检查 S/A/J/M 的 fromRef -> toRef 有向环；
- * 同一集合 I 的成员之间无方向，两图分别用 Kahn 拓扑排序判环，避免误报。
+ * 关系图结构校验与双图判环（严格对齐后端 AnnotationDraftValidator.java §118–200）
+ * 1) 依赖图 dependencies：检查全部五类关系的嵌套引用环（R -> 引用端点），成环返回 3002；
+ * 2) 有向语义图 directed：仅检查 S/A/J 的 fromRef -> toRef 有向环，成环返回 3002；
+ * 3) M/I 为无向对称关系：M 自环返回 3002；M/I 按无序端点集合判重返回 9002，S/A/J 按有序端点判重返回 9002；
+ * 4) 命题端点必须为已标注的一级论证要素命题（排除未标注及非论证要素）。
  */
 
 import {
@@ -19,7 +20,7 @@ export interface RelationValidationError {
 }
 
 const ID_PATTERN = /^[A-Za-z0-9_-]{1,64}$/;
-const DIRECTED_TYPES = new Set<string>([
+const BINARY_TYPES = new Set<string>([
   DirectedAnnotationRelation.type.S,
   DirectedAnnotationRelation.type.A,
   DirectedAnnotationRelation.type.J,
@@ -74,14 +75,14 @@ function extractEndpoints(raw: unknown): { refs: AnnotationRef[]; isIdentity: bo
     return { refs, isIdentity: true };
   }
 
-  if (typeof rel.type !== 'string' || !DIRECTED_TYPES.has(rel.type)) {
+  if (typeof rel.type !== 'string' || !BINARY_TYPES.has(rel.type)) {
     return { code: 9002, message: `关系 ${rel.code} 的类型非法` };
   }
   if (rel.memberRefs !== undefined) {
-    return { code: 9002, message: `有向关系 ${rel.code} 不允许包含 memberRefs` };
+    return { code: 9002, message: `二元关系 ${rel.code} 不允许包含 memberRefs` };
   }
   if (!isValidRef(rel.fromRef) || !isValidRef(rel.toRef)) {
-    return { code: 9002, message: `有向关系 ${rel.code} 必须提供合法的 fromRef 与 toRef` };
+    return { code: 9002, message: `二元关系 ${rel.code} 必须提供合法的 fromRef 与 toRef` };
   }
   return { refs: [rel.fromRef, rel.toRef], isIdentity: false };
 }
@@ -116,6 +117,7 @@ function hasCycleKahn(edges: Map<string, Set<string>>): boolean {
 export interface ValidateRelationsOptions {
   propositions?: AnnotationProposition[];
   nonPropositionCodes?: ReadonlySet<string>;
+  propositionLevel1Codes?: ReadonlySet<string>;
 }
 
 export function validateRelationsGraph(
@@ -126,6 +128,7 @@ export function validateRelationsGraph(
     return { code: 9002, message: 'relations 必须为数组' };
   }
 
+  const seenEdges = new Map<string, string>();
   const dependencies = new Map<string, Set<string>>();
   const directed = new Map<string, Set<string>>();
   const propMap = new Map<string, AnnotationProposition>();
@@ -142,9 +145,30 @@ export function validateRelationsGraph(
     if (dependencies.has(selfKey)) {
       return { code: 9002, message: `关系 ID 重复：${rel.id}` };
     }
-    dependencies.set(selfKey, new Set(extracted.refs.map(refKey)));
+    const keys = extracted.refs.map(refKey);
+    dependencies.set(selfKey, new Set(keys));
 
-    if (!extracted.isIdentity) {
+    const symmetric =
+      rel.type === IdentityAnnotationRelation.type.I ||
+      rel.type === DirectedAnnotationRelation.type.M;
+
+    if (
+      rel.type === DirectedAnnotationRelation.type.M &&
+      keys[0] === keys[1]
+    ) {
+      return { code: 3002, message: `匹配关系 ${rel.code} 不能连接同一节点` };
+    }
+
+    const edgeSignature = symmetric
+      ? `${rel.type}:${[...keys].sort().join('|')}`
+      : `${rel.type}:${keys[0]}->${keys[1]}`;
+    const prevId = seenEdges.get(edgeSignature);
+    if (prevId) {
+      return { code: 9002, message: `关系与 ${prevId} 重复` };
+    }
+    seenEdges.set(edgeSignature, rel.id);
+
+    if (!symmetric) {
       const dirRel = rel as DirectedAnnotationRelation;
       const fromKey = refKey(dirRel.fromRef);
       const toKey = refKey(dirRel.toRef);
@@ -166,8 +190,18 @@ export function validateRelationsGraph(
         if (!prop) {
           return { code: 9002, message: `关系 ${selfKey} 引用了不存在的命题 ${propId}` };
         }
-        if (prop.labelCode && options.nonPropositionCodes?.has(prop.labelCode)) {
+        if (!prop.labelCode) {
+          return { code: 9002, message: `未标注的命题 ${prop.code} 不能作为关系端点` };
+        }
+        if (options.nonPropositionCodes?.has(prop.labelCode)) {
           return { code: 9002, message: `非论证要素命题 ${prop.code} (${prop.labelCode}) 不能作为关系端点` };
+        }
+        if (
+          options.propositionLevel1Codes &&
+          options.propositionLevel1Codes.size > 0 &&
+          !options.propositionLevel1Codes.has(prop.labelCode)
+        ) {
+          return { code: 9002, message: `关系只能引用本草稿中的论证命题（${prop.code} 标签 ${prop.labelCode} 无效）` };
         }
       }
     }
@@ -177,7 +211,7 @@ export function validateRelationsGraph(
     return { code: 3002, message: '关系存在自环或嵌套引用依赖环' };
   }
   if (hasCycleKahn(directed)) {
-    return { code: 3002, message: '有向论证关系存在循环' };
+    return { code: 3002, message: '有向论证关系（S/A/J）存在循环' };
   }
   return null;
 }

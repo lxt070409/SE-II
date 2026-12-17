@@ -1,4 +1,5 @@
 import { loadSession } from '@/auth/session';
+import { waitForMockWorkerReady } from '@/mocks/annotationMockBridge';
 
 const API_BASE_URL = import.meta.env.VITE_API_BASE_URL ?? '/api/v1';
 
@@ -32,6 +33,9 @@ export async function request<T>(path: string, init: RequestInit = {}): Promise<
     headers.set('Authorization', 'Bearer ' + token);
   }
 
+  if (import.meta.env.DEV) {
+    await waitForMockWorkerReady();
+  }
   const response = await fetch(API_BASE_URL + path, { ...init, headers });
   let payload: ApiEnvelope<T> | null = null;
   try {

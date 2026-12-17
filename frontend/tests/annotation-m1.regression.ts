@@ -28,7 +28,6 @@ import {
   parseOptionalTaskId,
   savePropositions,
   saveRelations,
-  saveSegments,
   submitAnnotation,
   withdrawAnnotation,
 } from '@/api/annotation';
@@ -47,6 +46,7 @@ import {
 import { ApiError } from '@/api/http';
 import {
   annotationHandlers,
+  publishMockUniformSegmentation,
   resetAnnotationMockState,
   setSimulateAnnotationUnavailable,
   simulateRemoteVersionBump,
@@ -106,7 +106,8 @@ test.beforeEach(() => {
 
 test('阻断1a：并发 saveSegments 与 savePropositions 串行排队且双双成功', async () => {
   const store = useAnnotationStore();
-  await store.loadWorkbench(1, 101);
+  // Doc 103 处于未发布统一切分阶段，允许同时编辑切分与命题
+  await store.loadWorkbench(1, 103);
   assert.equal(store.version, 3);
 
   const [r1, r2] = await Promise.all([store.saveSegments(), store.savePropositions()]);
@@ -213,7 +214,7 @@ test('阻断3：409/3001 冲突保留新增/删除关系与命题本地草稿，
 
 test('阻断4：切分合并/拆分/撤销三元组同步完整，无悬空引用且严格落实轮次锁', async () => {
   const store = useAnnotationStore();
-  await store.loadWorkbench(1, 101);
+  await store.loadWorkbench(1, 103);
 
   // 确认 GM 父标签存在且 P4 归属 GM / GM-L
   assert.ok(store.labels.some((l) => l.code === 'GM' && l.level === 1));
@@ -221,7 +222,7 @@ test('阻断4：切分合并/拆分/撤销三元组同步完整，无悬空引�
   assert.equal(p4?.labelCode, 'GM');
   assert.equal(p4?.subLabelCode, 'GM-L');
 
-  // 合并前两段：P2 同步移除、P1 文本更新为两段合并全文，再保存并提交成功
+  // 合并前两段：P2 同步移除、P1 文本更新为两段合并全文，再保存成功
   assert.equal(store.mergeSegmentLocal('seg_1'), true);
   assert.equal(store.segments.length, 5);
   assert.equal(store.propositions.length, 5);
@@ -238,7 +239,7 @@ test('阻断4：切分合并/拆分/撤销三元组同步完整，无悬空引�
   assert.equal(store.canEditRelations, false);
   await assert.rejects(
     () =>
-      saveRelations(101, {
+      saveRelations(103, {
         expectedVersion: store.version,
         relations: [],
       }),
@@ -246,7 +247,7 @@ test('阻断4：切分合并/拆分/撤销三元组同步完整，无悬空引�
   );
 
   // 悬空 segmentId 与非法轮次 UNKNOWN 均被 MSW 拦截
-  const badProp = await rawFetch('/documents/101/propositions', {
+  const badProp = await rawFetch('/documents/103/propositions', {
     method: 'PUT',
     body: JSON.stringify({
       expectedVersion: store.version,
@@ -256,7 +257,7 @@ test('阻断4：切分合并/拆分/撤销三元组同步完整，无悬空引�
   assert.equal(badProp.status, 400);
   assert.equal(badProp.body.code, 9002);
 
-  const badRound = await rawFetch('/documents/101/submissions', {
+  const badRound = await rawFetch('/documents/103/submissions', {
     method: 'POST',
     body: JSON.stringify({ expectedVersion: store.version, round: 'UNKNOWN' }),
   });
@@ -413,21 +414,21 @@ test('阻断6：文书 999 提交入队、撤回后移出队列且拒绝重复�
   const qAfterWithdraw = await listAdjudicationQueue({ taskId: 1 });
   assert.equal(qAfterWithdraw.items.some((i) => i.docId === 999), false);
 
-  // 重复撤回同一 submissionId 必须被拒绝（409/2002）
+  // 重复撤回已撤销的 submissionId 必须被拒绝（对齐真库 current_round 置空返回 404/9003）
   await assert.rejects(
     () =>
       withdrawAnnotation(999, {
         submissionId: submitted.submission.submissionId,
         expectedVersion: withdrawn.version,
       }),
-    (err: unknown) => err instanceof ApiError && err.status === 409 && err.code === 2002,
+    (err: unknown) => err instanceof ApiError && err.status === 404 && err.code === 9003,
   );
 });
 
 test('工程项：任务隔离、ErrorCode 文案与严格解包、SVG 纯函数分层布局', async () => {
   const store = useAnnotationStore();
   await store.loadWorkbench(1, 101);
-  assert.equal(await store.saveSegments(), true);
+  assert.equal(await store.savePropositions(), true);
   assert.equal(store.version, 4);
 
   // doc_id 是全局主键，不能将同一文书挂到另一任务下。
@@ -538,7 +539,7 @@ test('删除被引用关系和添加自环均不改变草稿，也不清除先�
 
 test('切分写入后命题 PUT 失败，服务端 3004 定位，重载修复后才能提交', async () => {
   const store = useAnnotationStore();
-  await store.loadWorkbench(1, 101);
+  await store.loadWorkbench(1, 103);
   assert.equal(store.splitSegmentLocal('seg_2', true), true);
   const missing = store.segments[2].id;
   server.use(http.put('/api/v1/documents/:docId/propositions', () =>
@@ -547,18 +548,20 @@ test('切分写入后命题 PUT 失败，服务端 3004 定位，重载修复后
   assert.equal(await store.submitCurrentRound(), false);
   assert.equal(store.canEditSegmentsAndPropositions, true);
   assert.equal(store.version, 4);
-  const partial = await getWorkbench(1, 101);
+  const partial = await getWorkbench(1, 103);
   assert.equal(partial.segments.length, 7);
   assert.equal(partial.propositions.length, 6);
   await assert.rejects(
-    () => submitAnnotation(101, { expectedVersion: 4, round: AnnotationRound.PROPOSITION }),
+    () => submitAnnotation(103, { expectedVersion: 4, round: AnnotationRound.PROPOSITION }),
     (e: unknown) => {
       const issues = extractSubmissionIssues(e);
       return issues.some((i) => i.kind === 'SEGMENT' && i.id === missing)
         && issues.some((i) => i.kind === 'PROPOSITION' && i.id === 'prop_2');
     },
   );
-  await store.loadWorkbench(1, 101);
+  // 发布统一切分后重载，验证中断修复与补标提交全流程
+  publishMockUniformSegmentation(103, 1);
+  await store.loadWorkbench(1, 103);
   assert.equal(store.recoveredDraft, true);
   assert.equal(store.propositions.length, 7);
   assert.equal(store.propositions[0].labelCode, 'IS');
@@ -576,7 +579,13 @@ test('命题集合清空后不能提交空快照', async () => {
   const saved = await savePropositions(101, { expectedVersion: data.version, propositions: [] });
   await assert.rejects(
     () => submitAnnotation(101, { expectedVersion: saved.version, round: data.round }),
-    (e: unknown) => extractSubmissionIssues(e).length === data.segments.length,
+    (e: unknown) => {
+      const issues = extractSubmissionIssues(e);
+      return (
+        issues.filter((i) => i.kind === 'SEGMENT').length === data.segments.length &&
+        issues.some((i) => i.kind === 'DOCUMENT' && i.message.includes('至少一条命题'))
+      );
+    },
   );
 });
 
@@ -604,7 +613,7 @@ test('重载后按本人可撤回 ID 撤回，已有队列恢复原人数和时�
 
 test('错误任务无法重定向在途写入，分页拒绝非整数', async () => {
   const data = await getWorkbench(1, 101);
-  const saving = saveSegments(101, { expectedVersion: data.version, segments: data.segments });
+  const saving = savePropositions(101, { expectedVersion: data.version, propositions: data.propositions });
   await assert.rejects(() => getWorkbench(9, 101), { status: 404, code: 2004 });
   await saving;
   assert.equal((await getWorkbench(1, 101)).version, 4);
@@ -613,12 +622,12 @@ test('错误任务无法重定向在途写入，分页拒绝非整数', async ()
 
 test('关闭偏好也不得推荐引号或括号中的非法切点', async () => {
   const store = useAnnotationStore();
-  await store.loadWorkbench(1, 101);
+  await store.loadWorkbench(1, 103);
   let seg = store.segments[1];
   for (let n = 0; n < 3; n++) {
     assert.ok(store.splitSegmentLocal(seg.id, false));
     seg = store.segments[store.segments.findIndex((s) => s.id === seg.id) + 1];
-    assert.equal(isProtectedSplitOffset(store.textSnapshot, seg.charStart), false);
+    assert.equal(isProtectedSplitOffset(store.textSnapshot, seg.charStart, true, store.charStart, store.charEnd), false);
   }
   assert.equal(await store.saveAllDirty(), true);
 });
