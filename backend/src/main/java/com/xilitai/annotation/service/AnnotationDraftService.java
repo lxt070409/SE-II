@@ -22,6 +22,12 @@ public class AnnotationDraftService {
         if (mapper.advanceVersion(docId, annotatorId, expectedVersion) == 1) {
             return;
         }
+        lockVersion(docId, annotatorId, expectedVersion);
+        throw new BusinessException(ErrorCode.TASK_STATUS_INVALID, "当前草稿只读");
+    }
+
+    @Transactional(propagation = Propagation.MANDATORY)
+    public void lockVersion(long docId, long annotatorId, int expectedVersion) {
         var current = mapper.findForUpdate(docId, annotatorId);
         if (current == null) {
             throw new BusinessException(ErrorCode.NOT_FOUND, "未找到本人草稿");
@@ -30,6 +36,5 @@ public class AnnotationDraftService {
             throw new AnnotationVersionConflict(new AnnotationVersionConflict.Details(
                     current.version(), current.updatedBy(), current.updatedAt().atOffset(ZoneOffset.ofHours(8))));
         }
-        throw new BusinessException(ErrorCode.TASK_STATUS_INVALID, "当前草稿只读");
     }
 }

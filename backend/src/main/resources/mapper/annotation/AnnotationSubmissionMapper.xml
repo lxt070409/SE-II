@@ -1,0 +1,63 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<!DOCTYPE mapper PUBLIC "-//mybatis.org//DTD Mapper 3.0//EN" "https://mybatis.org/dtd/mybatis-3-mapper.dtd">
+<mapper namespace="com.xilitai.annotation.mapper.AnnotationSubmissionMapper">
+  <insert id="insertSnapshot">
+    INSERT INTO res_annotation_submission
+      (draft_id, task_id, doc_id, annotator_id, round_type, version, uniform_text_version, guide_version, snapshot_json)
+    SELECT draft_id, task_id, doc_id, annotator_id, round_type, version, uniform_text_version, guide_version, #{snapshot}
+      FROM res_annotation_draft
+     WHERE draft_id = #{draftId} AND annotator_id = #{actor} AND draft_status = 'DRAFT' AND version = #{version}
+  </insert>
+
+  <select id="findByCurrentRound" resultType="com.xilitai.annotation.mapper.AnnotationSubmissionMapper$Entry">
+    SELECT submission_id, doc_id, round_type, version, status, annotator_id, submitted_at
+      FROM res_annotation_submission
+     WHERE draft_id = #{draftId} AND annotator_id = #{actor} AND current_round = #{round}
+       FOR UPDATE
+  </select>
+
+  <update id="updateWithdrawn">
+    UPDATE res_annotation_submission SET status = 'WITHDRAWN', withdrawn_at = CURRENT_TIMESTAMP(3)
+     WHERE submission_id = #{submissionId} AND draft_id = #{draftId} AND annotator_id = #{actor}
+       AND round_type = #{round} AND status = 'SUBMITTED'
+  </update>
+
+  <update id="updateStatus">
+    UPDATE res_annotation_draft
+       SET draft_status = #{to}, version = version + 1, updated_by = #{actor}, updated_at = CURRENT_TIMESTAMP(3)
+     WHERE draft_id = #{draftId} AND annotator_id = #{actor} AND version = #{version} AND draft_status = #{from}
+  </update>
+
+  <insert id="insertAudit">
+    INSERT INTO res_audit_log (actor_id, action, target_type, target_id, detail)
+    VALUES (#{actor}, #{action}, #{targetType}, #{targetId}, #{detail})
+  </insert>
+
+  <select id="findByFrozenDocuments" resultType="long">
+    SELECT doc_id FROM res_freeze_snapshot WHERE doc_id IN
+    <foreach collection="docIds" item="id" open="(" separator="," close=")">#{id}</foreach>
+  </select>
+
+  <sql id="queue">
+    SELECT s.doc_id, s.round_type, s.uniform_text_version, COUNT(DISTINCT s.annotator_id) AS submitted_count,
+           MAX(s.submitted_at) AS latest_submitted_at
+      FROM v_annotation_submission s
+     WHERE (s.task_id, s.doc_id, s.annotator_id) IN
+       <foreach collection="scope" item="a" open="(" separator="," close=")">
+         (#{a.taskId}, #{a.docId}, #{a.annotatorId})
+       </foreach>
+       AND s.status IN ('SUBMITTED','IN_REVIEW')
+       AND NOT EXISTS (SELECT 1 FROM res_prop_set_version p WHERE p.doc_id = s.doc_id
+                        AND p.round = IF(s.round_type = 'PROPOSITION', 1, 2) AND p.is_final = 1)
+     GROUP BY s.doc_id, s.round_type, s.uniform_text_version
+  </sql>
+
+  <select id="findByPending" resultType="com.xilitai.annotation.mapper.AnnotationSubmissionMapper$Pending">
+    <include refid="queue"/>
+    ORDER BY latest_submitted_at DESC, s.doc_id, s.round_type, s.uniform_text_version
+    LIMIT #{size} OFFSET #{offset}
+  </select>
+  <select id="findByPendingCount" resultType="long">
+    SELECT COUNT(*) FROM (<include refid="queue"/>) AS pending
+  </select>
+</mapper>

@@ -25,7 +25,8 @@ const errorMessage = ref('');
 
 const demoAccounts: DemoAccount[] = showDemo ? [
   { label: '管理员', loginName: 'admin', password: 'admin123' },
-  { label: '标注员', loginName: 'annotator', password: 'annotator123' },
+  { label: '标注员甲', loginName: 'annotator', password: 'annotator123' },
+  { label: '标注员乙', loginName: 'annotator2', password: 'annotator2pass' },
   { label: '裁定者', loginName: 'adjudicator', password: 'adjudicator123' },
   { label: '教师', loginName: 'teacher', password: 'teacher123' },
   { label: '学生', loginName: 'student', password: 'student123' },

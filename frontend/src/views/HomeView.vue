@@ -35,7 +35,8 @@ const roleShortcuts = computed(() => {
     ANNOTATOR: [
       { to: '/my-tasks', label: '我的任务与领取', tag: 'UC-06' },
       ...(import.meta.env.DEV && import.meta.env.VITE_USE_MOCK !== 'false' ? [
-        { to: '/workbench/documents/101?taskId=1', label: '命题轮工作台 (Doc #101)', tag: 'UC-07/08' },
+        { to: '/workbench/documents/103?taskId=1', label: '自由切分工作台 (Doc #103)', tag: 'UC-07' },
+        { to: '/workbench/documents/101?taskId=1', label: '命题轮工作台 (Doc #101)', tag: 'UC-08' },
         { to: '/workbench/documents/102?taskId=1', label: '关系轮工作台 (Doc #102)', tag: 'UC-09/10' },
       ] : []),
     ],

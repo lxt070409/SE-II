@@ -5,7 +5,7 @@ import { parseOptionalTaskId } from '@/api/annotation';
 import { AnnotationRound } from '@/api/generated';
 import { useAnnotationStore } from '@/stores/annotation';
 
-const DevToggle = import.meta.env.DEV
+const DevToggle = import.meta.env.DEV && import.meta.env.VITE_USE_MOCK !== 'false'
   ? defineAsyncComponent(() => import('./QueueDevToggle.vue'))
   : null;
 
