@@ -1,11 +1,13 @@
 <script setup lang="ts">
 import { defineAsyncComponent, onMounted, ref } from 'vue';
 import { GlassCard, GuideDrawer } from '@/components';
-import { parseOptionalTaskId } from '@/api/annotation';
+import { listReviewDocuments, parseOptionalTaskId, type ReviewDocumentItem } from '@/api/annotation';
+import { ApiError } from '@/api/http';
+import { getErrorMessage } from '@/api/errorMessages';
 import { AnnotationRound } from '@/api/generated';
 import { useAnnotationStore } from '@/stores/annotation';
 
-const DevToggle = import.meta.env.DEV
+const DevToggle = import.meta.env.DEV && import.meta.env.VITE_USE_MOCK !== 'false'
   ? defineAsyncComponent(() => import('./QueueDevToggle.vue'))
   : null;
 
@@ -15,14 +17,41 @@ const taskIdInput = ref<string | number>('');
 const causeInput = ref('');
 const guideOpen = ref(false);
 
+const reviewLoading = ref(false);
+const reviewError = ref('');
+const reviewItems = ref<ReviewDocumentItem[]>([]);
+
+async function loadReviewDocuments(): Promise<void> {
+  reviewLoading.value = true;
+  reviewError.value = '';
+  try {
+    const data = await listReviewDocuments({
+      taskId: parseOptionalTaskId(taskIdInput.value),
+      cause: causeInput.value.trim() || undefined,
+    });
+    reviewItems.value = data.items;
+  } catch (error: unknown) {
+    reviewItems.value = [];
+    reviewError.value =
+      error instanceof ApiError
+        ? getErrorMessage(error.code, error.message)
+        : '加载负责的在办文书失败';
+  } finally {
+    reviewLoading.value = false;
+  }
+}
+
 async function queryQueue(page = 1): Promise<void> {
   const parsedTask = parseOptionalTaskId(taskIdInput.value);
-  await store.fetchAdjudicationQueue({
-    page,
-    size: store.queueSize,
-    taskId: parsedTask,
-    cause: causeInput.value.trim() || undefined,
-  });
+  await Promise.all([
+    store.fetchAdjudicationQueue({
+      page,
+      size: store.queueSize,
+      taskId: parsedTask,
+      cause: causeInput.value.trim() || undefined,
+    }),
+    loadReviewDocuments(),
+  ]);
 }
 
 function resetFilters(): void {
@@ -40,7 +69,7 @@ onMounted(() => {
   <main class="queue-page">
     <header class="queue-topbar">
       <div>
-        <p class="queue-eyebrow">P2 / P3 交接 · UC-12 待裁定清单（adjudicationQueue.list）</p>
+        <p class="queue-eyebrow">P2 / P3 交接 · 统一切分确认（annotation.listReviewDocuments）与待裁定清单（adjudicationQueue.list）</p>
         <h1>待裁定文书队列</h1>
       </div>
       <div class="queue-actions">
@@ -65,6 +94,50 @@ onMounted(() => {
           <button type="button" class="xl-btn xl-btn--sm" @click="resetFilters">重置</button>
         </div>
       </form>
+    </GlassCard>
+
+    <GlassCard
+      :title="`我负责的在办文书（共 ${reviewItems.length} 份）`"
+      subtitle="按分配范围列出当前裁定责任人的文书；提交命题轮前先在此进入并确认统一切分（UC-07）"
+      variant="elevated"
+    >
+      <p v-if="reviewError" class="queue-error" role="alert">{{ reviewError }}</p>
+      <p v-else-if="reviewLoading" class="queue-empty">正在加载负责的在办文书…</p>
+      <p v-else-if="reviewItems.length === 0" class="queue-empty">当前筛选条件下暂无负责的在办文书。</p>
+
+      <div v-else class="table-wrap">
+        <table class="queue-table">
+          <thead>
+            <tr>
+              <th>任务 / 文书</th>
+              <th>案号</th>
+              <th>案由</th>
+              <th>标注员数</th>
+              <th>统一切分</th>
+              <th>操作</th>
+            </tr>
+          </thead>
+          <tbody>
+            <tr v-for="doc in reviewItems" :key="`review-${doc.taskId}-${doc.docId}`">
+              <td class="mono">#{{ doc.taskId }} / #{{ doc.docId }}</td>
+              <td class="mono">{{ doc.caseNo || '—' }}</td>
+              <td>{{ doc.cause }}</td>
+              <td>{{ doc.annotatorCount }}</td>
+              <td>
+                <span v-if="doc.segmentVersionId !== null" class="progress-pill progress-pill--ready">
+                  已发布 #{{ doc.segmentVersionId }}
+                </span>
+                <span v-else class="progress-pill">待确认</span>
+              </td>
+              <td>
+                <RouterLink :to="`/adjudication/${doc.docId}`" class="xl-btn xl-btn--primary xl-btn--sm">
+                  {{ doc.segmentVersionId === null ? '确认统一切分' : '查看 / 发布' }}
+                </RouterLink>
+              </td>
+            </tr>
+          </tbody>
+        </table>
+      </div>
     </GlassCard>
 
     <GlassCard

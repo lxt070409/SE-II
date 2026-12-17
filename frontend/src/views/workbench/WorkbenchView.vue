@@ -1,6 +1,6 @@
 <script setup lang="ts">
-import { computed, defineAsyncComponent, onMounted, ref, watch } from 'vue';
-import { useRoute } from 'vue-router';
+import { computed, defineAsyncComponent, onMounted, onUnmounted, ref, watch } from 'vue';
+import { onBeforeRouteLeave, onBeforeRouteUpdate, useRoute } from 'vue-router';
 import {
   ArgumentDiagram,
   GlassCard,
@@ -21,9 +21,18 @@ import {
   type AnnotationRelation,
 } from '@/api/generated';
 import { useAnnotationStore } from '@/stores/annotation';
+import {
+  evaluateRelationWarnings,
+  formatNestedRelationExpression,
+  isDuplicateRelation,
+  type RelationRuleWarning,
+} from '@/utils/argumentRules';
 import { findRecommendedSplitOffset, sliceSegmentText } from '@/utils/segmentation';
+import { createWorkbenchLeaveGuard } from '@/utils/workbenchLeaveGuard';
+import SegmentKnifeEditor from './SegmentKnifeEditor.vue';
 
 const demoLinks = import.meta.env.DEV && import.meta.env.VITE_USE_MOCK !== 'false' ? [
+  { to: '/workbench/documents/103?taskId=1', label: 'Doc #103 自由切分' },
   { to: '/workbench/documents/101?taskId=1', label: 'Doc #101 命题轮' },
   { to: '/workbench/documents/102?taskId=1', label: 'Doc #102 关系轮' },
 ] : [];
@@ -31,19 +40,67 @@ const DevMenu = import.meta.env.DEV && import.meta.env.VITE_USE_MOCK !== 'false'
   ? defineAsyncComponent(() => import('./WorkbenchDevMenu.vue'))
   : null;
 
+const AUTOSAVE_INTERVAL_MS = 60_000;
+
 const route = useRoute();
 const store = useAnnotationStore();
 const toast = useToast();
 
 const guideOpen = ref(false);
+const knifeOpen = ref(true);
 const submitModalOpen = ref(false);
 const withdrawModalOpen = ref(false);
 const discardModalOpen = ref(false);
+
+// 规则警告不阻断弹窗状态（SRS 3.2.2.5）
+const ruleWarningModalOpen = ref(false);
+const pendingRelation = ref<AnnotationRelation | null>(null);
+const pendingRuleWarnings = ref<RelationRuleWarning[]>([]);
 
 const newRelType = ref<'S' | 'A' | 'J' | 'M' | 'I'>('S');
 const newFromKey = ref('');
 const newToKey = ref('');
 const newIdentityMembers = ref<string[]>([]);
+
+let autoSaveTimer: ReturnType<typeof setInterval> | null = null;
+
+const leaveGuard = createWorkbenchLeaveGuard({
+  isReady: () => store.ready,
+  hasUnsavedChanges: () => store.hasUnsavedChanges,
+  isSaving: () => store.saveStatus === 'saving',
+  hasConflict: () => Boolean(store.conflictInfo),
+  saveAllDirty: () => store.saveAllDirty(),
+});
+const leaveModalOpen = leaveGuard.modalOpen;
+const leaveSaving = leaveGuard.savingBeforeLeave;
+
+function onWindowBeforeUnload(event: BeforeUnloadEvent): void {
+  leaveGuard.handleBeforeUnload(event);
+}
+
+onBeforeRouteLeave(() => leaveGuard.requestNavigation());
+
+onBeforeRouteUpdate((to, from) => {
+  if (to.params.docId === from.params.docId && to.query.taskId === from.query.taskId) {
+    return true;
+  }
+  return leaveGuard.requestNavigation();
+});
+
+async function handleLeaveSave(): Promise<void> {
+  const ok = await leaveGuard.confirmSaveAndLeave();
+  if (!ok) {
+    toast.warning(store.lastError || '保存未完成或存在冲突，已留在当前工作台以保护草稿');
+  }
+}
+
+function handleLeaveDiscard(): void {
+  leaveGuard.confirmDiscardAndLeave();
+}
+
+function handleLeaveCancel(): void {
+  leaveGuard.cancelLeave();
+}
 
 const parsedTaskId = computed(() => {
   const raw = Number(route.query.taskId ?? 1);
@@ -62,12 +119,20 @@ const nonPropositionLabels = computed(() =>
   store.labels.filter((l) => l.category === LabelConfigItem.category.NON_PROPOSITION),
 );
 
+/** 对齐设计说明书 V1.5 §6.3（REQ-ANN-0409）：仅统计已完成一级且 GM 补齐二级的命题数。 */
+const completedPropCount = computed(
+  () =>
+    store.propositions.filter(
+      (p) => Boolean(p.labelCode) && (p.labelCode !== 'GM' || Boolean(p.subLabelCode)),
+    ).length,
+);
+
 const selectableEndpoints = computed(() => {
   const propItems = store.propositions
-    .filter((p) => !p.labelCode || !store.nonPropositionCodes.has(p.labelCode))
+    .filter((p) => Boolean(p.labelCode) && !store.nonPropositionCodes.has(p.labelCode!))
     .map((p) => ({
       key: `PROPOSITION:${p.id}`,
-      label: `${p.code} (${p.subLabelCode || p.labelCode || '未标'})`,
+      label: `${p.code} (${p.subLabelCode || p.labelCode})`,
     }));
   const relItems = store.relations.map((r) => ({
     key: `RELATION:${r.id}`,
@@ -80,13 +145,16 @@ const selectedSegmentIndex = computed(() =>
   store.segments.findIndex((s) => s.id === store.selectedSegmentId),
 );
 
+const selectedSegment = computed(() =>
+  selectedSegmentIndex.value >= 0 ? store.segments[selectedSegmentIndex.value] : null,
+);
+
 const canSplitSelected = computed(() => {
-  if (!store.canEditSegmentsAndPropositions || selectedSegmentIndex.value < 0) return false;
-  const seg = store.segments[selectedSegmentIndex.value];
+  if (!store.canEditSegments || !selectedSegment.value) return false;
   return (
     findRecommendedSplitOffset(
       store.textSnapshot,
-      seg,
+      selectedSegment.value,
       true,
       store.charStart,
       store.charEnd,
@@ -96,10 +164,23 @@ const canSplitSelected = computed(() => {
 
 const canMergeSelected = computed(
   () =>
-    store.canEditSegmentsAndPropositions &&
+    store.canEditSegments &&
     selectedSegmentIndex.value >= 0 &&
     selectedSegmentIndex.value < store.segments.length - 1,
 );
+
+/** 计算草稿切分中存在的未覆盖文本间隙，便于左栏虚线提示（对齐设计说明书 V1.5 表 6-1）。 */
+const uncoveredGapCount = computed(() => {
+  if (!store.ready || store.segments.length === 0) return 0;
+  let gaps = 0;
+  let cursor = store.charStart;
+  for (const seg of store.segments) {
+    if (seg.charStart > cursor) gaps += 1;
+    cursor = seg.charEnd;
+  }
+  if (cursor < store.charEnd) gaps += 1;
+  return gaps;
+});
 
 const saveStatusLabel = computed(() => {
   if (!store.ready && !store.loading) return '加载失败';
@@ -119,9 +200,26 @@ const saveStatusBadgeClass = computed(() => {
   return `wb-badge--${store.saveStatus}`;
 });
 
+const segmentCardSubtitle = computed(() => {
+  if (store.canEditSegments) {
+    return `工作台范围 [${store.charStart}, ${store.charEnd}) · 点击片段在上方精准落刀（草稿允许留白，提交需统一切分）`;
+  }
+  if (store.canEditPropositions && store.uniformTextVersion) {
+    return `统一切分 ${store.uniformTextVersion} 已发布并锁定，切分不可再修改；请在右侧完成命题标注`;
+  }
+  return '当前轮次命题集合已冻结或只读，切分不可修改';
+});
+
+function isMissingGmSubLabel(prop: AnnotationProposition): boolean {
+  return prop.labelCode === 'GM' && !prop.subLabelCode;
+}
+
 function resetRelationForm(): void {
   newRelType.value = 'S';
   newIdentityMembers.value = [];
+  pendingRelation.value = null;
+  pendingRuleWarnings.value = [];
+  ruleWarningModalOpen.value = false;
   const opts = selectableEndpoints.value;
   newFromKey.value = opts[0]?.key ?? '';
   newToKey.value = opts[1]?.key ?? '';
@@ -140,8 +238,48 @@ async function loadData(): Promise<void> {
   }
 }
 
+function requestReload(): void {
+  if (store.hasUnsavedChanges) {
+    discardModalOpen.value = true;
+    return;
+  }
+  void loadData();
+}
+
 onMounted(() => {
   void loadData();
+  window.addEventListener('beforeunload', onWindowBeforeUnload);
+  autoSaveTimer = setInterval(() => {
+    const anyModalOpen =
+      submitModalOpen.value ||
+      withdrawModalOpen.value ||
+      discardModalOpen.value ||
+      ruleWarningModalOpen.value ||
+      leaveModalOpen.value;
+    if (
+      anyModalOpen ||
+      !store.ready ||
+      store.readOnly ||
+      !store.hasUnsavedChanges ||
+      store.conflictInfo ||
+      store.saveStatus === 'saving' ||
+      store.saveStatus === 'error' ||
+      store.submitting ||
+      store.withdrawing
+    ) {
+      return;
+    }
+    void store.saveAllDirty();
+  }, AUTOSAVE_INTERVAL_MS);
+});
+
+onUnmounted(() => {
+  window.removeEventListener('beforeunload', onWindowBeforeUnload);
+  leaveGuard.cancelLeave();
+  if (autoSaveTimer !== null) {
+    clearInterval(autoSaveTimer);
+    autoSaveTimer = null;
+  }
 });
 
 watch([parsedTaskId, parsedDocId], () => {
@@ -156,42 +294,65 @@ function parseRefKey(key: string): AnnotationRef {
   };
 }
 
-function formatRefLabel(refItem: AnnotationRef): string {
-  if (refItem.kind === AnnotationRef.kind.PROPOSITION) {
-    return store.propositions.find((p) => p.id === refItem.id)?.code ?? refItem.id;
-  }
-  return store.relations.find((r) => r.id === refItem.id)?.code ?? refItem.id;
+function formatRelationExpr(rel: AnnotationRelation): string {
+  return `${rel.code}: ${formatNestedRelationExpression(rel, store.propositions, store.relations)}`;
 }
 
-function formatRelationExpr(rel: AnnotationRelation): string {
-  if (rel.type === IdentityAnnotationRelation.type.I) {
-    return `${rel.code}: I(${rel.memberRefs.map(formatRefLabel).join(', ')})`;
+function scrollSegmentIntoView(segId: string): void {
+  const el = document.querySelector(`[data-seg-id="${segId}"]`);
+  if (el && typeof el.scrollIntoView === 'function') {
+    el.scrollIntoView({ behavior: 'smooth', block: 'nearest' });
   }
-  return `${rel.code}: ${rel.type}(${formatRefLabel(rel.fromRef)} → ${formatRefLabel(rel.toRef)})`;
 }
 
 function selectSegment(segId: string): void {
   store.selectedSegmentId = segId;
+  store.selectedRelationId = null;
   const matched = store.propositions.find((p) => p.segmentId === segId);
   store.selectedPropositionId = matched?.id ?? null;
 }
 
 function selectProposition(propId: string): void {
   store.selectedPropositionId = propId;
+  store.selectedRelationId = null;
   const prop = store.propositions.find((p) => p.id === propId);
-  if (prop) store.selectedSegmentId = prop.segmentId;
+  if (prop) {
+    store.selectedSegmentId = prop.segmentId;
+    scrollSegmentIntoView(prop.segmentId);
+  }
 }
 
 function selectRelation(relId: string): void {
   store.selectedRelationId = relId;
+  store.selectedPropositionId = null;
+}
+
+function clearSelection(): void {
+  store.selectedPropositionId = null;
+  store.selectedRelationId = null;
 }
 
 function handleSplit(): void {
   if (!store.selectedSegmentId) return;
   if (store.splitSegmentLocal(store.selectedSegmentId, true)) {
-    toast.info('已同步拆分片段与命题（未保存），点击「保存切分与命题」或提交时自动落盘');
+    toast.info('已同步拆分片段与命题（未保存）');
   } else {
     toast.warning('当前片段无安全切点或受引号/代理对保护');
+  }
+}
+
+function handleSplitAtOffset(offset: number): void {
+  if (!store.selectedSegmentId) return;
+  if (store.splitSegmentAtOffsetLocal(store.selectedSegmentId, offset, true)) {
+    toast.info(`已在偏移 ${offset} 处精准落刀并同步命题（未保存）`);
+  } else {
+    toast.warning('该位置受代理对或引号/括号保护，禁止截断');
+  }
+}
+
+function handleAutoSplitSentences(): void {
+  if (store.autoSplitBySentencesLocal(true)) {
+    toast.info(`已按句号/分号完成首次切分（共 ${store.segments.length} 段，可随时撤销）`);
   }
 }
 
@@ -217,7 +378,7 @@ function handleRedo(): void {
 async function persistSegmentsAndPropositions(): Promise<void> {
   const ok = await store.saveAllDirty();
   if (ok) {
-    toast.success(`切分与命题已串行保存（v${store.version}）`);
+    toast.success(`草稿已串行保存（v${store.version}）`);
   } else {
     toast.warning(store.lastError);
   }
@@ -241,7 +402,10 @@ function currentLabelSelectValue(prop: AnnotationProposition): string {
 }
 
 async function persistPropositions(): Promise<void> {
-  const ok = store.dirty.segments ? await store.saveAllDirty() : await store.savePropositions();
+  const ok =
+    store.dirty.segments && store.canEditSegments
+      ? await store.saveAllDirty()
+      : await store.savePropositions();
   if (ok) {
     toast.success(`命题标注已保存（v${store.version}）`);
   } else {
@@ -258,53 +422,82 @@ async function persistRelations(): Promise<void> {
   }
 }
 
-async function addAndSaveRelation(): Promise<void> {
-  if (!store.canEditRelations) return;
+function buildCandidateRelation(): AnnotationRelation | null {
   const usedIds = new Set(store.relations.map((r) => r.id));
   let seq = store.relations.length + 1;
   while (usedIds.has(`rel_${seq}`)) seq++;
   const newId = `rel_${seq}`;
   const newCode = `R${seq}`;
 
-  let nextRel: AnnotationRelation;
   if (newRelType.value === 'I') {
     if (newIdentityMembers.value.length < 2) {
       toast.warning('同一关系（I）至少选择两个成员');
-      return;
+      return null;
     }
-    nextRel = {
+    return {
       id: newId,
       code: newCode,
       type: IdentityAnnotationRelation.type.I,
       memberRefs: newIdentityMembers.value.map(parseRefKey),
     };
-  } else {
-    if (!newFromKey.value || !newToKey.value) {
-      toast.warning('请选择关系的起点与终点');
-      return;
-    }
-    nextRel = {
-      id: newId,
-      code: newCode,
-      type: newRelType.value as DirectedAnnotationRelation.type,
-      fromRef: parseRefKey(newFromKey.value),
-      toRef: parseRefKey(newToKey.value),
-    };
   }
+  if (!newFromKey.value || !newToKey.value) {
+    toast.warning('请选择关系的端点');
+    return null;
+  }
+  return {
+    id: newId,
+    code: newCode,
+    type: newRelType.value as DirectedAnnotationRelation.type,
+    fromRef: parseRefKey(newFromKey.value),
+    toRef: parseRefKey(newToKey.value),
+  };
+}
 
-  // 先写入本地草稿再保存：若触发 409/3001，候选关系完整保留在草稿中可重放
-  if (!store.addRelationLocal(nextRel)) {
+async function commitCandidateRelation(candidate: AnnotationRelation): Promise<void> {
+  // 先前置校验再写入本地草稿；非法环或非法端点直接拒写，不破坏已有有效草稿与脏标记
+  if (!store.addRelationLocal(candidate)) {
     toast.warning(store.lastError);
     return;
   }
   const ok = await store.saveRelations();
   if (ok) {
     newIdentityMembers.value = [];
-    toast.success(`已添加关系 ${newCode}（v${store.version}）`);
+    toast.success(`已添加关系 ${candidate.code}（v${store.version}）`);
   } else if (store.conflictInfo) {
     toast.warning('版本冲突（3001），新增的候选关系已保留在本地草稿中');
   } else {
     toast.error(store.lastError);
+  }
+}
+
+async function addAndSaveRelation(): Promise<void> {
+  if (!store.canEditRelations) return;
+  const candidate = buildCandidateRelation();
+  if (!candidate) return;
+
+  if (isDuplicateRelation(candidate, store.relations)) {
+    toast.error('已存在完全同型的重复关系（含 M/I 无序等价），已阻断添加。');
+    return;
+  }
+
+  const warnings = evaluateRelationWarnings(candidate, store.propositions, store.relations);
+  if (warnings.length > 0) {
+    pendingRelation.value = candidate;
+    pendingRuleWarnings.value = warnings;
+    ruleWarningModalOpen.value = true;
+    return;
+  }
+  await commitCandidateRelation(candidate);
+}
+
+async function confirmRuleWarningSave(): Promise<void> {
+  ruleWarningModalOpen.value = false;
+  const candidate = pendingRelation.value;
+  pendingRelation.value = null;
+  pendingRuleWarnings.value = [];
+  if (candidate) {
+    await commitCandidateRelation(candidate);
   }
 }
 
@@ -372,6 +565,7 @@ function locateIssue(issue: AnnotationSubmissionIssue): void {
     toast.info(`已定位到命题：${issue.message}`);
   } else if (issue.kind === AnnotationSubmissionIssue.kind.SEGMENT && issue.id) {
     selectSegment(issue.id);
+    scrollSegmentIntoView(issue.id);
     toast.info(`已定位到片段：${issue.message}`);
   } else if (issue.kind === AnnotationSubmissionIssue.kind.RELATION && issue.id) {
     selectRelation(issue.id);
@@ -394,6 +588,13 @@ function locateIssue(issue: AnnotationSubmissionIssue): void {
           <span v-if="store.ready" class="wb-badge wb-badge--round">
             {{ store.round === AnnotationRound.RELATION ? '关系轮（命题已冻结）' : '命题轮（关系未开放）' }}
           </span>
+          <span
+            v-if="store.ready && store.round === AnnotationRound.PROPOSITION"
+            class="wb-badge"
+            :class="store.uniformTextVersion ? 'wb-badge--readonly' : 'wb-badge--conflict'"
+          >
+            {{ store.uniformTextVersion ? `统一切分锁定 · ${store.uniformTextVersion}` : '切分草稿阶段（未发布统一切分）' }}
+          </span>
           <span class="wb-badge" :class="saveStatusBadgeClass">{{ saveStatusLabel }}</span>
           <span v-if="store.ready && store.readOnly" class="wb-badge wb-badge--readonly">已提交 · 只读</span>
         </h1>
@@ -413,6 +614,14 @@ function locateIssue(issue: AnnotationSubmissionIssue): void {
         </Tooltip>
         <component :is="DevMenu" v-if="DevMenu" @reload="loadData" />
         <button
+          type="button"
+          class="xl-btn xl-btn--ghost xl-btn--sm"
+          :disabled="store.loading || store.submitting || store.withdrawing || store.saveStatus === 'saving'"
+          @click="requestReload"
+        >
+          刷新工作台
+        </button>
+        <button
           v-if="store.ready && !store.readOnly"
           type="button"
           class="xl-btn xl-btn--primary xl-btn--sm"
@@ -430,6 +639,7 @@ function locateIssue(issue: AnnotationSubmissionIssue): void {
         >
           撤回提交
         </button>
+        <RouterLink to="/my-tasks" class="xl-btn xl-btn--ghost xl-btn--sm">我的任务</RouterLink>
         <RouterLink to="/" class="xl-btn xl-btn--ghost xl-btn--sm">返回首页</RouterLink>
       </div>
     </header>
@@ -466,6 +676,27 @@ function locateIssue(issue: AnnotationSubmissionIssue): void {
             暂留本地查看
           </button>
         </div>
+      </div>
+    </GlassCard>
+
+    <!-- 统一切分发布 / 轮次切换 / 裁定状态变更（2002 / 4002）建议重载提示 -->
+    <GlassCard
+      v-if="store.reloadSuggested && !store.conflictInfo"
+      variant="elevated"
+      padding="sm"
+      class="alert-card alert-card--warn"
+      role="status"
+    >
+      <div class="alert-row">
+        <div>
+          <strong>文书状态已变化，建议重新载入工作台</strong>
+          <p class="alert-desc">
+            {{ store.lastError || '统一切分可能已发布、轮次已切换或裁定已开始，刷新即可同步最新状态。' }}
+          </p>
+        </div>
+        <button type="button" class="xl-btn xl-btn--primary xl-btn--sm" @click="requestReload">
+          重新载入工作台
+        </button>
       </div>
     </GlassCard>
 
@@ -527,38 +758,61 @@ function locateIssue(issue: AnnotationSubmissionIssue): void {
           :can-merge="canMergeSelected"
           :undo-count="store.undoStack.length"
           :redo-count="store.redoStack.length"
-          :disabled="!store.canEditSegmentsAndPropositions"
-          :quote-protect="true" lock-quote-protect
+          :disabled="!store.canEditSegments"
+          :quote-protect="true"
+          lock-quote-protect
           @split="handleSplit"
           @merge="handleMerge"
           @undo="handleUndo"
           @redo="handleRedo"
         />
-        <button
-          type="button"
-          class="xl-btn xl-btn--sm"
-          :disabled="!store.canEditSegmentsAndPropositions || !store.hasUnsavedChanges || store.saveStatus === 'saving'"
-          @click="persistSegmentsAndPropositions"
-        >
-          保存切分与命题
-        </button>
+        <div class="wb-toolbar-right">
+          <button
+            v-if="store.canEditSegments"
+            type="button"
+            class="xl-btn xl-btn--ghost xl-btn--sm"
+            @click="knifeOpen = !knifeOpen"
+          >
+            {{ knifeOpen ? '收起落刀面板' : '展开精准落刀' }}
+          </button>
+          <button
+            type="button"
+            class="xl-btn xl-btn--sm"
+            :disabled="!store.canEditPropositions || !store.hasUnsavedChanges || store.saveStatus === 'saving'"
+            @click="persistSegmentsAndPropositions"
+          >
+            {{ store.canEditSegments ? '保存切分与命题' : '保存命题草稿' }}
+          </button>
+        </div>
       </section>
+
+      <SegmentKnifeEditor
+        v-if="store.canEditSegments && knifeOpen"
+        :text-snapshot="store.textSnapshot"
+        :segment="selectedSegment"
+        :quote-protect="true"
+        :range-start="store.charStart"
+        :range-end="store.charEnd"
+        :disabled="!store.canEditSegments"
+        @split-at="handleSplitAtOffset"
+        @auto-split="handleAutoSplitSentences"
+      />
 
       <section class="wb-columns">
         <!-- 左栏：原文切分 -->
         <GlassCard
           title="一、裁判理由与切分（UC-07）"
-          :subtitle="
-            store.canEditSegmentsAndPropositions
-              ? `工作台范围 [${store.charStart}, ${store.charEnd}) · 切分自动同步命题`
-              : '当前轮次命题集合已冻结或只读，切分不可修改'
-          "
+          :subtitle="segmentCardSubtitle"
           variant="elevated"
         >
+          <p v-if="uncoveredGapCount > 0" class="seg-gap-hint">
+            当前草稿存在 {{ uncoveredGapCount }} 处未覆盖区间（草稿允许保存，提交前须完整覆盖）。
+          </p>
           <div class="seg-list">
             <button
               v-for="(seg, idx) in store.segments"
               :key="seg.id"
+              :data-seg-id="seg.id"
               type="button"
               class="seg-item"
               :class="{ 'seg-item--selected': store.selectedSegmentId === seg.id }"
@@ -577,20 +831,23 @@ function locateIssue(issue: AnnotationSubmissionIssue): void {
           <GlassCard
             title="二、命题要素标注（UC-08）"
             :subtitle="
-              store.canEditSegmentsAndPropositions
-                ? '标签动态取自任务快照 · 非论证要素不参与关系端点'
+              store.canEditPropositions
+                ? '标签动态取自任务快照 · GM 提交前须选择二级标签 · 非论证要素不参与关系端点'
                 : '命题集合已冻结或只读，作为关系标注基准'
             "
           >
             <template #actions>
-              <button
-                type="button"
-                class="xl-btn xl-btn--primary xl-btn--sm"
-                :disabled="!store.canEditSegmentsAndPropositions || store.saveStatus === 'saving'"
-                @click="persistPropositions"
-              >
-                保存命题
-              </button>
+              <div class="prop-actions">
+                <span class="prop-progress">已标 {{ completedPropCount }}/{{ store.propositions.length }}</span>
+                <button
+                  type="button"
+                  class="xl-btn xl-btn--primary xl-btn--sm"
+                  :disabled="!store.canEditPropositions || store.saveStatus === 'saving'"
+                  @click="persistPropositions"
+                >
+                  保存命题
+                </button>
+              </div>
             </template>
 
             <ul class="prop-list">
@@ -598,14 +855,18 @@ function locateIssue(issue: AnnotationSubmissionIssue): void {
                 v-for="prop in store.propositions"
                 :key="prop.id"
                 class="prop-row"
-                :class="{ 'prop-row--selected': store.selectedPropositionId === prop.id }"
+                :class="{
+                  'prop-row--selected': store.selectedPropositionId === prop.id,
+                  'prop-row--warn': isMissingGmSubLabel(prop),
+                }"
                 @click="selectProposition(prop.id)"
               >
                 <div class="prop-row__head">
                   <span class="prop-code">{{ prop.code }}</span>
                   <select
                     class="prop-select"
-                    :disabled="!store.canEditSegmentsAndPropositions"
+                    :class="{ 'prop-select--warn': isMissingGmSubLabel(prop) }"
+                    :disabled="!store.canEditPropositions"
                     :value="currentLabelSelectValue(prop)"
                     :aria-label="`${prop.code} 要素标签`"
                     @change="onLabelChange(prop, ($event.target as HTMLSelectElement).value)"
@@ -623,6 +884,9 @@ function locateIssue(issue: AnnotationSubmissionIssue): void {
                     </optgroup>
                   </select>
                 </div>
+                <p v-if="isMissingGmSubLabel(prop)" class="prop-sublabel-warn">
+                  GM（形式理由）提交前须选择二级标签（GM-L / GM-I / GM-U / GM-M / GM-O）
+                </p>
                 <p class="prop-text">{{ prop.text }}</p>
               </li>
             </ul>
@@ -632,7 +896,7 @@ function locateIssue(issue: AnnotationSubmissionIssue): void {
             title="三、论证关系标注（UC-09）"
             :subtitle="
               store.canEditRelations
-                ? '支持嵌套关系节点（RELATION）与集合关系 I · 双图拓扑判环'
+                ? '自动生成嵌套形式化表达 · 规则建议警告不阻断，成环/重复（含 M/I 无序）硬阻断'
                 : '关系入口以命题集合冻结为前提，当前轮次不可编辑关系'
             "
           >
@@ -675,17 +939,17 @@ function locateIssue(issue: AnnotationSubmissionIssue): void {
                 <label class="rel-field">
                   <span>关系类型</span>
                   <select v-model="newRelType">
-                    <option value="S">S · 支持</option>
-                    <option value="A">A · 反对</option>
-                    <option value="J">J · 组合</option>
-                    <option value="M">M · 匹配</option>
-                    <option value="I">I · 同一（集合）</option>
+                    <option value="S">S · 支持（有向）</option>
+                    <option value="A">A · 反对（有向）</option>
+                    <option value="J">J · 组合（有向）</option>
+                    <option value="M">M · 匹配（无向）</option>
+                    <option value="I">I · 同一（无向集合）</option>
                   </select>
                 </label>
 
                 <template v-if="newRelType !== 'I'">
                   <label class="rel-field">
-                    <span>起点（fromRef）</span>
+                    <span>{{ newRelType === 'M' ? '端点 A（fromRef）' : '起点（fromRef）' }}</span>
                     <select v-model="newFromKey">
                       <option v-for="ep in selectableEndpoints" :key="ep.key" :value="ep.key">
                         {{ ep.label }}
@@ -693,7 +957,7 @@ function locateIssue(issue: AnnotationSubmissionIssue): void {
                     </select>
                   </label>
                   <label class="rel-field">
-                    <span>终点（toRef）</span>
+                    <span>{{ newRelType === 'M' ? '端点 B（toRef）' : '终点（toRef）' }}</span>
                     <select v-model="newToKey">
                       <option v-for="ep in selectableEndpoints" :key="ep.key" :value="ep.key">
                         {{ ep.label }}
@@ -725,10 +989,10 @@ function locateIssue(issue: AnnotationSubmissionIssue): void {
           </GlassCard>
         </div>
 
-        <!-- 右栏：实时 SVG 图示 -->
+        <!-- 右栏：专业级 SVG 图示 -->
         <GlassCard
           title="四、实时论证图示（UC-10）"
-          subtitle="纯前端消费 propositions + relations 零延迟分层绘制"
+          subtitle="区分主结论与前提形状 · 支持缩放拖拽、论证链高亮、列表降级与导出 SVG"
           variant="elevated"
         >
           <ArgumentDiagram
@@ -737,14 +1001,33 @@ function locateIssue(issue: AnnotationSubmissionIssue): void {
             :non-proposition-codes="store.nonPropositionCodes"
             :selected-proposition-id="store.selectedPropositionId"
             :selected-relation-id="store.selectedRelationId"
+            :doc-label="`doc-${store.docId}-argument`"
             @select-proposition="selectProposition"
             @select-relation="selectRelation"
+            @clear-selection="clearSelection"
           />
         </GlassCard>
       </section>
     </template>
 
     <GuideDrawer v-model="guideOpen" />
+
+    <!-- 法学规则建议（警告不阻断）确认弹窗 -->
+    <Modal
+      v-model="ruleWarningModalOpen"
+      title="法学论证规则建议（警告不阻断）"
+      description="以下端点组合与指南常见模式存在差异；如本案确属合理例外，可确认后继续保存。"
+      confirm-text="确认为合理例外并保存"
+      cancel-text="返回调整"
+      @confirm="confirmRuleWarningSave"
+    >
+      <ul class="rule-warn-list">
+        <li v-for="w in pendingRuleWarnings" :key="w.ruleCode">
+          <span class="rule-warn-code">{{ w.ruleCode }}</span>
+          <span>{{ w.message }}</span>
+        </li>
+      </ul>
+    </Modal>
 
     <Modal
       v-model="submitModalOpen"
@@ -771,6 +1054,44 @@ function locateIssue(issue: AnnotationSubmissionIssue): void {
       confirm-text="确认放弃并刷新"
       @confirm="confirmDiscardAndReload"
     />
+
+    <!-- 离开工作台 / 切换文书未保存草稿保护弹窗 -->
+    <Modal
+      :model-value="leaveModalOpen"
+      title="离开当前工作台？"
+      :description="
+        store.conflictInfo
+          ? '当前工作台存在尚未解决的版本冲突（3001），建议先留在当前页处理冲突，或显式放弃本地修改后离开。'
+          : '当前工作台存在尚未落盘的本地修改（或保存尚在进行中）。直接离开将丢失未保存草稿，请选择处理方式：'
+      "
+      :tone="store.conflictInfo ? 'danger' : 'default'"
+      :loading="leaveSaving"
+      @update:model-value="(open) => { if (!open) handleLeaveCancel(); }"
+      @cancel="handleLeaveCancel"
+    >
+      <template #footer>
+        <button type="button" class="xl-btn" :disabled="leaveSaving" @click="handleLeaveCancel">
+          留在当前页
+        </button>
+        <button
+          type="button"
+          class="xl-btn xl-btn--danger"
+          :disabled="leaveSaving"
+          @click="handleLeaveDiscard"
+        >
+          放弃修改并离开
+        </button>
+        <button
+          v-if="!store.conflictInfo"
+          type="button"
+          class="xl-btn xl-btn--primary"
+          :disabled="leaveSaving"
+          @click="handleLeaveSave"
+        >
+          {{ leaveSaving ? '正在保存…' : '保存并离开' }}
+        </button>
+      </template>
+    </Modal>
   </main>
 </template>
 
@@ -907,12 +1228,38 @@ function locateIssue(issue: AnnotationSubmissionIssue): void {
   font-size: var(--text-sm);
 }
 
-.issue-list {
+.issue-list,
+.rule-warn-list {
   margin: 0;
   padding: 0;
   list-style: none;
   display: grid;
   gap: 6px;
+}
+
+.rule-warn-list li {
+  display: flex;
+  align-items: flex-start;
+  gap: var(--space-2);
+  padding: 8px 10px;
+  border-radius: var(--radius-sm);
+  border: 1px solid var(--semantic-warning-border);
+  background: var(--semantic-warning-bg);
+  color: var(--text-primary);
+  font-size: var(--text-xs);
+  line-height: 1.55;
+}
+
+.rule-warn-code {
+  flex-shrink: 0;
+  padding: 1px 6px;
+  border-radius: var(--radius-sm);
+  background: var(--surface-solid);
+  border: 1px solid var(--semantic-warning-border);
+  color: var(--semantic-warning);
+  font-family: var(--font-mono);
+  font-size: 10px;
+  font-weight: 600;
 }
 
 .issue-btn {
@@ -952,6 +1299,12 @@ function locateIssue(issue: AnnotationSubmissionIssue): void {
   gap: var(--space-2);
 }
 
+.wb-toolbar-right {
+  display: flex;
+  flex-wrap: wrap;
+  gap: var(--space-2);
+}
+
 .wb-loading {
   padding: var(--space-8);
   text-align: center;
@@ -968,6 +1321,16 @@ function locateIssue(issue: AnnotationSubmissionIssue): void {
 .wb-middle {
   display: grid;
   gap: var(--space-4);
+}
+
+.seg-gap-hint {
+  margin: 0 0 var(--space-2);
+  padding: 6px 10px;
+  border-radius: var(--radius-sm);
+  border: 1px dashed var(--border-glass-strong);
+  background: var(--surface-glass-subtle);
+  font-size: var(--text-xs);
+  color: var(--text-secondary);
 }
 
 .seg-list {
@@ -1010,6 +1373,22 @@ function locateIssue(issue: AnnotationSubmissionIssue): void {
   color: var(--text-primary);
 }
 
+.prop-actions {
+  display: inline-flex;
+  align-items: center;
+  gap: var(--space-2);
+}
+
+.prop-progress {
+  padding: 2px 8px;
+  border-radius: var(--radius-pill);
+  border: 1px solid var(--border-glass);
+  background: var(--surface-glass-subtle);
+  font-family: var(--font-mono);
+  font-size: 11px;
+  color: var(--text-secondary);
+}
+
 .prop-list,
 .rel-list {
   margin: 0;
@@ -1038,6 +1417,10 @@ function locateIssue(issue: AnnotationSubmissionIssue): void {
   background: var(--brand-50);
 }
 
+.prop-row--warn {
+  border-color: var(--semantic-warning-border);
+}
+
 .prop-row__head {
   display: flex;
   align-items: center;
@@ -1059,6 +1442,20 @@ function locateIssue(issue: AnnotationSubmissionIssue): void {
   border: 1px solid var(--border-glass-strong);
   background: var(--surface-solid);
   font-size: var(--text-xs);
+}
+
+.prop-select--warn {
+  border-color: var(--semantic-warning);
+  background: var(--semantic-warning-bg);
+}
+
+.prop-sublabel-warn {
+  margin: 6px 0 0;
+  padding: 3px 8px;
+  border-radius: var(--radius-sm);
+  background: var(--semantic-warning-bg);
+  color: var(--semantic-warning);
+  font-size: 11px;
 }
 
 .prop-text {
@@ -1089,6 +1486,7 @@ function locateIssue(issue: AnnotationSubmissionIssue): void {
   font-family: var(--font-mono);
   font-size: var(--text-xs);
   color: var(--brand-900);
+  word-break: break-all;
 }
 
 .rel-form {

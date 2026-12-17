@@ -87,6 +87,8 @@ def strip_placeholders(sql: str) -> str:
     sql = re.sub(r"'(?:[^']|'')*'", " @@ ", sql)
     # ON DUPLICATE KEY UPDATE 的 UPDATE 不是语句关键字，先折叠掉
     sql = re.sub(r"(?i)ON\s+DUPLICATE\s+KEY\s+UPDATE", " @@ ", sql)
+    # MySQL 8 共享锁子句。仅匹配完整语法，独立的 share 仍需按列名校验。
+    sql = re.sub(r"(?i)\bFOR\s+SHARE\b", " ", sql)
     return sql
 
 

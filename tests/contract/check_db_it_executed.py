@@ -2,7 +2,10 @@
 # -*- coding: utf-8 -*-
 """门控 DB 集成测试「确实执行过」的断言（CI 门禁收紧，A 域 tests/contract）。
 
-背景：backend 的真库用例以 @EnabledIfEnvironmentVariable(named = "XILITAI_DB_IT", matches = "1") 门控。
+背景：backend 的真库用例有两种门控写法：
+- 类级 @EnabledIfEnvironmentVariable(named = "XILITAI_DB_IT", matches = "1")；
+- 类级 @EnabledIf("com.xilitai.annotation.AnnotationDatabaseFixture#databaseTestsEnabled")。
+两者都以 XILITAI_DB_IT=1 为 CI 开启条件（后者亦兼容 ANNOTATION_DB_TEST）。
 若哪天 CI 漏注入该变量、或 mysql service 被摘掉，这些用例会静默 skipped 而 Backend job 仍然绿灯——
 「job 通过」就不等于「真库断言跑过」。本脚本在门控开启时扫描 surefire 报告，要求每个门控类都有报告、
 tests > 0 且 skipped / failures / errors 全为 0；门控未开启时只列出将断言的类并退出 0（供本地使用）。
@@ -20,7 +23,8 @@ from pathlib import Path
 ROOT = Path(__file__).resolve().parents[2]
 TEST_SRC = ROOT / "backend" / "src" / "test" / "java"
 REPORTS = ROOT / "backend" / "target" / "surefire-reports"
-GATE_ANNOTATION = '@EnabledIfEnvironmentVariable(named = "XILITAI_DB_IT"'
+GATE_ANNOTATIONS = (re.compile(r'@EnabledIfEnvironmentVariable\s*\([^)]*XILITAI_DB_IT'),
+                    re.compile(r'@EnabledIf\s*\(\s*"[^"]*databaseTestsEnabled'))
 PACKAGE_RE = re.compile(r"^\s*package\s+([\w.]+)\s*;", re.MULTILINE)
 
 
@@ -29,7 +33,7 @@ def discover_gated_classes():
     found = []
     for path in sorted(TEST_SRC.rglob("*.java")):
         text = path.read_text(encoding="utf-8")
-        if GATE_ANNOTATION not in text:
+        if not any(pattern.search(text) for pattern in GATE_ANNOTATIONS):
             continue
         match = PACKAGE_RE.search(text)
         if not match:

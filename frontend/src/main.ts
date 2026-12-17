@@ -9,8 +9,8 @@ async function enableMocking(): Promise<void> {
   if (!import.meta.env.DEV || import.meta.env.VITE_USE_MOCK === 'false') {
     return;
   }
-  const { worker } = await import('./mocks/browser');
-  await worker.start({
+  const { startMockWorker } = await import('./mocks/browser');
+  await startMockWorker({
     onUnhandledRequest: 'bypass',
     serviceWorker: {
       url: import.meta.env.BASE_URL + 'mockServiceWorker.js',

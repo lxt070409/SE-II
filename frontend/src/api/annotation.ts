@@ -15,10 +15,16 @@ import type {
   IdentityAnnotationRelation,
   LabelConfigItem,
   PropositionsResponse,
+  PublishedSegmentationResponse,
+  PublishSegmentationRequest,
   RelationsResponse,
+  ReviewDocument,
+  ReviewDocumentsResponse,
   SavePropositionsRequest,
   SaveRelationsRequest,
   SaveSegmentsRequest,
+  SegmentationCandidate,
+  SegmentationCandidatesResponse,
   SegmentsResponse,
   SubmitAnnotationRequest,
   WithdrawAnnotationRequest,
@@ -30,6 +36,10 @@ export type PropositionsData = PropositionsResponse['data'];
 export type RelationsData = RelationsResponse['data'];
 export type SubmissionData = AnnotationSubmissionResponse['data'];
 export type AdjudicationQueuePage = AdjudicationQueueResponse['data'];
+export type SegmentationCandidatesData = SegmentationCandidatesResponse['data'];
+export type PublishedSegmentationData = PublishedSegmentationResponse['data'];
+export type ReviewDocumentsData = ReviewDocumentsResponse['data'];
+export type ReviewDocumentItem = ReviewDocument;
 
 export type {
   AdjudicationQueueItem,
@@ -43,9 +53,13 @@ export type {
   DirectedAnnotationRelation,
   IdentityAnnotationRelation,
   LabelConfigItem,
+  PublishSegmentationRequest,
+  ReviewDocument,
   SavePropositionsRequest,
   SaveRelationsRequest,
   SaveSegmentsRequest,
+  SegmentationCandidate,
+  SegmentationCandidatesResponse,
   SubmitAnnotationRequest,
   WithdrawAnnotationRequest,
 };
@@ -129,6 +143,43 @@ export function withdrawAnnotation(
   body: WithdrawAnnotationRequest,
 ): Promise<SubmissionData> {
   return request<SubmissionData>(`/documents/${docId}/submissions/withdraw`, {
+    method: 'POST',
+    body: JSON.stringify(body),
+  });
+}
+
+/** 10. adjudicationQueue.list */
+export interface ReviewDocumentsQuery {
+  taskId?: number;
+  cause?: string;
+}
+
+/** 11. annotation.listReviewDocuments */
+export function listReviewDocuments(
+  query: ReviewDocumentsQuery = {},
+): Promise<ReviewDocumentsData> {
+  const params = new URLSearchParams();
+  if (typeof query.taskId === 'number' && Number.isFinite(query.taskId)) {
+    params.set('taskId', String(query.taskId));
+  }
+  if (query.cause && query.cause.trim()) {
+    params.set('cause', query.cause.trim());
+  }
+  const suffix = params.toString();
+  return request<ReviewDocumentsData>(`/documents/review${suffix ? `?${suffix}` : ''}`);
+}
+
+/** 12. annotation.listSegmentationCandidates */
+export function listSegmentationCandidates(docId: number): Promise<SegmentationCandidatesData> {
+  return request<SegmentationCandidatesData>(`/documents/${docId}/segmentation-candidates`);
+}
+
+/** 13. annotation.publishSegmentation */
+export function publishSegmentation(
+  docId: number,
+  body: PublishSegmentationRequest,
+): Promise<PublishedSegmentationData> {
+  return request<PublishedSegmentationData>(`/documents/${docId}/segmentation`, {
     method: 'POST',
     body: JSON.stringify(body),
   });

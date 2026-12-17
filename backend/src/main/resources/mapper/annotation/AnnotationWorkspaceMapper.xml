@@ -1,0 +1,103 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<!DOCTYPE mapper PUBLIC "-//mybatis.org//DTD Mapper 3.0//EN" "https://mybatis.org/dtd/mybatis-3-mapper.dtd">
+<mapper namespace="com.xilitai.annotation.mapper.AnnotationWorkspaceMapper">
+  <select id="findByFreeze" resultType="long">
+    SELECT freeze_id FROM res_freeze_snapshot WHERE doc_id = #{docId}
+    <if test="writing">FOR SHARE</if>
+  </select>
+
+  <select id="findByPublication" resultType="long">
+    SELECT segment_version_id FROM res_segment_version
+     WHERE doc_id = #{docId} AND guide_version = #{guide} AND is_published = 1 AND status = 'PUBLISHED'
+     <if test="writing">FOR SHARE</if>
+  </select>
+
+  <select id="findByFinalPropositions" resultType="long">
+    SELECT prop_set_version_id FROM res_prop_set_version WHERE doc_id = #{docId} AND round = 1 AND is_final = 1
+    <if test="writing">FOR SHARE</if>
+  </select>
+
+  <select id="findByDecision" resultType="long">
+    SELECT adjudication_id FROM res_adjudication WHERE doc_id = #{docId} AND round = #{round} LIMIT 1
+    <if test="writing">FOR SHARE</if>
+  </select>
+
+  <select id="findByPublishedSegments" resultType="com.xilitai.annotation.dto.AnnotationRequests$Segment">
+    SELECT CONCAT('u_', segment_id), char_start, char_end FROM res_segment
+     WHERE segment_version_id = #{publishedId} ORDER BY seq_no
+     <if test="writing">FOR SHARE</if>
+  </select>
+
+  <select id="findByTaskLabels" resultType="com.xilitai.annotation.dto.AnnotationResponses$Label">
+    SELECT code, display_name, level, parent_code, category, sort_no
+      FROM res_label_config WHERE task_id = #{taskId} AND active = 1 ORDER BY sort_no, label_config_id
+  </select>
+
+  <select id="findByDraftOwner" resultType="com.xilitai.annotation.mapper.AnnotationWorkspaceMapper$Draft">
+    SELECT d.draft_id, d.assignment_id, d.guide_version, d.uniform_text_version, d.round_type,
+           d.draft_status, d.version, d.segments_json, s.submission_id
+      FROM res_annotation_draft d
+      LEFT JOIN res_annotation_submission s ON s.draft_id = d.draft_id AND s.doc_id = d.doc_id
+       AND s.annotator_id = d.annotator_id AND s.current_round = d.round_type AND s.status = 'SUBMITTED'
+     WHERE d.doc_id = #{docId} AND d.annotator_id = #{userId}
+  </select>
+
+  <!-- 并发首次保存共用唯一键，重复时绝不覆盖已有数据。随后在同一事务执行 CAS。 -->
+  <insert id="insertIfAbsent">
+    INSERT INTO res_annotation_draft
+        (task_id, doc_id, assignment_id, annotator_id, guide_version, uniform_text_version, round_type, segments_json, created_by, updated_by)
+    VALUES (#{doc.document.taskId}, #{doc.document.docId}, #{doc.document.assignmentId}, #{userId}, #{doc.document.guideVersion},
+            #{doc.publishedId}, 'PROPOSITION', #{segments}, #{userId}, #{userId})
+    ON DUPLICATE KEY UPDATE draft_id = draft_id
+  </insert>
+
+  <update id="updateSegments">
+    UPDATE res_annotation_draft SET segments_json = #{segments} WHERE draft_id = #{draftId}
+  </update>
+
+  <select id="findByPropositions" resultType="com.xilitai.annotation.dto.AnnotationRequests$Proposition">
+    SELECT stable_id, code, segment_ref, proposition_text, label_code, sub_label_code
+      FROM res_annotation_proposition WHERE draft_id = #{draftId} AND revoked_at IS NULL
+     ORDER BY proposition_id
+  </select>
+
+  <update id="updateRevokedPropositions">
+    UPDATE res_annotation_proposition SET revoked_at = CURRENT_TIMESTAMP(3)
+     WHERE draft_id = #{draftId} AND revoked_at IS NULL
+  </update>
+
+  <insert id="insertPropositions">
+    INSERT INTO res_annotation_proposition
+      (draft_id, stable_id, code, segment_ref, proposition_text, label_code, sub_label_code)
+    VALUES
+    <foreach collection="rows" item="p" separator=",">
+      (#{draftId}, #{p.id}, #{p.code}, #{p.segmentId}, #{p.text}, #{p.labelCode}, #{p.subLabelCode})
+    </foreach>
+    AS incoming ON DUPLICATE KEY UPDATE code = incoming.code, segment_ref = incoming.segment_ref,
+      proposition_text = incoming.proposition_text, label_code = incoming.label_code,
+      sub_label_code = incoming.sub_label_code, revoked_at = NULL
+  </insert>
+
+  <select id="findByRelations" resultType="com.xilitai.annotation.mapper.AnnotationWorkspaceMapper$RelationRow">
+    SELECT stable_id, code, relation_type, from_kind, from_ref_id, to_kind, to_ref_id, member_refs
+      FROM res_annotation_relation WHERE draft_id = #{draftId} AND revoked_at IS NULL ORDER BY relation_id
+  </select>
+
+  <update id="updateRevokedRelations">
+    UPDATE res_annotation_relation SET revoked_at = CURRENT_TIMESTAMP(3)
+     WHERE draft_id = #{draftId} AND revoked_at IS NULL
+  </update>
+
+  <insert id="insertRelations">
+    INSERT INTO res_annotation_relation
+      (draft_id, stable_id, code, relation_type, from_kind, from_ref_id, to_kind, to_ref_id, member_refs)
+    VALUES
+    <foreach collection="rows" item="r" separator=",">
+      (#{draftId}, #{r.id}, #{r.code}, #{r.type}, #{r.fromKind}, #{r.fromId},
+       #{r.toKind}, #{r.toId}, #{r.membersJson})
+    </foreach>
+    AS incoming ON DUPLICATE KEY UPDATE code = incoming.code, relation_type = incoming.relation_type,
+      from_kind = incoming.from_kind, from_ref_id = incoming.from_ref_id, to_kind = incoming.to_kind,
+      to_ref_id = incoming.to_ref_id, member_refs = incoming.member_refs, revoked_at = NULL
+  </insert>
+</mapper>

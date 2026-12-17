@@ -26,18 +26,28 @@ import { AnnotationRound, LabelConfigItem as LabelConfigNamespace, SubmissionSta
 import { validateRelationsGraph } from '@/utils/relationGraph';
 import { ApiError } from '@/api/http';
 import {
+  buildPersistedSegmentAnchor,
   cloneDraftTriplet,
+  createEmptyPersistedAnchor,
+  extendPersistedSegmentAnchor,
   mergeSegmentsWithSync,
   recoverPropositions,
+  replaceAllSegmentsWithSync,
   splitSegmentWithSync,
   type DraftTriplet,
+  type PersistedSegmentAnchor,
 } from '@/utils/draftIntegrity';
-import { findRecommendedSplitOffset } from '@/utils/segmentation';
+import {
+  computeSentenceBoundarySegments,
+  findRecommendedSplitOffset,
+  isProtectedSplitOffset,
+} from '@/utils/segmentation';
 
 export type SaveStatus = 'idle' | 'saving' | 'saved' | 'conflict' | 'error';
 type CollectionKey = 'segments' | 'propositions' | 'relations';
 
 const MAX_UNDO_STEPS = 20;
+const DETAIL_ERROR_CODES = new Set([2002, 3002, 3003, 4002, 9002]);
 
 export const useAnnotationStore = defineStore('annotation', () => {
   // 工作台加载态与元数据
@@ -82,6 +92,8 @@ export const useAnnotationStore = defineStore('annotation', () => {
   // 提交、冲突与校验状态
   const saveStatus = ref<SaveStatus>('idle');
   const lastError = ref('');
+  const lastErrorCode = ref<number | null>(null);
+  const reloadSuggested = ref(false);
   const conflictInfo = ref<VersionConflictData | null>(null);
   const submissionIssues = ref<AnnotationSubmissionIssue[]>([]);
   const activeSubmissionId = ref<number | null>(null);
@@ -105,6 +117,10 @@ export const useAnnotationStore = defineStore('annotation', () => {
   // 加载批次隔离与真正串行写入链
   let loadEpoch = 0;
   let writeChain: Promise<unknown> = Promise.resolve();
+  // 服务端已落盘切分与命题锚点（切分 PUT 后不丢弃旧命题映射，直至命题 PUT 成功落盘再重建）
+  let lastPersistedSegments: AnnotationSegment[] = [];
+  let lastPersistedPropositions: AnnotationProposition[] = [];
+  let persistedSegmentAnchor: PersistedSegmentAnchor = createEmptyPersistedAnchor();
 
   const nonPropositionCodes = computed(
     () =>
@@ -115,13 +131,35 @@ export const useAnnotationStore = defineStore('annotation', () => {
       ),
   );
 
+  const propositionLevel1Codes = computed(
+    () =>
+      new Set(
+        labels.value
+          .filter(
+            (l) =>
+              l.level === LabelConfigNamespace.level._1 &&
+              l.category === LabelConfigNamespace.category.PROPOSITION,
+          )
+          .map((l) => l.code),
+      ),
+  );
+
   const hasUnsavedChanges = computed(
     () => dirty.segments || dirty.propositions || dirty.relations,
   );
 
-  const canEditSegmentsAndPropositions = computed(
+  /** 命题轮未提交且非只读时允许标注命题（即使统一切分已发布锁定切分）。 */
+  const canEditPropositions = computed(
     () => ready.value && !submitting.value && !readOnly.value && round.value === AnnotationRound.PROPOSITION,
   );
+
+  /** 对齐后端 AnnotationWorkspaceService：统一切分发布（uniformTextVersion 非空）后即锁定切分。 */
+  const canEditSegments = computed(
+    () => canEditPropositions.value && uniformTextVersion.value === null,
+  );
+
+  /** 兼容旧调用方语义：表示当前处于可编辑的命题轮工作态。 */
+  const canEditSegmentsAndPropositions = computed(() => canEditPropositions.value);
 
   const canEditRelations = computed(
     () =>
@@ -172,15 +210,23 @@ export const useAnnotationStore = defineStore('annotation', () => {
     selectedPropositionId.value = null;
     selectedRelationId.value = null;
     lastError.value = '';
+    lastErrorCode.value = null;
+    reloadSuggested.value = false;
     saveStatus.value = 'idle';
+    lastPersistedSegments = [];
+    lastPersistedPropositions = [];
+    persistedSegmentAnchor = createEmptyPersistedAnchor();
   }
 
   function handleMutationError(error: unknown, epoch: number): string {
     if (epoch !== loadEpoch) return '';
+    reloadSuggested.value = false;
+
     const conflict = extractVersionConflict(error);
     if (conflict) {
       saveStatus.value = 'conflict';
       conflictInfo.value = conflict;
+      lastErrorCode.value = 3001;
       const msg = getErrorMessage(3001);
       lastError.value = msg;
       return msg;
@@ -190,16 +236,32 @@ export const useAnnotationStore = defineStore('annotation', () => {
     if (issues.length > 0) {
       saveStatus.value = 'error';
       submissionIssues.value = issues;
+      lastErrorCode.value = 3004;
+      if (issues.some((i) => i.kind === 'DOCUMENT' && i.message.includes('统一切分'))) {
+        reloadSuggested.value = true;
+      }
       const msg = getErrorMessage(3004);
       lastError.value = msg;
       return msg;
     }
 
     saveStatus.value = 'error';
-    const msg =
-      error instanceof ApiError
-        ? getErrorMessage(error.code, error.message)
-        : '网络异常，请稍后重试';
+    if (error instanceof ApiError) {
+      lastErrorCode.value = error.code;
+      const base = getErrorMessage(error.code, error.message);
+      const msg =
+        error.message && error.message !== base && DETAIL_ERROR_CODES.has(error.code)
+          ? `${base}：${error.message}`
+          : base;
+      lastError.value = msg;
+      if (error.code === 2002 || error.code === 4002) {
+        reloadSuggested.value = true;
+      }
+      return msg;
+    }
+
+    lastErrorCode.value = null;
+    const msg = '网络异常，请稍后重试';
     lastError.value = msg;
     return msg;
   }
@@ -255,14 +317,32 @@ export const useAnnotationStore = defineStore('annotation', () => {
       segments.value = data.segments;
       propositions.value = data.propositions;
       relations.value = data.relations;
+      lastPersistedSegments = data.segments.map((s) => ({ ...s }));
+      lastPersistedPropositions = data.propositions.map((p) => ({ ...p }));
+      persistedSegmentAnchor = buildPersistedSegmentAnchor(
+        lastPersistedSegments,
+        lastPersistedPropositions,
+        data.textSnapshot,
+        data.charStart,
+        data.charEnd,
+      );
+
       if (!data.readOnly && data.round === AnnotationRound.PROPOSITION && data.segments.length) {
+        // 真实后端首次打开文书返回 version=0 且 propositions=[]；静默生成初始命题行，不误报中断恢复告警。
+        const isFreshEmptyDraft = data.version === 0 && data.propositions.length === 0;
         const repaired = recoverPropositions(
-          data.segments, data.propositions, data.textSnapshot, data.charStart, data.charEnd,
+          data.segments,
+          data.propositions,
+          data.textSnapshot,
+          data.charStart,
+          data.charEnd,
         );
         if (repaired) {
           propositions.value = repaired;
-          recoveredDraft.value = true;
-          markDirty('propositions');
+          if (!isFreshEmptyDraft) {
+            recoveredDraft.value = true;
+            markDirty('propositions');
+          }
         }
       }
       ready.value = true;
@@ -291,18 +371,14 @@ export const useAnnotationStore = defineStore('annotation', () => {
     redoStack.value = [];
   }
 
-  function splitSegmentLocal(segId: string, quoteProtect: boolean): boolean {
-    if (!canEditSegmentsAndPropositions.value) return false;
+  function splitSegmentAtOffsetLocal(segId: string, offset: number, _quoteProtect = true): boolean {
+    if (!canEditSegments.value) return false;
     const seg = segments.value.find((s) => s.id === segId);
-    if (!seg) return false;
-    const offset = findRecommendedSplitOffset(
-      textSnapshot.value,
-      seg,
-      quoteProtect,
-      charStart.value,
-      charEnd.value,
-    );
-    if (offset === null) return false;
+    if (!seg || offset <= seg.charStart || offset >= seg.charEnd) return false;
+    // 契约与后端始终强制保护代理对及未闭合引号/括号
+    if (isProtectedSplitOffset(textSnapshot.value, offset, true, charStart.value, charEnd.value)) {
+      return false;
+    }
 
     pushUndoTriplet();
     const result = splitSegmentWithSync(
@@ -312,6 +388,7 @@ export const useAnnotationStore = defineStore('annotation', () => {
       textSnapshot.value,
       charStart.value,
       charEnd.value,
+      persistedSegmentAnchor,
     );
     if (!result) {
       undoStack.value = undoStack.value.slice(0, -1);
@@ -326,8 +403,54 @@ export const useAnnotationStore = defineStore('annotation', () => {
     return true;
   }
 
+  function splitSegmentLocal(segId: string, quoteProtect: boolean): boolean {
+    if (!canEditSegments.value) return false;
+    const seg = segments.value.find((s) => s.id === segId);
+    if (!seg) return false;
+    const offset = findRecommendedSplitOffset(
+      textSnapshot.value,
+      seg,
+      quoteProtect,
+      charStart.value,
+      charEnd.value,
+    );
+    if (offset === null) return false;
+    return splitSegmentAtOffsetLocal(segId, offset, quoteProtect);
+  }
+
+  function autoSplitBySentencesLocal(_quoteProtect = true): boolean {
+    if (!canEditSegments.value || !textSnapshot.value) return false;
+    const nextSegs = computeSentenceBoundarySegments(
+      textSnapshot.value,
+      charStart.value,
+      charEnd.value,
+      true,
+    );
+    if (nextSegs.length === 0) return false;
+
+    pushUndoTriplet();
+    const prevRelCount = relations.value.length;
+    const synced = replaceAllSegmentsWithSync(
+      { segments: segments.value, propositions: propositions.value, relations: relations.value },
+      nextSegs,
+      textSnapshot.value,
+      charStart.value,
+      charEnd.value,
+      persistedSegmentAnchor,
+    );
+    segments.value = synced.segments;
+    propositions.value = synced.propositions;
+    relations.value = synced.relations;
+    markDirty('segments');
+    markDirty('propositions');
+    if (relations.value.length !== prevRelCount && round.value === AnnotationRound.RELATION) {
+      markDirty('relations');
+    }
+    return true;
+  }
+
   function mergeSegmentLocal(segId: string): boolean {
-    if (!canEditSegmentsAndPropositions.value) return false;
+    if (!canEditSegments.value) return false;
     const prevRelCount = relations.value.length;
     pushUndoTriplet();
     const result = mergeSegmentsWithSync(
@@ -336,6 +459,7 @@ export const useAnnotationStore = defineStore('annotation', () => {
       textSnapshot.value,
       charStart.value,
       charEnd.value,
+      persistedSegmentAnchor,
     );
     if (!result) {
       undoStack.value = undoStack.value.slice(0, -1);
@@ -354,7 +478,7 @@ export const useAnnotationStore = defineStore('annotation', () => {
   }
 
   function undoDraftLocal(): boolean {
-    if (!canEditSegmentsAndPropositions.value || undoStack.value.length === 0) return false;
+    if (!canEditSegments.value || undoStack.value.length === 0) return false;
     const prev = undoStack.value[undoStack.value.length - 1];
     redoStack.value = [
       ...redoStack.value,
@@ -374,7 +498,7 @@ export const useAnnotationStore = defineStore('annotation', () => {
   }
 
   function redoDraftLocal(): boolean {
-    if (!canEditSegmentsAndPropositions.value || redoStack.value.length === 0) return false;
+    if (!canEditSegments.value || redoStack.value.length === 0) return false;
     const next = redoStack.value[redoStack.value.length - 1];
     undoStack.value = [
       ...undoStack.value,
@@ -394,7 +518,7 @@ export const useAnnotationStore = defineStore('annotation', () => {
   }
 
   function updatePropositionLabelLocal(propId: string, labelCode: string | null, subLabelCode: string | null): boolean {
-    if (!canEditSegmentsAndPropositions.value) return false;
+    if (!canEditPropositions.value) return false;
     const target = propositions.value.find((p) => p.id === propId);
     if (!target) return false;
     target.labelCode = labelCode;
@@ -407,9 +531,11 @@ export const useAnnotationStore = defineStore('annotation', () => {
     const error = validateRelationsGraph(next, {
       propositions: propositions.value,
       nonPropositionCodes: nonPropositionCodes.value,
+      propositionLevel1Codes: propositionLevel1Codes.value,
     });
     if (error) {
       lastError.value = error.message;
+      lastErrorCode.value = error.code;
       return false;
     }
     relations.value = next;
@@ -448,6 +574,12 @@ export const useAnnotationStore = defineStore('annotation', () => {
         if (epoch !== loadEpoch) return false;
         version.value = res.version;
         conflictInfo.value = null;
+        reloadSuggested.value = false;
+        lastPersistedSegments = res.segments.map((s) => ({ ...s }));
+        persistedSegmentAnchor = extendPersistedSegmentAnchor(
+          persistedSegmentAnchor,
+          lastPersistedSegments,
+        );
         if (editSeq.segments === capturedSeq) {
           segments.value = res.segments;
           dirty.segments = false;
@@ -461,6 +593,15 @@ export const useAnnotationStore = defineStore('annotation', () => {
         if (epoch !== loadEpoch) return false;
         version.value = res.version;
         conflictInfo.value = null;
+        reloadSuggested.value = false;
+        lastPersistedPropositions = res.propositions.map((p) => ({ ...p }));
+        persistedSegmentAnchor = buildPersistedSegmentAnchor(
+          lastPersistedSegments,
+          lastPersistedPropositions,
+          textSnapshot.value,
+          charStart.value,
+          charEnd.value,
+        );
         if (editSeq.propositions === capturedSeq) {
           propositions.value = res.propositions;
           dirty.propositions = false;
@@ -475,6 +616,7 @@ export const useAnnotationStore = defineStore('annotation', () => {
         if (epoch !== loadEpoch) return false;
         version.value = res.version;
         conflictInfo.value = null;
+        reloadSuggested.value = false;
         if (editSeq.relations === capturedSeq) {
           relations.value = res.relations;
           dirty.relations = false;
@@ -488,8 +630,12 @@ export const useAnnotationStore = defineStore('annotation', () => {
   }
 
   function saveSegments(nextSegments?: AnnotationSegment[]): Promise<boolean> {
-    if (!canEditSegmentsAndPropositions.value) {
-      lastError.value = getErrorMessage(2002);
+    if (!canEditSegments.value) {
+      lastErrorCode.value = 2002;
+      lastError.value =
+        uniformTextVersion.value !== null
+          ? `${getErrorMessage(2002)}：统一切分已发布，不能再修改切分`
+          : getErrorMessage(2002);
       return Promise.resolve(false);
     }
     if (nextSegments) {
@@ -500,7 +646,8 @@ export const useAnnotationStore = defineStore('annotation', () => {
   }
 
   function savePropositions(nextPropositions?: AnnotationProposition[]): Promise<boolean> {
-    if (!canEditSegmentsAndPropositions.value) {
+    if (!canEditPropositions.value) {
+      lastErrorCode.value = 2002;
       lastError.value = getErrorMessage(2002);
       return Promise.resolve(false);
     }
@@ -513,6 +660,7 @@ export const useAnnotationStore = defineStore('annotation', () => {
 
   function saveRelations(nextRelations?: AnnotationRelation[]): Promise<boolean> {
     if (!canEditRelations.value) {
+      lastErrorCode.value = 2002;
       lastError.value = getErrorMessage(2002);
       return Promise.resolve(false);
     }
@@ -536,7 +684,7 @@ export const useAnnotationStore = defineStore('annotation', () => {
       return ok;
     };
     if (round.value === AnnotationRound.PROPOSITION) {
-      if (!(await flushOne('segments'))) return false;
+      if (uniformTextVersion.value === null && !(await flushOne('segments'))) return false;
       if (!(await flushOne('propositions'))) return false;
     } else if (round.value === AnnotationRound.RELATION) {
       if (!(await flushOne('relations'))) return false;
@@ -569,6 +717,7 @@ export const useAnnotationStore = defineStore('annotation', () => {
         if (epoch !== loadEpoch) return false;
         version.value = res.version;
         conflictInfo.value = null;
+        reloadSuggested.value = false;
         activeSubmissionId.value = res.submission.status === SubmissionStatus.SUBMITTED
           ? res.submission.submissionId
           : null;
@@ -601,11 +750,16 @@ export const useAnnotationStore = defineStore('annotation', () => {
         if (epoch !== loadEpoch) return false;
         version.value = res.version;
         conflictInfo.value = null;
+        reloadSuggested.value = false;
         activeSubmissionId.value = null;
         readOnly.value = false;
         saveStatus.value = 'saved';
         return true;
       } catch (error: unknown) {
+        // 裁定已开始或文书已定稿（409/4002）：立刻失效可撤回句柄，禁止重复撤回并提示重载
+        if (epoch === loadEpoch && error instanceof ApiError && error.code === 4002) {
+          activeSubmissionId.value = null;
+        }
         handleMutationError(error, epoch);
         return false;
       }
@@ -695,10 +849,14 @@ export const useAnnotationStore = defineStore('annotation', () => {
     redoStack,
     dirty,
     hasUnsavedChanges,
+    canEditSegments,
+    canEditPropositions,
     canEditSegmentsAndPropositions,
     canEditRelations,
     saveStatus,
     lastError,
+    lastErrorCode,
+    reloadSuggested,
     conflictInfo,
     submissionIssues,
     activeSubmissionId,
@@ -715,8 +873,11 @@ export const useAnnotationStore = defineStore('annotation', () => {
     queueSize,
     queueError,
     nonPropositionCodes,
+    propositionLevel1Codes,
     loadWorkbench,
+    splitSegmentAtOffsetLocal,
     splitSegmentLocal,
+    autoSplitBySentencesLocal,
     mergeSegmentLocal,
     undoDraftLocal,
     redoDraftLocal,
