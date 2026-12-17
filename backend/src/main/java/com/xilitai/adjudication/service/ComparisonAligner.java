@@ -22,9 +22,15 @@ public final class ComparisonAligner {
     public record Input(long versionId, SnapshotParser.Snapshot snapshot) {
     }
 
-    /** 某版本在某条目上的取值。 */
+    /**
+     * 某版本在某条目上的取值。
+     *
+     * <p>命题轮带 charStart/charEnd（比对时取自该版本的切分快照，供首轮定稿的区间完整性检查使用）；
+     * 关系轮这两个字段为 null。</p>
+     */
     public record Form(long versionId, boolean present, String text, String labelCode,
-                       String relationType, String subjectKey, String objectKey) {
+                       String relationType, String subjectKey, String objectKey,
+                       Integer charStart, Integer charEnd) {
     }
 
     /** 对齐后的条目。 */
@@ -199,10 +205,11 @@ public final class ComparisonAligner {
                 PropEntry e = g.byVersion.get(in.versionId());
                 if (e == null) {
                     presentAll = false;
-                    forms.add(new Form(in.versionId(), false, null, null, null, null, null));
+                    forms.add(new Form(in.versionId(), false, null, null, null, null, null, null, null));
                     continue;
                 }
-                forms.add(new Form(in.versionId(), true, e.text(), e.label(), null, null, null));
+                forms.add(new Form(in.versionId(), true, e.text(), e.label(), null, null, null,
+                        e.start(), e.end()));
                 if (firstValue == null) {
                     firstValue = e;
                 } else if (!samePropValue(firstValue, e)) {
@@ -317,11 +324,12 @@ public final class ComparisonAligner {
                 RelEntry e = g.byVersion.get(in.versionId());
                 if (e == null) {
                     presentAll = false;
-                    forms.add(new Form(in.versionId(), false, null, null, null, null, null));
+                    forms.add(new Form(in.versionId(), false, null, null, null, null, null, null, null));
                     continue;
                 }
                 RelValue v = relValue(e, in.versionId(), propKeyByVersion, relKeys);
-                forms.add(new Form(in.versionId(), true, null, null, v.type(), v.subject(), v.object()));
+                forms.add(new Form(in.versionId(), true, null, null, v.type(), v.subject(), v.object(),
+                        null, null));
                 if (firstValue == null) {
                     firstValue = v;
                 } else if (!firstValue.equals(v)) {

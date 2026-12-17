@@ -134,6 +134,9 @@ class AdjudicationServiceTest {
     private void stubDocument() {
         when(documentMapper.findById(1L)).thenReturn(document());
         lenient().when(adjudicationMapper.countFreeze(1L)).thenReturn(0);
+        // Mockito 对包装类型 Long 的默认答案是 0L（非 null），这里显式声明「该轮尚未定稿」。
+        lenient().when(adjudicationMapper.findFinalVersionId(1L, 1)).thenReturn(null);
+        lenient().when(adjudicationMapper.findFinalVersionId(1L, 2)).thenReturn(null);
         lenient().when(adjudicationMapper.listDecisions(1L, 1, "PROPOSITION")).thenReturn(List.of());
         lenient().when(adjudicationMapper.listDecisions(1L, 2, "RELATION")).thenReturn(List.of());
     }

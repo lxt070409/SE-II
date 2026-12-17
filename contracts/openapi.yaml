@@ -1315,6 +1315,35 @@ paths:
           $ref: "#/components/responses/Conflict"
         '500':
           $ref: "#/components/responses/ServerError"
+  /documents/{docId}/proposition-freeze:
+    post:
+      tags: [Adjudication]
+      summary: 首轮命题定稿
+      description: 裁定者确认后定稿第一轮命题集并开启关系轮：同一事务写 res_prop_set_version(round=1,is_final=1) 与 res_proposition，再开启两位标注员的关系轮；命题轮尚有未裁定分歧或命题区间与统一切分不一致时返回 409 且业务码 4002；已定稿或已最终冻结时再次调用同样返回 409 且业务码 4002
+      operationId: adjudication.freezeProposition
+      x-owner: C
+      x-uc: UC-16
+      parameters:
+      - $ref: "#/components/parameters/DocId"
+      responses:
+        '200':
+          description: 成功
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/PropositionFreezeResponse"
+        '400':
+          $ref: "#/components/responses/BadRequest"
+        '401':
+          $ref: "#/components/responses/Unauthorized"
+        '403':
+          $ref: "#/components/responses/Forbidden"
+        '404':
+          $ref: "#/components/responses/NotFound"
+        '409':
+          $ref: "#/components/responses/Conflict"
+        '500':
+          $ref: "#/components/responses/ServerError"
   /documents/{docId}/exports:
     post:
       tags: [Export]
@@ -3074,6 +3103,17 @@ components:
         docId: {type: integer, format: int64}
         docNo: {type: string, nullable: true, description: 文书编号，来自 res_document}
         round: {type: integer, format: int32, description: 本次比对对应的裁定轮次}
+        stage:
+          type: string
+          enum: [PROPOSITION_ADJUDICATION, AWAITING_RELATION_SUBMISSION, RELATION_ADJUDICATION, FROZEN]
+          description: 文书当前所处阶段；PROPOSITION_ADJUDICATION 命题轮裁定中 / AWAITING_RELATION_SUBMISSION 命题已定稿、等待关系提交 / RELATION_ADJUDICATION 关系轮裁定中 / FROZEN 已最终冻结
+        adjudicable: {type: boolean, description: 当前返回的这一轮是否仍允许裁定}
+        remainingCount: {type: integer, format: int32, description: 本轮尚未裁定的分歧条目数；不可裁定时为 0}
+        intervalCheck:
+          nullable: true
+          allOf:
+          - $ref: "#/components/schemas/IntervalCheckVO"
+          description: 仅命题轮尚未定稿（stage=PROPOSITION_ADJUDICATION）时返回首轮定稿前的区间完整性检查；已定稿、关系轮与已冻结时为 null
         versions:
           type: array
           items: {$ref: "#/components/schemas/ComparisonVersionVO"}
@@ -3083,6 +3123,22 @@ components:
           items: {$ref: "#/components/schemas/ComparisonItemVO"}
         summary: {$ref: "#/components/schemas/ComparisonSummaryVO"}
         computedAt: {type: string, format: date-time}
+    IntervalCheckVO:
+      type: object
+      properties:
+        complete: {type: boolean, description: 每个已发布统一切分区间是否恰好对应一条候选最终命题；仅表示区间完整，不代表已定稿}
+        segmentCount: {type: integer, format: int32, description: 已发布统一切分数}
+        propositionCount: {type: integer, format: int32, description: 当前候选最终命题数}
+        issues:
+          type: array
+          description: 不一致的区间，按区间起点升序
+          items: {$ref: "#/components/schemas/IntervalIssueVO"}
+    IntervalIssueVO:
+      type: object
+      properties:
+        charStart: {type: integer, format: int32, description: 区间起点（含）}
+        charEnd: {type: integer, format: int32, description: 区间终点（不含）}
+        problem: {type: string, enum: [MISSING, DUPLICATE, UNMATCHED], description: MISSING 该区间没有候选命题 / DUPLICATE 该区间有多条候选命题 / UNMATCHED 候选命题的区间不等于任何已发布统一切分区间}
     ComparisonVersionVO:
       type: object
       properties:
@@ -3182,6 +3238,20 @@ components:
         relationCount: {type: integer, format: int32}
         frozenAt: {type: string, format: date-time}
         taskStatus: {type: string, enum: [DRAFT, ACTIVE, FROZEN, ARCHIVED]}
+    PropositionFreezeResponse:
+      type: object
+      required: [code, message]
+      properties:
+        code: {type: integer, format: int32, example: 0}
+        message: {type: string, example: 成功}
+        data: {$ref: "#/components/schemas/PropositionFreezeVO"}
+    PropositionFreezeVO:
+      type: object
+      properties:
+        docId: {type: integer, format: int64}
+        propSetVersionId: {type: integer, format: int64, description: 首轮定稿生成的 res_prop_set_version 主键}
+        propositionCount: {type: integer, format: int32}
+        frozenAt: {type: string, format: date-time}
     ExportCreateRequest:
       type: object
       required: [formats]
