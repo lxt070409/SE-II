@@ -68,7 +68,8 @@ public class AdjudicationService {
         if (doc == null) {
             throw new BusinessException(ErrorCode.DOCUMENT_NOT_FOUND);
         }
-        assignmentService.requireActiveAssignment(doc.getTaskId(), docId, context.userId(), "ADJUDICATOR");
+        // 先锁文书行，再在锁内读取定稿状态：裁定写入与首轮/最终定稿共用同一把锁、同一锁序。
+        assignmentService.requireAnnotationDocument(doc.getTaskId(), docId, context.userId(), "ADJUDICATOR", true);
         if (adjudicationMapper.countFreeze(docId) > 0) {
             throw new BusinessException(ErrorCode.ADJUDICATION_STATUS_INVALID, "文书已定稿冻结，不可再裁定");
         }
@@ -77,6 +78,11 @@ public class AdjudicationService {
         int round = proposition ? 1 : 2;
         if (request.expectedRound() != null && request.expectedRound().intValue() != round) {
             throw new BusinessException(ErrorCode.ADJUDICATION_STATUS_INVALID, "轮次已变化，请刷新后重试");
+        }
+        // 该轮已定稿后，旧的裁定请求（哪怕 expectedRound 仍是这一轮）一律拒绝，不得改写已定稿的结论。
+        if (adjudicationMapper.findFinalVersionId(docId, round) != null) {
+            throw new BusinessException(ErrorCode.ADJUDICATION_STATUS_INVALID,
+                    proposition ? "命题轮已定稿，不可再修改第一轮裁定" : "关系轮已定稿，不可再修改第二轮裁定");
         }
 
         List<SubmissionRow> submissions = adjudicationMapper.listSubmissions(docId);

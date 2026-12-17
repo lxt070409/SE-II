@@ -1,9 +1,13 @@
 package com.xilitai.adjudication;
 
 import com.xilitai.adjudication.mapper.AdjudicationMapper;
+import com.xilitai.adjudication.mapper.AdjudicationMapper.PublishedSegment;
 import com.xilitai.adjudication.mapper.AdjudicationMapper.SubmissionRow;
+import com.xilitai.adjudication.service.ComparisonAligner;
 import com.xilitai.adjudication.service.ComparisonService;
 import com.xilitai.adjudication.vo.ComparisonVO;
+import com.xilitai.adjudication.vo.IntervalCheckVO;
+import com.xilitai.adjudication.vo.IntervalIssueVO;
 import com.xilitai.common.security.AuthUserContext;
 import com.xilitai.common.security.SecurityService;
 import com.xilitai.common.web.BusinessException;
@@ -191,5 +195,102 @@ class ComparisonServiceTest {
         assertThat(vo.items()).hasSize(1);
         assertThat(vo.items().get(0).conflict()).isFalse();
         assertThat(vo.summary().conflictItems()).isZero();
+    }
+
+    @Test
+    void 命题轮未定稿时给出阶段与剩余分歧数() {
+        String conflictSnapshot = PROPOSITION_SNAPSHOT.replace("\"charEnd\":10", "\"charEnd\":12");
+        when(documentMapper.findById(1L)).thenReturn(document(1L, 10L, "CASE-1"));
+        // Mockito 对包装类型 Long 的默认答案是 0L，这里显式声明「命题轮尚未定稿」。
+        when(adjudicationMapper.findFinalVersionId(1L, 1)).thenReturn(null);
+        when(adjudicationMapper.listSubmissions(1L)).thenReturn(List.of(
+                submission(101, 1L, "甲", "PROPOSITION", PROPOSITION_SNAPSHOT),
+                submission(102, 1L, "乙", "PROPOSITION", conflictSnapshot)));
+
+        ComparisonVO vo = service.compare(ADJUDICATOR, 1L, 1, false);
+
+        assertThat(vo.stage()).isEqualTo(ComparisonService.STAGE_PROPOSITION_ADJUDICATION);
+        assertThat(vo.adjudicable()).isTrue();
+        assertThat(vo.remainingCount()).isEqualTo(1);
+        assertThat(vo.intervalCheck()).isNotNull();
+        assertThat(vo.intervalCheck().complete()).isFalse();
+    }
+
+    @Test
+    void 首轮定稿后未提交关系时不可裁定并等待关系提交() {
+        when(documentMapper.findById(1L)).thenReturn(document(1L, 10L, "CASE-1"));
+        when(adjudicationMapper.findFinalVersionId(1L, 1)).thenReturn(301L);
+        when(adjudicationMapper.listSubmissions(1L)).thenReturn(List.of(
+                submission(101, 1L, "甲", "PROPOSITION", PROPOSITION_SNAPSHOT),
+                submission(102, 1L, "乙", "PROPOSITION", PROPOSITION_SNAPSHOT)));
+
+        ComparisonVO vo = service.compare(ADJUDICATOR, 1L, null, false);
+
+        assertThat(vo.round()).isEqualTo(1);
+        assertThat(vo.stage()).isEqualTo(ComparisonService.STAGE_AWAITING_RELATION_SUBMISSION);
+        assertThat(vo.adjudicable()).isFalse();
+        assertThat(vo.remainingCount()).isZero();
+    }
+
+    @Test
+    void 关系轮提交后进入关系轮裁定() {
+        when(documentMapper.findById(1L)).thenReturn(document(1L, 10L, "CASE-1"));
+        when(adjudicationMapper.findFinalVersionId(1L, 1)).thenReturn(301L);
+        when(adjudicationMapper.listSubmissions(1L)).thenReturn(List.of(
+                submission(101, 1L, "甲", "PROPOSITION", PROPOSITION_SNAPSHOT),
+                submission(102, 1L, "乙", "PROPOSITION", PROPOSITION_SNAPSHOT),
+                submission(103, 1L, "甲", "RELATION", RELATION_SNAPSHOT),
+                submission(104, 1L, "乙", "RELATION", RELATION_SNAPSHOT)));
+
+        ComparisonVO vo = service.compare(ADJUDICATOR, 1L, null, false);
+
+        assertThat(vo.round()).isEqualTo(2);
+        assertThat(vo.stage()).isEqualTo(ComparisonService.STAGE_RELATION_ADJUDICATION);
+        assertThat(vo.adjudicable()).isTrue();
+        assertThat(vo.remainingCount()).isZero();
+        assertThat(vo.intervalCheck()).isNull();
+    }
+
+    @Test
+    void 已冻结后阶段为FROZEN且不可裁定() {
+        when(documentMapper.findById(1L)).thenReturn(document(1L, 10L, "CASE-1"));
+        when(adjudicationMapper.countFreeze(1L)).thenReturn(1);
+        when(adjudicationMapper.listSubmissions(1L)).thenReturn(List.of(
+                submission(101, 1L, "甲", "PROPOSITION", PROPOSITION_SNAPSHOT),
+                submission(102, 1L, "乙", "PROPOSITION", PROPOSITION_SNAPSHOT)));
+
+        ComparisonVO vo = service.compare(ADJUDICATOR, 1L, null, false);
+
+        assertThat(vo.stage()).isEqualTo(ComparisonService.STAGE_FROZEN);
+        assertThat(vo.adjudicable()).isFalse();
+        assertThat(vo.remainingCount()).isZero();
+    }
+
+    @Test
+    void 区间完整性检查给出缺失与重复() {
+        when(adjudicationMapper.listDecisions(1L, 1, "PROPOSITION")).thenReturn(List.of());
+        when(adjudicationMapper.listPublishedSegments(1L)).thenReturn(List.of(
+                new PublishedSegment(5L, 1, 0, 10), new PublishedSegment(6L, 2, 10, 20)));
+        ComparisonAligner.Form sf = new ComparisonAligner.Form(1L, true, "甲", "SF", null, null, null, 0, 10);
+        ComparisonAligner.Form gf = new ComparisonAligner.Form(1L, true, "甲", "GF", null, null, null, 0, 10);
+        List<ComparisonAligner.Item> duplicate = List.of(
+                new ComparisonAligner.Item("P1", "PROPOSITION", false, List.of(sf)),
+                new ComparisonAligner.Item("P2", "PROPOSITION", false, List.of(gf)));
+
+        IntervalCheckVO bad = service.intervalCheck(1L, duplicate);
+
+        assertThat(bad.complete()).isFalse();
+        assertThat(bad.issues()).extracting(IntervalIssueVO::problem).contains("DUPLICATE", "MISSING");
+
+        ComparisonAligner.Form second = new ComparisonAligner.Form(1L, true, "乙", "GF", null, null, null, 10, 20);
+        List<ComparisonAligner.Item> good = List.of(
+                new ComparisonAligner.Item("P1", "PROPOSITION", false, List.of(sf)),
+                new ComparisonAligner.Item("P2", "PROPOSITION", false, List.of(second)));
+        IntervalCheckVO ok = service.intervalCheck(1L, good);
+
+        assertThat(ok.complete()).isTrue();
+        assertThat(ok.segmentCount()).isEqualTo(2);
+        assertThat(ok.propositionCount()).isEqualTo(2);
+        assertThat(ok.issues()).isEmpty();
     }
 }

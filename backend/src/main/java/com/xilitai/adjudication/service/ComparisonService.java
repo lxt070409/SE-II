@@ -1,12 +1,16 @@
 package com.xilitai.adjudication.service;
 
 import com.xilitai.adjudication.mapper.AdjudicationMapper;
+import com.xilitai.adjudication.mapper.AdjudicationMapper.DecisionRow;
+import com.xilitai.adjudication.mapper.AdjudicationMapper.PublishedSegment;
 import com.xilitai.adjudication.mapper.AdjudicationMapper.SubmissionRow;
 import com.xilitai.adjudication.vo.ComparisonFormVO;
 import com.xilitai.adjudication.vo.ComparisonItemVO;
 import com.xilitai.adjudication.vo.ComparisonSummaryVO;
 import com.xilitai.adjudication.vo.ComparisonVO;
 import com.xilitai.adjudication.vo.ComparisonVersionVO;
+import com.xilitai.adjudication.vo.IntervalCheckVO;
+import com.xilitai.adjudication.vo.IntervalIssueVO;
 import com.xilitai.common.security.AuthUserContext;
 import com.xilitai.common.security.SecurityService;
 import com.xilitai.common.web.BusinessException;
@@ -18,7 +22,12 @@ import org.springframework.stereotype.Service;
 
 import java.time.LocalDateTime;
 import java.util.ArrayList;
+import java.util.Comparator;
+import java.util.HashMap;
+import java.util.HashSet;
 import java.util.List;
+import java.util.Map;
+import java.util.Set;
 
 /**
  * 多版本标注比对（UC-13，设计说明书 7.3 并排比对）。
@@ -27,6 +36,15 @@ import java.util.List;
  */
 @Service
 public class ComparisonService {
+
+    /** 命题轮裁定中：第一轮命题尚未定稿。 */
+    public static final String STAGE_PROPOSITION_ADJUDICATION = "PROPOSITION_ADJUDICATION";
+    /** 命题已定稿、等待关系轮提交：第一轮命题已定稿但还没有关系轮提交。 */
+    public static final String STAGE_AWAITING_RELATION_SUBMISSION = "AWAITING_RELATION_SUBMISSION";
+    /** 关系轮裁定中：第一轮命题已定稿且已有关联轮提交。 */
+    public static final String STAGE_RELATION_ADJUDICATION = "RELATION_ADJUDICATION";
+    /** 文书已最终冻结。 */
+    public static final String STAGE_FROZEN = "FROZEN";
 
     private final AdjudicationMapper adjudicationMapper;
     private final DocumentMapper documentMapper;
@@ -49,7 +67,19 @@ public class ComparisonService {
     }
 
     /**
+     * 由「无分歧自动采纳 + 已落库的命题轮裁定」结算出的候选最终命题。
+     * 未裁定的分歧条目与 EXCLUDE 的条目不会出现在结果中。
+     */
+    public record ResolvedProposition(String itemKey, int charStart, int charEnd,
+                                      String text, String labelCode) {
+    }
+
+    /**
      * 多版本标注比对（operationId: adjudication.compare）。
+     *
+     * <p>除条目比对外，还给出服务端当前阶段（stage）、本轮是否仍可裁定（adjudicable）、
+     * 本轮剩余分歧数（remainingCount），以及命题轮的区间完整性检查（intervalCheck）。
+     * 阶段的判定只看已落库的定稿状态，不依赖前端传入的 round。</p>
      */
     public ComparisonVO compare(AuthUserContext context, long docId, Integer round, boolean includeUnchanged) {
         securityService.requireRole(context, "ADJUDICATOR");
@@ -91,9 +121,164 @@ public class ComparisonService {
                     targetRound, row.submittedAt()));
         }
 
-        return new ComparisonVO(docId, doc.getCaseNo(), targetRound, versions, itemVOs,
+        boolean frozen = adjudicationMapper.countFreeze(docId) > 0;
+        boolean propositionFinalized = adjudicationMapper.findFinalVersionId(docId, 1) != null;
+        boolean relationSubmitted = submissions.stream().anyMatch(s -> "RELATION".equals(s.roundType()));
+        String stage;
+        if (frozen) {
+            stage = STAGE_FROZEN;
+        } else if (!propositionFinalized) {
+            stage = STAGE_PROPOSITION_ADJUDICATION;
+        } else if (!relationSubmitted) {
+            stage = STAGE_AWAITING_RELATION_SUBMISSION;
+        } else {
+            stage = STAGE_RELATION_ADJUDICATION;
+        }
+        boolean adjudicable = (STAGE_PROPOSITION_ADJUDICATION.equals(stage) && targetRound == 1)
+                || (STAGE_RELATION_ADJUDICATION.equals(stage) && targetRound == 2);
+
+        int remainingCount = 0;
+        if (adjudicable) {
+            Set<String> decided = new HashSet<>();
+            for (DecisionRow row : adjudicationMapper.listDecisions(docId, targetRound,
+                    targetRound == 1 ? "PROPOSITION" : "RELATION")) {
+                decided.add(row.itemKey());
+            }
+            for (ComparisonAligner.Item item : items) {
+                if (item.conflict() && !decided.contains(item.itemKey())) {
+                    remainingCount++;
+                }
+            }
+        }
+
+        IntervalCheckVO intervalCheck = targetRound == 1 && !propositionFinalized
+                ? intervalCheck(docId, alignedRound.aligned().propositions())
+                : null;
+
+        return new ComparisonVO(docId, doc.getCaseNo(), targetRound, stage, adjudicable, remainingCount,
+                intervalCheck, versions, itemVOs,
                 new ComparisonSummaryVO(items.size(), conflictItems, propositionConflicts, relationConflicts),
                 LocalDateTime.now());
+    }
+
+    /**
+     * 首轮命题定稿前的区间完整性检查：把「无分歧自动采纳 + 已落库的命题轮裁定」结算成候选最终命题集，
+     * 再与已发布统一切分区间比对，每个统一切分区间必须恰好对应一条候选命题。
+     */
+    public IntervalCheckVO intervalCheck(long docId, List<ComparisonAligner.Item> propositionItems) {
+        Map<String, DecisionRow> decisions = new HashMap<>();
+        for (DecisionRow row : adjudicationMapper.listDecisions(docId, 1, "PROPOSITION")) {
+            decisions.put(row.itemKey(), row);
+        }
+        List<ResolvedProposition> candidates = resolvePropositions(propositionItems, decisions);
+        List<PublishedSegment> segments = adjudicationMapper.listPublishedSegments(docId);
+
+        List<IntervalIssueVO> issues = new ArrayList<>();
+        for (PublishedSegment segment : segments) {
+            int count = 0;
+            for (ResolvedProposition candidate : candidates) {
+                if (candidate.charStart() == segment.charStart() && candidate.charEnd() == segment.charEnd()) {
+                    count++;
+                }
+            }
+            if (count == 0) {
+                issues.add(new IntervalIssueVO(segment.charStart(), segment.charEnd(), "MISSING"));
+            } else if (count > 1) {
+                issues.add(new IntervalIssueVO(segment.charStart(), segment.charEnd(), "DUPLICATE"));
+            }
+        }
+        for (ResolvedProposition candidate : candidates) {
+            boolean matched = false;
+            for (PublishedSegment segment : segments) {
+                if (candidate.charStart() == segment.charStart() && candidate.charEnd() == segment.charEnd()) {
+                    matched = true;
+                    break;
+                }
+            }
+            if (!matched) {
+                issues.add(new IntervalIssueVO(candidate.charStart(), candidate.charEnd(), "UNMATCHED"));
+            }
+        }
+        issues.sort(Comparator.comparingInt(IntervalIssueVO::charStart).thenComparingInt(IntervalIssueVO::charEnd));
+        boolean complete = !segments.isEmpty() && issues.isEmpty() && candidates.size() == segments.size();
+        return new IntervalCheckVO(complete, segments.size(), candidates.size(), issues);
+    }
+
+    /**
+     * 由无分歧自动采纳 + 已落库的命题轮裁定结算候选最终命题（按字符区间升序）。
+     */
+    public List<ResolvedProposition> resolvePropositions(List<ComparisonAligner.Item> propositionItems,
+                                                        Map<String, DecisionRow> decisions) {
+        List<ResolvedProposition> result = new ArrayList<>();
+        for (ComparisonAligner.Item item : propositionItems) {
+            ResolvedProposition resolved = resolveProposition(item, decisions.get(item.itemKey()));
+            if (resolved != null) {
+                result.add(resolved);
+            }
+        }
+        result.sort(Comparator.comparingInt(ResolvedProposition::charStart)
+                .thenComparingInt(ResolvedProposition::charEnd)
+                .thenComparing(ResolvedProposition::itemKey));
+        return result;
+    }
+
+    private ResolvedProposition resolveProposition(ComparisonAligner.Item item, DecisionRow decision) {
+        if (!item.conflict()) {
+            ComparisonAligner.Form chosen = firstPresent(item);
+            return chosen == null ? null : new ResolvedProposition(item.itemKey(), startOf(chosen), endOf(chosen),
+                    chosen.text(), chosen.labelCode());
+        }
+        if (decision == null) {
+            return null;
+        }
+        String kind = decision.decision() == null ? "" : decision.decision();
+        if ("EXCLUDE".equals(kind)) {
+            return null;
+        }
+        if ("SELECT_VERSION".equals(kind)) {
+            long versionId;
+            try {
+                versionId = Long.parseLong(decision.sourceRef());
+            } catch (NumberFormatException e) {
+                return null;
+            }
+            for (ComparisonAligner.Form form : item.forms()) {
+                if (form.present() && form.versionId() == versionId) {
+                    return new ResolvedProposition(item.itemKey(), startOf(form), endOf(form),
+                            form.text(), form.labelCode());
+                }
+            }
+            return null;
+        }
+        if ("MERGE".equals(kind) || "CREATE_NEW".equals(kind)) {
+            ComparisonAligner.Form chosen = firstPresent(item);
+            if (chosen == null) {
+                return null;
+            }
+            String text = decision.mergedText() != null && !decision.mergedText().isBlank()
+                    ? decision.mergedText() : chosen.text();
+            String label = decision.labelCode() != null && !decision.labelCode().isBlank()
+                    ? decision.labelCode() : chosen.labelCode();
+            return new ResolvedProposition(item.itemKey(), startOf(chosen), endOf(chosen), text, label);
+        }
+        return null;
+    }
+
+    private static ComparisonAligner.Form firstPresent(ComparisonAligner.Item item) {
+        for (ComparisonAligner.Form form : item.forms()) {
+            if (form.present()) {
+                return form;
+            }
+        }
+        return null;
+    }
+
+    private static int startOf(ComparisonAligner.Form form) {
+        return form.charStart() == null ? 0 : form.charStart();
+    }
+
+    private static int endOf(ComparisonAligner.Form form) {
+        return form.charEnd() == null ? 0 : form.charEnd();
     }
 
     /**
