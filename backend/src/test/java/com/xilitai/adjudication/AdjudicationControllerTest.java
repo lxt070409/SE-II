@@ -3,8 +3,11 @@ package com.xilitai.adjudication;
 import com.xilitai.adjudication.controller.AdjudicationController;
 import com.xilitai.adjudication.service.AdjudicationService;
 import com.xilitai.adjudication.service.ComparisonService;
+import com.xilitai.adjudication.service.FreezeService;
 import com.xilitai.adjudication.vo.AdjudicationRoundVO;
 import com.xilitai.adjudication.vo.ComparisonVO;
+import com.xilitai.adjudication.vo.FreezeVO;
+import com.xilitai.adjudication.vo.PropositionFreezeVO;
 import com.xilitai.common.security.AuthUserArgumentResolver;
 import com.xilitai.common.security.AuthUserContext;
 import com.xilitai.common.web.BusinessException;
@@ -47,12 +50,15 @@ class AdjudicationControllerTest {
     private ComparisonService comparisonService;
     @Mock
     private AdjudicationService adjudicationService;
+    @Mock
+    private FreezeService freezeService;
 
     private MockMvc mvc;
 
     @BeforeEach
     void setUp() {
-        mvc = MockMvcBuilders.standaloneSetup(new AdjudicationController(comparisonService, adjudicationService))
+        mvc = MockMvcBuilders.standaloneSetup(
+                        new AdjudicationController(comparisonService, adjudicationService, freezeService))
                 .setControllerAdvice(new GlobalExceptionHandler())
                 .setCustomArgumentResolvers(new AuthUserArgumentResolver())
                 .build();
@@ -65,13 +71,16 @@ class AdjudicationControllerTest {
     @Test
     void 比对接口返回统一响应包装() throws Exception {
         when(comparisonService.compare(any(), anyLong(), any(), anyBoolean())).thenReturn(
-                new ComparisonVO(1L, "CASE-1", 1, List.of(), List.of(), null, LocalDateTime.of(2026, 12, 15, 10, 0)));
+                new ComparisonVO(1L, "CASE-1", 1, "PROPOSITION_ADJUDICATION", true, 0, null,
+                        List.of(), List.of(), null, LocalDateTime.of(2026, 12, 15, 10, 0)));
 
         mvc.perform(authed(get("/documents/1/comparison")))
                 .andExpect(status().isOk())
                 .andExpect(jsonPath("$.code").value(0))
                 .andExpect(jsonPath("$.data.docId").value(1))
-                .andExpect(jsonPath("$.data.round").value(1));
+                .andExpect(jsonPath("$.data.round").value(1))
+                .andExpect(jsonPath("$.data.stage").value("PROPOSITION_ADJUDICATION"))
+                .andExpect(jsonPath("$.data.adjudicable").value(true));
     }
 
     @Test
@@ -136,6 +145,54 @@ class AdjudicationControllerTest {
                         .contentType(MediaType.APPLICATION_JSON)
                         .content("""
                                 {"itemType":"PROPOSITION","decisions":[{"itemKey":"P1","decision":"WRONG"}]}"""))
+                .andExpect(status().isBadRequest())
+                .andExpect(jsonPath("$.code").value(9002));
+    }
+
+    @Test
+    void 首轮命题定稿接口返回统一响应包装() throws Exception {
+        when(freezeService.freezePropositions(any(), anyLong())).thenReturn(
+                new PropositionFreezeVO(1L, 101L, 3, LocalDateTime.of(2026, 12, 17, 10, 0)));
+
+        mvc.perform(authed(post("/documents/1/proposition-freeze")))
+                .andExpect(status().isOk())
+                .andExpect(jsonPath("$.code").value(0))
+                .andExpect(jsonPath("$.data.propSetVersionId").value(101))
+                .andExpect(jsonPath("$.data.propositionCount").value(3));
+    }
+
+    @Test
+    void 最终冻结接口返回统一响应包装() throws Exception {
+        when(freezeService.freeze(any(), anyLong(), any())).thenReturn(
+                new FreezeVO(9L, 1L, 2, "a".repeat(64), 3, 2,
+                        LocalDateTime.of(2026, 12, 17, 10, 0), "ACTIVE"));
+
+        mvc.perform(authed(post("/documents/1/freeze"))
+                        .contentType(MediaType.APPLICATION_JSON)
+                        .content("{\"createStandardAnswer\":false,\"comment\":\"终审\"}"))
+                .andExpect(status().isOk())
+                .andExpect(jsonPath("$.code").value(0))
+                .andExpect(jsonPath("$.data.freezeId").value(9))
+                .andExpect(jsonPath("$.data.round").value(2))
+                .andExpect(jsonPath("$.data.snapshotHash").value("a".repeat(64)));
+    }
+
+    @Test
+    void 冻结接口允许不带请求体() throws Exception {
+        when(freezeService.freeze(any(), anyLong(), any())).thenReturn(
+                new FreezeVO(9L, 1L, 2, "b".repeat(64), 3, 2,
+                        LocalDateTime.of(2026, 12, 17, 10, 0), "ACTIVE"));
+
+        mvc.perform(authed(post("/documents/1/freeze")))
+                .andExpect(status().isOk())
+                .andExpect(jsonPath("$.data.freezeId").value(9));
+    }
+
+    @Test
+    void 冻结接口评论超长返回9002() throws Exception {
+        mvc.perform(authed(post("/documents/1/freeze"))
+                        .contentType(MediaType.APPLICATION_JSON)
+                        .content("{\"comment\":\"" + "x".repeat(501) + "\"}"))
                 .andExpect(status().isBadRequest())
                 .andExpect(jsonPath("$.code").value(9002));
     }

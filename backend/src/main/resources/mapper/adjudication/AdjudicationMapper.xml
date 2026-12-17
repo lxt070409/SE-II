@@ -50,4 +50,55 @@
     WHERE doc_id = #{docId}
   </select>
 
+  <select id="findFinalVersionId" resultType="java.lang.Long">
+    SELECT prop_set_version_id
+    FROM res_prop_set_version
+    WHERE doc_id = #{docId}
+      AND round = #{round}
+      AND is_final = 1
+    LIMIT 1
+  </select>
+
+  <select id="listPublishedSegments" resultType="com.xilitai.adjudication.mapper.AdjudicationMapper$PublishedSegment">
+    SELECT s.segment_id AS segmentId, s.seq_no AS seqNo, s.char_start AS charStart, s.char_end AS charEnd
+    FROM res_segment s
+    JOIN res_segment_version v ON v.segment_version_id = s.segment_version_id
+    WHERE v.doc_id = #{docId}
+      AND v.is_published = 1
+    ORDER BY s.seq_no
+  </select>
+
+  <insert id="insertPropSetVersion" parameterType="map" useGeneratedKeys="true" keyProperty="propSetVersionId">
+    INSERT INTO res_prop_set_version (doc_id, round, guide_version, is_final, frozen_by, frozen_at)
+    VALUES (#{docId}, #{round}, #{guideVersion}, 1, #{frozenBy}, CURRENT_TIMESTAMP(3))
+  </insert>
+
+  <insert id="insertFinalProposition">
+    INSERT INTO res_proposition
+      (prop_set_version_id, segment_id, seq_no, char_start, char_end, label_l1, label_l2,
+       text_digest, source_annotator_id)
+    VALUES
+      (#{propSetVersionId}, #{segmentId}, #{seqNo}, #{charStart}, #{charEnd}, #{labelL1}, #{labelL2},
+       #{textDigest}, #{sourceAnnotatorId})
+  </insert>
+
+  <insert id="insertFinalRelation">
+    INSERT INTO res_relation
+      (prop_set_version_id, rel_type, from_ref, to_ref, formal_expr, is_nested, direction_locked)
+    VALUES
+      (#{propSetVersionId}, #{relType}, #{fromRef}, #{toRef}, #{formalExpr}, #{isNested}, #{directionLocked})
+  </insert>
+
+  <insert id="insertFreezeSnapshot" parameterType="map" useGeneratedKeys="true" keyProperty="freezeId">
+    INSERT INTO res_freeze_snapshot
+      (doc_id, prop_version_ref, payload_hash, guide_version, payload, frozen_by, frozen_at)
+    VALUES
+      (#{docId}, #{propVersionRef}, #{payloadHash}, #{guideVersion}, #{payload}, #{frozenBy}, CURRENT_TIMESTAMP(3))
+  </insert>
+
+  <insert id="insertAudit">
+    INSERT INTO res_audit_log (actor_id, action, target_type, target_id, detail)
+    VALUES (#{actorId}, #{action}, #{targetType}, #{targetId}, #{detail})
+  </insert>
+
 </mapper>
