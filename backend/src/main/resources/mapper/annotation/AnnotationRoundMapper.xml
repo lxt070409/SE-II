@@ -1,0 +1,42 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<!DOCTYPE mapper PUBLIC "-//mybatis.org//DTD Mapper 3.0//EN" "https://mybatis.org/dtd/mybatis-3-mapper.dtd">
+<mapper namespace="com.xilitai.annotation.mapper.AnnotationRoundMapper">
+  <insert id="insertPublication">
+    INSERT INTO res_segment_version
+      (doc_id, guide_version, version_no, is_published, status, published_at, published_by, consistency, created_by)
+    SELECT #{docId}, #{guide}, COALESCE(MAX(version_no),0)+1, 1, 'PUBLISHED', CURRENT_TIMESTAMP(3),
+           #{actor}, #{consistency}, #{actor}
+      FROM res_segment_version WHERE doc_id=#{docId}
+  </insert>
+  <select id="findByPublishedDoc" resultType="long">
+    SELECT segment_version_id FROM res_segment_version WHERE doc_id=#{docId} AND is_published=1
+  </select>
+  <insert id="insertSegments">
+    INSERT INTO res_segment(segment_version_id, seq_no, char_start, char_end, created_by)
+    VALUES
+    <foreach collection="segments" item="s" index="i" separator=",">
+      (#{publishedId}, #{i}+1, #{s.charStart}, #{s.charEnd}, #{actor})
+    </foreach>
+  </insert>
+  <update id="updateAlignment">
+    UPDATE res_annotation_draft
+       SET segments_json=#{segments}, uniform_text_version=#{publishedId}, version=version+1, updated_by=#{actor}
+     WHERE draft_id=#{id} AND version=#{version} AND draft_status='DRAFT' AND round_type='PROPOSITION'
+       AND uniform_text_version IS NULL
+  </update>
+  <select id="findByFrozenVersion" resultType="com.xilitai.annotation.mapper.AnnotationRoundMapper$Frozen">
+    SELECT p.prop_id,p.segment_id,p.seq_no,p.char_start,p.char_end,p.label_l1,p.label_l2
+      FROM res_proposition p JOIN res_prop_set_version v ON v.prop_set_version_id=p.prop_set_version_id
+     WHERE v.prop_set_version_id=#{versionId} AND v.guide_version=#{guide} AND v.round=1 AND v.is_final=1
+     ORDER BY p.seq_no FOR SHARE
+  </select>
+  <update id="updateAdjudicated">
+    UPDATE res_annotation_submission SET status='ADJUDICATED'
+     WHERE draft_id=#{draftId} AND current_round='PROPOSITION' AND status IN ('SUBMITTED','IN_REVIEW')
+  </update>
+  <update id="updateRelationRound">
+    UPDATE res_annotation_draft SET round_type='RELATION', draft_status='DRAFT',
+           segments_json=#{segments}, version=version+1, updated_by=#{actor}
+     WHERE draft_id=#{id} AND version=#{version} AND round_type='PROPOSITION' AND draft_status='SUBMITTED'
+  </update>
+</mapper>

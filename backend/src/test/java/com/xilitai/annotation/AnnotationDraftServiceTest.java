@@ -48,7 +48,7 @@ class AnnotationDraftServiceTest {
     void staleVersionReturnsRefreshMetadataAnd409() {
         mapper.current = new AnnotationDraftMapper.DraftState(5, 2, updatedAt, "DRAFT");
         var ex = catchThrowableOfType(AnnotationVersionConflict.class, () -> service.advanceVersion(7, 2, 4));
-        var response = new AnnotationController().handleConflict(ex);
+        var response = AnnotationController.handleConflict(ex);
         assertThat(response.getStatusCode().value()).isEqualTo(409);
         assertThat(response.getBody().code()).isEqualTo(3001);
         assertThat(response.getBody().message()).isEqualTo("版本已更新，请刷新");

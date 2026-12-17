@@ -58,4 +58,44 @@
         assigned_at = CURRENT_TIMESTAMP(3), updated_at = CURRENT_TIMESTAMP(3)
     WHERE assignment_id = #{assignmentId} AND status = 'ACTIVE'
   </update>
+
+  <!-- 标注写入先锁文书和当前分配，切分发布/换轮先独占文书，避免校验后并发撤销分配。 -->
+  <select id="findAnnotationDocument" resultType="com.xilitai.task.vo.AssignmentVO$AnnotationDocument">
+    SELECT t.task_id, d.doc_id, a.assignment_id, t.status, t.guide_version, t.label_snapshot,
+           d.doc_version, d.text_snapshot, d.char_start, d.char_end
+      FROM res_document d JOIN res_task t ON t.task_id = d.task_id
+      LEFT JOIN res_assignment a ON a.doc_id = d.doc_id AND a.task_id = t.task_id
+        AND a.assignee_id = #{userId} AND a.assignment_role = #{role} AND a.status = 'ACTIVE'
+     WHERE d.doc_id = #{docId}
+     <if test="writing">FOR SHARE</if>
+  </select>
+
+  <select id="lockDocument" resultType="long">
+    SELECT doc_id FROM res_document WHERE doc_id = #{docId} FOR UPDATE
+  </select>
+
+  <select id="listAnnotatorsForShare" resultType="com.xilitai.task.vo.AssignmentVO$Annotator">
+    SELECT assignee_id, assignment_id FROM res_assignment
+     WHERE task_id = #{taskId} AND doc_id = #{docId} AND assignment_role = 'ANNOTATOR' AND status = 'ACTIVE'
+     ORDER BY assignee_id FOR SHARE
+  </select>
+
+  <!-- A 域仅提供当前责任人可见的文书及有效标注员，不跨域联表。 -->
+  <select id="listReviewAssignments" resultType="com.xilitai.task.vo.AssignmentVO$ReviewAssignment">
+    SELECT d.task_id, d.doc_id, d.case_no, COALESCE(d.cause,t.cause) AS cause, owner.assignee_id
+      FROM res_assignment a
+      JOIN res_document d ON d.doc_id = a.doc_id AND d.task_id = a.task_id
+      JOIN res_task t ON t.task_id = d.task_id AND t.status = 'ACTIVE'
+      JOIN res_assignment owner ON owner.doc_id = d.doc_id AND owner.task_id = d.task_id
+           AND owner.assignment_role = 'ANNOTATOR' AND owner.status = 'ACTIVE'
+     WHERE a.assignment_role = 'ADJUDICATOR' AND a.assignee_id = #{actor} AND a.status = 'ACTIVE'
+       AND d.extract_status = 'CONFIRMED'
+       AND NOT EXISTS (SELECT 1 FROM res_assignment own WHERE own.doc_id = d.doc_id
+                        AND own.assignment_role='ANNOTATOR' AND own.status='ACTIVE' AND own.assignee_id=#{actor})
+       <if test="taskId != null">AND d.task_id = #{taskId}</if>
+       <if test="cause != null and cause != ''">
+         AND (LOCATE(#{cause}, COALESCE(d.cause,t.cause)) > 0 OR LOCATE(#{cause}, d.case_no) > 0)
+       </if>
+  </select>
+
 </mapper>

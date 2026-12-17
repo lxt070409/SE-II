@@ -1,84 +1,98 @@
 package com.xilitai.annotation.controller;
 
 import com.xilitai.annotation.dto.AnnotationRequests.*;
-import com.xilitai.annotation.service.AnnotationDraftValidator;
+import com.xilitai.annotation.dto.AnnotationResponses.*;
+import com.xilitai.annotation.service.AnnotationSubmissionInvalid;
+import com.xilitai.annotation.service.AnnotationSubmissionService;
 import com.xilitai.annotation.service.AnnotationVersionConflict;
+import com.xilitai.annotation.service.AnnotationWorkspaceService;
+import com.xilitai.common.security.AuthUserContext;
 import com.xilitai.common.web.ApiResponse;
-import com.xilitai.common.web.BusinessException;
-import com.xilitai.common.web.ErrorCode;
 import jakarta.validation.Valid;
 import jakarta.validation.constraints.*;
 import org.springframework.http.ResponseEntity;
 import org.springframework.validation.annotation.Validated;
 import org.springframework.web.bind.annotation.*;
 
-/** M1 路由与输入校验。待接入任务分配和认证后，实现 M2 的正式读写。 */
+/** 工作台和草稿读写从 JWT 取得标注员身份。 */
 @RestController
 @Validated
 public class AnnotationController {
+    private final AnnotationWorkspaceService workspace;
+    private final AnnotationSubmissionService submissions;
+
+    public AnnotationController(AnnotationWorkspaceService workspace, AnnotationSubmissionService submissions) {
+        this.submissions = submissions;
+        this.workspace = workspace;
+    }
+
     @GetMapping("/tasks/{taskId}/documents/{docId}/workbench")
-    public void getWorkbench(@PathVariable @Positive long taskId, @PathVariable @Positive long docId) {
-        throw unavailable();
+    public ApiResponse<Workbench> getWorkbench(@PathVariable @Positive long taskId,
+                                                @PathVariable @Positive long docId, AuthUserContext user) {
+        return ApiResponse.ok(workspace.workbench(user, taskId, docId));
     }
 
     @GetMapping("/documents/{docId}/segments")
-    public void listSegments(@PathVariable @Positive long docId) {
-        throw unavailable();
+    public ApiResponse<Segments> listSegments(@PathVariable @Positive long docId, AuthUserContext user) {
+        return ApiResponse.ok(workspace.listSegments(user, docId));
     }
 
     @PutMapping("/documents/{docId}/segments")
-    public void saveSegments(@PathVariable @Positive long docId, @Valid @RequestBody SaveSegments request) {
-        AnnotationDraftValidator.validateSegments(request.segments());
-        throw unavailable();
+    public ApiResponse<Segments> saveSegments(@PathVariable @Positive long docId,
+            @Valid @RequestBody SaveSegments request, AuthUserContext user) {
+        return ApiResponse.ok(workspace.saveSegments(user, docId, request));
     }
 
     @GetMapping("/documents/{docId}/propositions")
-    public void listPropositions(@PathVariable @Positive long docId) {
-        throw unavailable();
+    public ApiResponse<Propositions> listPropositions(@PathVariable @Positive long docId, AuthUserContext user) {
+        return ApiResponse.ok(workspace.listPropositions(user, docId));
     }
 
     @PutMapping("/documents/{docId}/propositions")
-    public void savePropositions(@PathVariable @Positive long docId, @Valid @RequestBody SavePropositions request) {
-        AnnotationDraftValidator.validatePropositions(request.propositions());
-        throw unavailable();
+    public ApiResponse<Propositions> savePropositions(@PathVariable @Positive long docId,
+            @Valid @RequestBody SavePropositions request, AuthUserContext user) {
+        return ApiResponse.ok(workspace.savePropositions(user, docId, request));
     }
 
     @GetMapping("/documents/{docId}/relations")
-    public void listRelations(@PathVariable @Positive long docId) {
-        throw unavailable();
+    public ApiResponse<Relations> listRelations(@PathVariable @Positive long docId, AuthUserContext user) {
+        return ApiResponse.ok(workspace.listRelations(user, docId));
     }
 
     @PutMapping("/documents/{docId}/relations")
-    public void saveRelations(@PathVariable @Positive long docId, @Valid @RequestBody SaveRelations request) {
-        AnnotationDraftValidator.validateRelations(request.relations());
-        throw unavailable();
+    public ApiResponse<Relations> saveRelations(@PathVariable @Positive long docId,
+            @Valid @RequestBody SaveRelations request, AuthUserContext user) {
+        return ApiResponse.ok(workspace.saveRelations(user, docId, request));
     }
 
     @PostMapping("/documents/{docId}/submissions")
-    public void submit(@PathVariable @Positive long docId, @Valid @RequestBody Submit request) {
-        throw unavailable();
+    public ApiResponse<SubmissionResult> submit(@PathVariable @Positive long docId,
+            @Valid @RequestBody Submit request, AuthUserContext user) {
+        return ApiResponse.ok(submissions.submit(user, docId, request));
     }
 
     @PostMapping("/documents/{docId}/submissions/withdraw")
-    public void withdraw(@PathVariable @Positive long docId, @Valid @RequestBody Withdraw request) {
-        throw unavailable();
+    public ApiResponse<SubmissionResult> withdraw(@PathVariable @Positive long docId,
+            @Valid @RequestBody Withdraw request, AuthUserContext user) {
+        return ApiResponse.ok(submissions.withdraw(user, docId, request));
     }
 
     @GetMapping("/adjudication/queue")
-    public void list(@RequestParam(defaultValue = "1") @Min(1) int page,
-                     @RequestParam(defaultValue = "20") @Min(1) @Max(100) int size,
-                     @RequestParam(required = false) @Positive Long taskId,
-                     @RequestParam(required = false) String cause) {
-        throw unavailable();
+    public ApiResponse<QueuePage> list(@RequestParam(defaultValue = "1") @Min(1) int page,
+            @RequestParam(defaultValue = "20") @Min(1) @Max(100) int size,
+            @RequestParam(required = false) @Positive Long taskId, @RequestParam(required = false) String cause,
+            AuthUserContext user) {
+        return ApiResponse.ok(submissions.queue(user, page, size, taskId, cause));
+    }
+
+    @ExceptionHandler(AnnotationSubmissionInvalid.class)
+    public ResponseEntity<ApiResponse<Issues>> handleInvalid(AnnotationSubmissionInvalid ex) {
+        return ResponseEntity.badRequest().body(new ApiResponse<>(ex.getCode(), ex.getMessage(), ex.details()));
     }
 
     @ExceptionHandler(AnnotationVersionConflict.class)
-    public ResponseEntity<ApiResponse<AnnotationVersionConflict.Details>> handleConflict(AnnotationVersionConflict ex) {
+    public static ResponseEntity<ApiResponse<AnnotationVersionConflict.Details>> handleConflict(AnnotationVersionConflict ex) {
         return ResponseEntity.status(ex.getErrorCode().getHttpStatus())
                 .body(new ApiResponse<>(ex.getCode(), ex.getMessage(), ex.details()));
-    }
-
-    private static BusinessException unavailable() {
-        return new BusinessException(ErrorCode.ANNOTATION_UNAVAILABLE);
     }
 }

@@ -14,6 +14,7 @@ import com.xilitai.user.mapper.UserMapper;
 import com.xilitai.user.model.User;
 import org.springframework.dao.DuplicateKeyException;
 import org.springframework.stereotype.Service;
+import org.springframework.transaction.annotation.Propagation;
 import org.springframework.transaction.annotation.Transactional;
 
 import java.util.LinkedHashSet;
@@ -72,6 +73,32 @@ public class AssignmentService {
             throw new BusinessException(ErrorCode.FORBIDDEN, "该用户在此文书上没有生效分配");
         }
         return assignment;
+    }
+
+    /** 范围判定沿用统一入口。写入时先做当前读，核对分配 ID，锁持续到调用方事务结束。 */
+    @Transactional(propagation = Propagation.MANDATORY)
+    public AssignmentVO.AnnotationDocument requireAnnotationDocument(Long taskId, long docId, long actor,
+                                                                      String role, boolean writing) {
+        if ("ADJUDICATOR".equals(role) && writing && assignmentMapper.lockDocument(docId) == null) {
+            throw new BusinessException(ErrorCode.DOCUMENT_NOT_FOUND);
+        }
+        var document = assignmentMapper.findAnnotationDocument(docId, actor, role, writing);
+        if (document == null) throw new BusinessException(ErrorCode.DOCUMENT_NOT_FOUND);
+        long task = taskId == null ? document.taskId() : taskId;
+        Assignment active = requireActiveAssignment(task, docId, actor, role);
+        if (document.assignmentId() == null || !document.assignmentId().equals(active.getAssignmentId())) {
+            throw new BusinessException(ErrorCode.FORBIDDEN);
+        }
+        return document;
+    }
+
+    @Transactional(propagation = Propagation.MANDATORY)
+    public List<AssignmentVO.Annotator> listAnnotatorsForShare(long taskId, long docId) {
+        return assignmentMapper.listAnnotatorsForShare(taskId, docId);
+    }
+
+    public List<AssignmentVO.ReviewAssignment> listReviewAssignments(long actor, Long taskId, String cause) {
+        return assignmentMapper.listReviewAssignments(actor, taskId, cause);
     }
 
     public List<AssignmentVO> list(Long taskId, Long docId) {
