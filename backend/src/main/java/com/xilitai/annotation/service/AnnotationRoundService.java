@@ -1,12 +1,15 @@
 package com.xilitai.annotation.service;
 
 import com.xilitai.annotation.dto.AnnotationRequests.*;
+import com.xilitai.annotation.dto.AnnotationResponses.ReviewDocument;
 import com.xilitai.annotation.mapper.AnnotationRoundMapper;
 import com.xilitai.annotation.mapper.AnnotationSubmissionMapper;
 import com.xilitai.annotation.mapper.AnnotationWorkspaceMapper;
 import com.xilitai.annotation.mapper.AnnotationWorkspaceMapper.*;
 import com.xilitai.common.security.AuthUserContext;
 import com.xilitai.task.vo.AssignmentVO.Annotator;
+import com.xilitai.task.vo.AssignmentVO.ReviewAssignment;
+import com.xilitai.annotation.mapper.AnnotationRoundMapper.PublishedRef;
 import com.xilitai.common.web.BusinessException;
 import com.xilitai.common.web.ErrorCode;
 import org.springframework.stereotype.Service;
@@ -67,6 +70,22 @@ public class AnnotationRoundService {
             throw invalid("尚未收齐对应版本的命题轮草稿");
         }
         return draft;
+    }
+
+    /** 当前裁定责任人负责的全部在办文书，含尚未提交、尚无统一切分的文书。 */
+    @Transactional(readOnly = true)
+    public List<ReviewDocument> reviewDocuments(AuthUserContext user, Long taskId, String cause) {
+        var assigned = security.reviewAssignments(user, taskId, cause == null ? null : cause.strip());
+        if (assigned.isEmpty()) return List.of();
+        var byDoc = assigned.stream().collect(java.util.stream.Collectors.groupingBy(
+                ReviewAssignment::docId, LinkedHashMap::new, java.util.stream.Collectors.toList()));
+        var published = rounds.findPublishedByDocIds(new ArrayList<>(byDoc.keySet())).stream()
+                .collect(java.util.stream.Collectors.toMap(PublishedRef::docId, PublishedRef::segmentVersionId));
+        return byDoc.values().stream().map(owners -> {
+            ReviewAssignment first = owners.get(0);
+            return new ReviewDocument(first.taskId(), first.docId(), first.caseNo(), first.cause(),
+                    owners.size(), published.get(first.docId()));
+        }).toList();
     }
 
     /** 只提供切分坐标，个人命题、标签和关系仍隔离。 */

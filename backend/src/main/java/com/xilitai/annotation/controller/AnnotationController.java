@@ -5,6 +5,7 @@ import com.xilitai.annotation.dto.AnnotationResponses.*;
 import com.xilitai.annotation.service.AnnotationSubmissionInvalid;
 import com.xilitai.annotation.service.AnnotationSubmissionService;
 import com.xilitai.annotation.service.AnnotationVersionConflict;
+import com.xilitai.annotation.service.AnnotationRoundService;
 import com.xilitai.annotation.service.AnnotationWorkspaceService;
 import com.xilitai.common.security.AuthUserContext;
 import com.xilitai.common.web.ApiResponse;
@@ -13,17 +14,21 @@ import jakarta.validation.constraints.*;
 import org.springframework.http.ResponseEntity;
 import org.springframework.validation.annotation.Validated;
 import org.springframework.web.bind.annotation.*;
+import java.math.BigDecimal;
 
-/** 工作台和草稿读写从 JWT 取得标注员身份。 */
+/** 工作台和草稿读写从 JWT 取得标注员身份；统一切分确认仅责任裁定者可调用。 */
 @RestController
 @Validated
 public class AnnotationController {
     private final AnnotationWorkspaceService workspace;
     private final AnnotationSubmissionService submissions;
+    private final AnnotationRoundService rounds;
 
-    public AnnotationController(AnnotationWorkspaceService workspace, AnnotationSubmissionService submissions) {
+    public AnnotationController(AnnotationWorkspaceService workspace, AnnotationSubmissionService submissions,
+                                AnnotationRoundService rounds) {
         this.submissions = submissions;
         this.workspace = workspace;
+        this.rounds = rounds;
     }
 
     @GetMapping("/tasks/{taskId}/documents/{docId}/workbench")
@@ -83,6 +88,33 @@ public class AnnotationController {
             @RequestParam(required = false) @Positive Long taskId, @RequestParam(required = false) String cause,
             AuthUserContext user) {
         return ApiResponse.ok(submissions.queue(user, page, size, taskId, cause));
+    }
+
+    /** 责任裁定者读取各标注员切分候选；一致率仅供参考，不自动选取。 */
+    /** 当前裁定责任人负责的在办文书清单（含尚未提交命题的文书），用于进入统一切分确认。 */
+    @GetMapping("/documents/review")
+    public ApiResponse<ReviewDocuments> listReviewDocuments(@RequestParam(required = false) Long taskId,
+                                                            @RequestParam(required = false) String cause,
+                                                            AuthUserContext user) {
+        return ApiResponse.ok(new ReviewDocuments(rounds.reviewDocuments(user, taskId, cause)));
+    }
+
+    @GetMapping("/documents/{docId}/segmentation-candidates")
+    public ApiResponse<SegmentationCandidates> listSegmentationCandidates(@PathVariable @Positive long docId,
+                                                                          AuthUserContext user) {
+        var cuts = rounds.candidates(user, docId);
+        BigDecimal consistency = cuts.size() == 2
+                ? AnnotationRoundService.agreement(cuts.get(0).segments(), cuts.get(1).segments()) : null;
+        return ApiResponse.ok(new SegmentationCandidates(docId, consistency, cuts.stream()
+                .map(c -> new SegmentationCandidate(c.annotatorId(), c.version(), c.segments())).toList()));
+    }
+
+    /** 责任裁定者确认统一切分；候选版本必须与当前草稿一致。 */
+    @PostMapping("/documents/{docId}/segmentation")
+    public ApiResponse<PublishedSegmentation> publishSegmentation(@PathVariable @Positive long docId,
+            @Valid @RequestBody PublishSegmentation request, AuthUserContext user) {
+        long versionId = rounds.publish(user, docId, request.expectedVersions(), request.segments());
+        return ApiResponse.ok(new PublishedSegmentation(docId, versionId));
     }
 
     @ExceptionHandler(AnnotationSubmissionInvalid.class)

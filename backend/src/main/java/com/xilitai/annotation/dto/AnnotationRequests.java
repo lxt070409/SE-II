@@ -3,6 +3,7 @@ package com.xilitai.annotation.dto;
 import com.fasterxml.jackson.annotation.JsonInclude;
 import jakarta.validation.Valid;
 import jakarta.validation.constraints.*;
+import java.util.Map;
 import java.util.List;
 
 /** 保存操作替换整份集合。三个集合及提交动作共用草稿版本。 */
@@ -55,4 +56,8 @@ public final class AnnotationRequests {
 
     public record Withdraw(@NotNull @PositiveOrZero Integer expectedVersion,
                            @NotNull @Positive Long submissionId) {}
+
+    /** 责任裁定者确认统一切分：expectedVersions 为 annotatorId -> 候选草稿版本。 */
+    public record PublishSegmentation(@NotEmpty Map<@NotNull @Positive Long, @NotNull @PositiveOrZero Integer> expectedVersions,
+                                      @NotEmpty List<@NotNull @Valid Segment> segments) {}
 }

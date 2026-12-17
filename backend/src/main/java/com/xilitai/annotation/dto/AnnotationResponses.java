@@ -1,6 +1,7 @@
 package com.xilitai.annotation.dto;
 
 import com.xilitai.annotation.dto.AnnotationRequests.*;
+import java.math.BigDecimal;
 import java.time.OffsetDateTime;
 import java.util.List;
 
@@ -28,4 +29,11 @@ public final class AnnotationResponses {
                             String uniformTextVersion, int submittedCount, int assignedCount,
                             OffsetDateTime latestSubmittedAt) {}
     public record QueuePage(List<QueueItem> items, long total, int page, int size) {}
+
+    public record SegmentationCandidate(long annotatorId, int version, List<Segment> segments) {}
+    public record SegmentationCandidates(long docId, BigDecimal consistency, List<SegmentationCandidate> candidates) {}
+    public record PublishedSegmentation(long docId, long segmentVersionId) {}
+    public record ReviewDocument(long taskId, long docId, String caseNo, String cause, int annotatorCount,
+                                 Long segmentVersionId) {}
+    public record ReviewDocuments(List<ReviewDocument> items) {}
 }

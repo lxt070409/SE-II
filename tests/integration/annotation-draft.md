@@ -34,14 +34,14 @@
 
 ## B 与 C 的服务层交接
 
-以下方法属于 `AnnotationRoundService`，只在后端调用。现有契约没有发布统一切分的独立 HTTP 端点。所有写入应在调用方的同一事务内完成，按文书、个人草稿、提交记录的顺序锁定。
+以下方法属于 `AnnotationRoundService`。现有契约已提供 HTTP 入口：`GET /documents/review`（`annotation.listReviewDocuments`，当前裁定责任人负责的在办文书及统一切分状态）、`GET /documents/{docId}/segmentation-candidates`（`annotation.listSegmentationCandidates`，候选切分与仅两人时的一致率）、`POST /documents/{docId}/segmentation`（`annotation.publishSegmentation`，发布统一切分）；对应服务方法 `reviewDocuments`、`candidates`、`publish`，仅责任裁定者可用。`openRelations` 仍仅在 `AnnotationRoundService` 内由后端调用（M3 裁定事务在命题轮冻结后调用），没有独立 HTTP 端点。所有写入应在调用方的同一事务内完成，按文书、个人草稿、提交记录的顺序锁定。
 
 | 编号 | 调用 | 预期 |
 | --- | --- | --- |
-| BC-01 | 甲乙各保存切分，丁调用 `candidates(user, docId)` 与 `agreement(first, second)` | 只给责任裁定者返回切分和个人版本。按完全相同区间数除以较大片段数计算百分比，保留两位小数，80% 不自动决定发布 |
-| BC-02 | 丁将候选中的标注员 ID 到草稿版本的映射与人工确认的完整切分传给 `publish(user, docId, expected, chosen)` | 过期版本拒绝。成功时写 res_segment_version 与 res_segment，返回主键，所有人的版本各递增一次。对齐范围保留原标注，变化范围重新标注，禁止继续改切分 |
+| BC-01 | 甲乙各保存切分，丁通过 `GET /documents/{docId}/segmentation-candidates` 调用 `candidates(user, docId)` 与 `agreement(first, second)` | 只给责任裁定者返回切分和个人版本。按完全相同区间数除以较大片段数计算百分比，保留两位小数，80% 不自动决定发布 |
+| BC-02 | 丁通过 `POST /documents/{docId}/segmentation` 提交 `expectedVersions`（候选中的标注员 ID 到草稿版本映射）与人工确认的完整切分 `segments`，服务层调用 `publish(user, docId, expected, chosen)` | 过期版本拒绝。成功时写 res_segment_version 与 res_segment，返回主键，所有人的版本各递增一次。对齐范围保留原标注，变化范围重新标注，禁止继续改切分 |
 | BC-03 | 甲乙重新读取工作台并提交命题。C 读取 v_annotation_submission | 两份有效快照，round_type=PROPOSITION，uniformTextVersion 为统一切分主键的十进制字符串。未提交草稿与已撤回记录不可见 |
 | BC-04 | C 写入同文书 round=1、is_final=1 的 res_prop_set_version 和完整 res_proposition，再调用 `openRelations(user, docId, frozenVersion)` | 要求所有有效分配已提交，冻结版本、指南、编号和切分一致。个人草稿改为关系轮，按冻结结果生成相同的 fp_ 加 prop_id 稳定引用与 P 加 seq_no 展示编号。原命题轮提交保留并转 ADJUDICATED |
 | BC-05 | 甲乙重新打开工作台，分别保存关系并提交 | 视图保留两轮共四份有效快照，待裁定清单仅剩关系轮。C 按任务、文书、轮次和状态筛选 |
 
-`AnnotationSubmissionDatabaseTest.twoOwnersSubmitBothRoundsUsingFrozenIdentifiers` 用数据库夹具提供 C 的第一轮冻结结果。真实裁定页面、C 的比对与定稿服务仍需结对联调。
+`AnnotationSubmissionDatabaseTest` 的发布准备已通过真实 HTTP 入口 `GET /documents/review`、`GET /documents/{docId}/segmentation-candidates`、`POST /documents/{docId}/segmentation` 完成；`twoOwnersSubmitBothRoundsUsingFrozenIdentifiers` 仍用数据库夹具提供 C 的第一轮冻结结果并直接调用 `openRelations`。真实裁定页面、C 的比对与定稿服务仍需在 M3 结对联调。

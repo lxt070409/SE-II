@@ -1095,6 +1095,85 @@ paths:
         content:
           application/json:
             schema: {$ref: '#/components/schemas/WithdrawAnnotationRequest'}
+  /documents/review:
+    get:
+      tags: [Annotation]
+      summary: 裁定责任人负责的在办文书
+      description: 列出当前裁定责任人在生效任务内的全部在办文书及统一切分发布状态，含尚未提交命题的文书，用于进入统一切分确认。
+      operationId: annotation.listReviewDocuments
+      x-owner: B
+      x-uc: UC-07
+      parameters:
+      - name: taskId
+        in: query
+        required: false
+        schema: {type: integer, format: int64, minimum: 1}
+      - name: cause
+        in: query
+        required: false
+        schema: {type: string}
+      responses:
+        '200':
+          description: 成功
+          content:
+            application/json:
+              schema: {$ref: '#/components/schemas/ReviewDocumentsResponse'}
+        '400': {$ref: '#/components/responses/AnnotationInput'}
+        '401': {$ref: '#/components/responses/AnnotationUnauthenticated'}
+        '403': {$ref: '#/components/responses/AnnotationForbidden'}
+        '500': {$ref: '#/components/responses/AnnotationFailure'}
+        '501': {$ref: '#/components/responses/AnnotationUnavailable'}
+  /documents/{docId}/segmentation-candidates:
+    get:
+      tags: [Annotation]
+      summary: 查询统一切分候选
+      description: 责任裁定者读取全部有效标注员的切分草稿与一致率参考值；不暴露命题、标签或关系。
+      operationId: annotation.listSegmentationCandidates
+      x-owner: B
+      x-uc: UC-07
+      parameters:
+      - {$ref: '#/components/parameters/DocId'}
+      responses:
+        '200':
+          description: 成功
+          content:
+            application/json:
+              schema: {$ref: '#/components/schemas/SegmentationCandidatesResponse'}
+        '400': {$ref: '#/components/responses/AnnotationInput'}
+        '401': {$ref: '#/components/responses/AnnotationUnauthenticated'}
+        '403': {$ref: '#/components/responses/AnnotationForbidden'}
+        '404': {$ref: '#/components/responses/AnnotationMissing'}
+        '409': {$ref: '#/components/responses/AnnotationState'}
+        '500': {$ref: '#/components/responses/AnnotationFailure'}
+        '501': {$ref: '#/components/responses/AnnotationUnavailable'}
+  /documents/{docId}/segmentation:
+    post:
+      tags: [Annotation]
+      summary: 确认并发布统一切分
+      description: 责任裁定者确认统一切分并锁定所有标注员切分，可同时对齐未变范围的命题；候选版本过期或已发布返回 409 业务码 4002，切分范围非法返回 400 业务码 3003。
+      operationId: annotation.publishSegmentation
+      x-owner: B
+      x-uc: UC-07
+      parameters:
+      - {$ref: '#/components/parameters/DocId'}
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema: {$ref: '#/components/schemas/PublishSegmentationRequest'}
+      responses:
+        '200':
+          description: 成功
+          content:
+            application/json:
+              schema: {$ref: '#/components/schemas/PublishedSegmentationResponse'}
+        '400': {$ref: '#/components/responses/AnnotationGeometry'}
+        '401': {$ref: '#/components/responses/AnnotationUnauthenticated'}
+        '403': {$ref: '#/components/responses/AnnotationForbidden'}
+        '404': {$ref: '#/components/responses/AnnotationMissing'}
+        '409': {$ref: '#/components/responses/AnnotationState'}
+        '500': {$ref: '#/components/responses/AnnotationFailure'}
+        '501': {$ref: '#/components/responses/AnnotationUnavailable'}
   /adjudication/queue:
     get:
       tags: [AdjudicationQueue]
@@ -2247,6 +2326,89 @@ components:
         submissionId: {type: integer, format: int64, minimum: 1}
         expectedVersion: {type: integer, format: int32, minimum: 0}
       required: [submissionId, expectedVersion]
+    ReviewDocument:
+      type: object
+      properties:
+        taskId: {type: integer, format: int64, minimum: 1}
+        docId: {type: integer, format: int64, minimum: 1}
+        caseNo: {type: string, nullable: true}
+        cause: {type: string}
+        annotatorCount: {type: integer, format: int32, minimum: 2}
+        segmentVersionId: {type: integer, format: int64, nullable: true}
+      required: [taskId, docId, caseNo, cause, annotatorCount, segmentVersionId]
+    ReviewDocumentsResponse:
+      type: object
+      properties:
+        code:
+          type: integer
+          enum: [0]
+        message: {type: string}
+        data:
+          type: object
+          properties:
+            items:
+              type: array
+              items: {$ref: '#/components/schemas/ReviewDocument'}
+          required: [items]
+      required: [code, message, data]
+    SegmentationCandidate:
+      type: object
+      properties:
+        annotatorId: {type: integer, format: int64, minimum: 1}
+        version: {type: integer, format: int32, minimum: 0}
+        segments:
+          type: array
+          items: {$ref: '#/components/schemas/AnnotationSegment'}
+      required: [annotatorId, version, segments]
+    SegmentationCandidatesResponse:
+      type: object
+      properties:
+        code:
+          type: integer
+          enum: [0]
+        message: {type: string}
+        data:
+          type: object
+          properties:
+            docId: {type: integer, format: int64, minimum: 1}
+            consistency:
+              type: number
+              nullable: true
+              minimum: 0
+              maximum: 100
+              description: 仅两名标注员时返回切分一致率(%)，仅供参考，不自动采用任何候选
+            candidates:
+              type: array
+              items: {$ref: '#/components/schemas/SegmentationCandidate'}
+          required: [docId, consistency, candidates]
+      required: [code, message, data]
+    PublishSegmentationRequest:
+      type: object
+      properties:
+        expectedVersions:
+          type: object
+          additionalProperties: {type: integer, format: int32, minimum: 0}
+          description: annotatorId -> 候选草稿 version；必须与当前全部候选完全一致
+        segments:
+          type: array
+          minItems: 1
+          items: {$ref: '#/components/schemas/AnnotationSegment'}
+      required: [expectedVersions, segments]
+      additionalProperties: false
+    PublishedSegmentationResponse:
+      type: object
+      properties:
+        code:
+          type: integer
+          enum: [0]
+        message: {type: string}
+        data:
+          type: object
+          properties:
+            docId: {type: integer, format: int64, minimum: 1}
+            segmentVersionId: {type: integer, format: int64, minimum: 1}
+          required: [docId, segmentVersionId]
+      required: [code, message, data]
     AnnotationWorkbenchResponse:
       type: object
       properties:

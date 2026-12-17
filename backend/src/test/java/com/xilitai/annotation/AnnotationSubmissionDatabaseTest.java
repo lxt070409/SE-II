@@ -1,6 +1,7 @@
 package com.xilitai.annotation;
 
 import com.fasterxml.jackson.databind.JsonNode;
+import com.fasterxml.jackson.databind.node.ObjectNode;
 import com.xilitai.annotation.service.AnnotationRoundService;
 import com.xilitai.common.security.AuthUserContext;
 import com.xilitai.common.web.BusinessException;
@@ -45,6 +46,34 @@ class AnnotationSubmissionDatabaseTest extends AnnotationDatabaseFixture {
                 .header("Authorization", "Bearer " + jwt.createToken(actor, List.of("ADJUDICATOR"), "ADJUDICATOR"))));
     }
 
+    private String reviewerToken() {
+        return "Bearer " + jwt.createToken(3, List.of("ADJUDICATOR"), "ADJUDICATOR");
+    }
+
+    private JsonNode reviewHttp() throws Exception {
+        return result(mvc.perform(get("/documents/review").param("taskId", Long.toString(task))
+                .header("Authorization", reviewerToken())));
+    }
+
+    private JsonNode candidatesHttp() throws Exception {
+        return result(mvc.perform(get(path + "/segmentation-candidates").header("Authorization", reviewerToken())));
+    }
+
+    private ResultActions publishHttp(ObjectNode body) throws Exception {
+        return mvc.perform(post(path + "/segmentation").header("Authorization", reviewerToken())
+                .contentType("application/json").content(json.writeValueAsString(body)));
+    }
+
+    private ObjectNode publishBody(JsonNode cuts, JsonNode segments, Long overrideVersion) {
+        ObjectNode body = json.createObjectNode();
+        ObjectNode expected = body.putObject("expectedVersions");
+        cuts.get("candidates").forEach(c -> expected.put(Long.toString(c.get("annotatorId").asLong()),
+                c.get("annotatorId").asLong() == 2L && overrideVersion != null ? overrideVersion
+                        : c.get("version").asInt()));
+        body.set("segments", segments);
+        return body;
+    }
+
     private long prepare() throws Exception {
         for (long owner : List.of(2L, 6L)) {
             mvc.perform(put(path + "/segments").header("Authorization", token(owner))
@@ -52,9 +81,17 @@ class AnnotationSubmissionDatabaseTest extends AnnotationDatabaseFixture {
             mvc.perform(put(path + "/propositions").header("Authorization", token(owner))
                     .contentType("application/json").content(PROPS)).andExpect(status().isOk());
         }
-        var candidates = rounds.candidates(reviewer, doc);
-        assertThat(candidates).hasSize(2);
-        long published = rounds.publish(reviewer, doc, Map.of(2L, 2, 6L, 2), candidates.get(0).segments());
+        JsonNode review = reviewHttp();
+        assertThat(review.get("items")).hasSize(1);
+        assertThat(review.at("/items/0/docId").asLong()).isEqualTo(doc);
+        assertThat(review.at("/items/0/annotatorCount").asInt()).isEqualTo(2);
+        assertThat(review.at("/items/0/segmentVersionId").isNull()).isTrue();
+        JsonNode cuts = candidatesHttp();
+        assertThat(cuts.get("candidates")).hasSize(2);
+        assertThat(cuts.get("consistency").decimalValue()).isEqualByComparingTo("100.00");
+        long published = result(publishHttp(publishBody(cuts, cuts.at("/candidates/0/segments"), null)))
+                .get("segmentVersionId").asLong();
+        assertThat(reviewHttp().at("/items/0/segmentVersionId").asLong()).isEqualTo(published);
         for (long owner : List.of(2L, 6L)) {
             read(workbench, owner).andExpect(jsonPath("$.data.version").value(3))
                     .andExpect(jsonPath("$.data.uniformTextVersion").value(Long.toString(published)))
@@ -204,11 +241,20 @@ class AnnotationSubmissionDatabaseTest extends AnnotationDatabaseFixture {
             mvc.perform(put(path + "/segments").header("Authorization", token(owner))
                     .contentType("application/json").content(CUTS)).andExpect(status().isOk());
         }
-        var cuts = rounds.candidates(reviewer, doc).get(0).segments();
-        assertThatThrownBy(() -> rounds.publish(reviewer, doc, Map.of(2L, 0, 6L, 1), cuts))
-                .isInstanceOf(BusinessException.class).extracting("code").isEqualTo(4002);
+        JsonNode cuts = candidatesHttp();
+        publishHttp(publishBody(cuts, cuts.at("/candidates/0/segments"), 0L))
+                .andExpect(status().isConflict()).andExpect(jsonPath("$.code").value(4002));
         assertThat(db.queryForObject("SELECT COUNT(*) FROM res_segment_version WHERE doc_id=?", Integer.class, doc))
                 .isZero();
+    }
+
+    @Test
+    void segmentationEndpointsRequireResponsibleAdjudicator() throws Exception {
+        read(path + "/segmentation-candidates", 2).andExpect(status().isForbidden())
+                .andExpect(jsonPath("$.code").value(1002));
+        mvc.perform(post(path + "/segmentation").header("Authorization", token(2))
+                        .contentType("application/json").content("{\"expectedVersions\":{\"2\":0},\"segments\":[{\"id\":\"a\",\"charStart\":1,\"charEnd\":5}]}"))
+                .andExpect(status().isForbidden()).andExpect(jsonPath("$.code").value(1002));
     }
 
     @Test

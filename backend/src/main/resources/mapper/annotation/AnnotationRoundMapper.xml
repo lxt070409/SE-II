@@ -11,6 +11,11 @@
   <select id="findByPublishedDoc" resultType="long">
     SELECT segment_version_id FROM res_segment_version WHERE doc_id=#{docId} AND is_published=1
   </select>
+  <select id="findPublishedByDocIds" resultType="com.xilitai.annotation.mapper.AnnotationRoundMapper$PublishedRef">
+    SELECT doc_id, segment_version_id FROM res_segment_version
+     WHERE is_published=1 AND doc_id IN
+    <foreach collection="docIds" item="id" open="(" separator="," close=")">#{id}</foreach>
+  </select>
   <insert id="insertSegments">
     INSERT INTO res_segment(segment_version_id, seq_no, char_start, char_end, created_by)
     VALUES
