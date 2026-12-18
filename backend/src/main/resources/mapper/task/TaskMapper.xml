@@ -63,6 +63,20 @@
     SELECT <include refid="TaskColumns"/> FROM res_task t WHERE t.task_id = #{taskId}
   </select>
 
+  <select id="findByIdForUpdate" resultType="com.xilitai.task.model.Task">
+    SELECT task_id, task_no, title, cause, description, status, guide_version, label_snapshot,
+           start_at, end_at, published_at, created_by, created_at, updated_at
+    FROM res_task
+    WHERE task_id = #{taskId}
+    FOR UPDATE
+  </select>
+
+  <update id="updateFrozenIfActive">
+    UPDATE res_task
+    SET status = 'FROZEN', updated_at = CURRENT_TIMESTAMP(3)
+    WHERE task_id = #{taskId} AND status = 'ACTIVE'
+  </update>
+
   <select id="list" resultType="com.xilitai.task.model.Task">
     SELECT <include refid="TaskColumns"/> FROM res_task t
     <include refid="TaskFilter"/>
