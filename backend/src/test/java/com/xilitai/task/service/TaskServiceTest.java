@@ -10,6 +10,7 @@ import com.xilitai.task.mapper.DocumentMapper;
 import com.xilitai.task.mapper.GuideMapper;
 import com.xilitai.task.mapper.LabelConfigMapper;
 import com.xilitai.task.mapper.TaskMapper;
+import com.xilitai.task.model.DocumentRecord;
 import com.xilitai.task.model.Task;
 import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.Test;
@@ -17,7 +18,9 @@ import org.junit.jupiter.api.Test;
 import java.util.List;
 
 import static org.junit.jupiter.api.Assertions.assertEquals;
+import static org.junit.jupiter.api.Assertions.assertFalse;
 import static org.junit.jupiter.api.Assertions.assertThrows;
+import static org.junit.jupiter.api.Assertions.assertTrue;
 import static org.mockito.Mockito.mock;
 import static org.mockito.Mockito.verifyNoInteractions;
 import static org.mockito.ArgumentMatchers.anyString;
@@ -55,6 +58,19 @@ class TaskServiceTest {
         task.setStatus("DRAFT");
         task.setGuideVersion("GUIDE-2026.1");
         return task;
+    }
+
+    private Task activeTask() {
+        Task task = draftTask();
+        task.setStatus("ACTIVE");
+        return task;
+    }
+
+    private DocumentRecord document(long docId, long taskId) {
+        DocumentRecord doc = new DocumentRecord();
+        doc.setDocId(docId);
+        doc.setTaskId(taskId);
+        return doc;
     }
 
     private TaskRequests.LabelItem item(String code, int level, String parent, String category) {
@@ -145,5 +161,67 @@ class TaskServiceTest {
         BusinessException ex = assertThrows(BusinessException.class, () -> service.create(req, 1L));
         assertEquals(ErrorCode.VALIDATION_ERROR, ex.getErrorCode());
         verifyNoInteractions(taskMapper);
+    }
+
+    @Test
+    void syncFrozenStatusRejectsMissingDocument() {
+        when(documentMapper.findById(404L)).thenReturn(null);
+
+        BusinessException ex = assertThrows(BusinessException.class,
+                () -> service.syncFrozenStatusByDocument(404L));
+
+        assertEquals(ErrorCode.DOCUMENT_NOT_FOUND, ex.getErrorCode());
+        verifyNoInteractions(taskMapper);
+    }
+
+    @Test
+    void syncFrozenStatusRejectsNonActiveTask() {
+        when(documentMapper.findById(10L)).thenReturn(document(10L, 1L));
+        when(taskMapper.findByIdForUpdate(1L)).thenReturn(draftTask());
+
+        BusinessException ex = assertThrows(BusinessException.class,
+                () -> service.syncFrozenStatusByDocument(10L));
+
+        assertEquals(ErrorCode.TASK_STATUS_INVALID, ex.getErrorCode());
+        verify(documentMapper, never()).listDocIdsForUpdate(1L);
+        verify(taskMapper, never()).updateFrozenIfActive(1L);
+    }
+
+    @Test
+    void syncFrozenStatusKeepsTaskActiveWhileDocumentsUnfrozen() {
+        when(documentMapper.findById(10L)).thenReturn(document(10L, 1L));
+        when(taskMapper.findByIdForUpdate(1L)).thenReturn(activeTask());
+        when(documentMapper.listDocIdsForUpdate(1L)).thenReturn(List.of(10L, 20L));
+        when(documentMapper.listFrozenDocIdsForUpdate(List.of(10L, 20L))).thenReturn(List.of(10L));
+
+        assertFalse(service.syncFrozenStatusByDocument(10L));
+
+        verify(taskMapper, never()).updateFrozenIfActive(1L);
+    }
+
+    @Test
+    void syncFrozenStatusFreezesTaskWhenAllDocumentsHaveSnapshots() {
+        when(documentMapper.findById(10L)).thenReturn(document(10L, 1L));
+        when(taskMapper.findByIdForUpdate(1L)).thenReturn(activeTask());
+        when(documentMapper.listDocIdsForUpdate(1L)).thenReturn(List.of(10L, 20L));
+        when(documentMapper.listFrozenDocIdsForUpdate(List.of(10L, 20L))).thenReturn(List.of(10L, 20L));
+        when(taskMapper.updateFrozenIfActive(1L)).thenReturn(1);
+
+        assertTrue(service.syncFrozenStatusByDocument(10L));
+
+        verify(taskMapper).updateFrozenIfActive(1L);
+    }
+
+    @Test
+    void syncFrozenStatusIsIdempotentForFrozenTask() {
+        Task task = activeTask();
+        task.setStatus("FROZEN");
+        when(documentMapper.findById(10L)).thenReturn(document(10L, 1L));
+        when(taskMapper.findByIdForUpdate(1L)).thenReturn(task);
+
+        assertFalse(service.syncFrozenStatusByDocument(10L));
+
+        verify(documentMapper, never()).listDocIdsForUpdate(1L);
+        verify(taskMapper, never()).updateFrozenIfActive(1L);
     }
 }

@@ -24,6 +24,12 @@ public interface DocumentMapper {
     long countByTask(@Param("taskId") Long taskId, @Param("extractStatus") String extractStatus,
                      @Param("keyword") String keyword);
 
+    /** 当前读并锁定任务文书行，供任务冻结联动在事务内判定。 */
+    List<Long> listDocIdsForUpdate(@Param("taskId") Long taskId);
+
+    /** 当前读并锁定指定文书的定稿快照，避免 REPEATABLE READ 旧快照漏看并发提交。 */
+    List<Long> listFrozenDocIdsForUpdate(@Param("docIds") List<Long> docIds);
+
     List<DocumentRecord> listAllByTask(@Param("taskId") Long taskId);
 
     List<DocumentRecord> listMine(@Param("userId") Long userId, @Param("taskId") Long taskId,
