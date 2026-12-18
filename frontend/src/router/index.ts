@@ -72,7 +72,7 @@ const routes: RouteRecordRaw[] = [
   {
     path: '/adjudication/:docId',
     name: 'adjudication-document',
-    component: () => import('@/views/adjudication/AdjudicationPlaceholderView.vue'),
+    component: () => import('@/views/adjudication/AdjudicationView.vue'),
     meta: { title: '文书冲突裁定', roles: ['ADJUDICATOR'] },
   },
   {

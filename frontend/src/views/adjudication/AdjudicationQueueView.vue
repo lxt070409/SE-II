@@ -69,7 +69,7 @@ onMounted(() => {
   <main class="queue-page">
     <header class="queue-topbar">
       <div>
-        <p class="queue-eyebrow">P2 / P3 交接 · 统一切分确认（annotation.listReviewDocuments）与待裁定清单（adjudicationQueue.list）</p>
+        <p class="queue-eyebrow">冲突裁定与统一切分工作区</p>
         <h1>待裁定文书队列</h1>
       </div>
       <div class="queue-actions">
@@ -98,7 +98,7 @@ onMounted(() => {
 
     <GlassCard
       :title="`我负责的在办文书（共 ${reviewItems.length} 份）`"
-      subtitle="按分配范围列出当前裁定责任人的文书；提交命题轮前先在此进入并确认统一切分（UC-07）"
+      subtitle="按分配范围列出当前裁定责任人的文书；提交命题轮前先在此进入并确认统一切分"
       variant="elevated"
     >
       <p v-if="reviewError" class="queue-error" role="alert">{{ reviewError }}</p>
@@ -130,8 +130,15 @@ onMounted(() => {
                 <span v-else class="progress-pill">待确认</span>
               </td>
               <td>
-                <RouterLink :to="`/adjudication/${doc.docId}`" class="xl-btn xl-btn--primary xl-btn--sm">
-                  {{ doc.segmentVersionId === null ? '确认统一切分' : '查看 / 发布' }}
+                <RouterLink
+                  :to="
+                    doc.segmentVersionId === null
+                      ? `/adjudication/${doc.docId}?stage=segmentation`
+                      : `/adjudication/${doc.docId}`
+                  "
+                  class="xl-btn xl-btn--primary xl-btn--sm"
+                >
+                  {{ doc.segmentVersionId === null ? '确认统一切分' : '进入裁定工作台' }}
                 </RouterLink>
               </td>
             </tr>
@@ -142,7 +149,7 @@ onMounted(() => {
 
     <GlassCard
       :title="`待裁定清单（共 ${store.queueTotal} 条）`"
-      subtitle="点击右侧按钮进入该文书的冲突裁定工作区（UC-13～16）"
+      subtitle="点击右侧按钮进入该文书的冲突裁定工作区"
       variant="elevated"
     >
       <p v-if="store.queueError" class="queue-error" role="alert">{{ store.queueError }}</p>
@@ -184,7 +191,10 @@ onMounted(() => {
               </td>
               <td class="mono">{{ item.latestSubmittedAt }}</td>
               <td>
-                <RouterLink :to="`/adjudication/${item.docId}`" class="xl-btn xl-btn--primary xl-btn--sm">
+                <RouterLink
+                  :to="`/adjudication/${item.docId}?round=${item.round === AnnotationRound.RELATION ? 2 : 1}`"
+                  class="xl-btn xl-btn--primary xl-btn--sm"
+                >
                   进入裁定
                 </RouterLink>
               </td>
