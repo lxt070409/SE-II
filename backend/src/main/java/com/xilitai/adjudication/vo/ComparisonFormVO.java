@@ -10,6 +10,7 @@ package com.xilitai.adjudication.vo;
  * @param relationType 关系类型 S/A/J/M/I，仅关系轮
  * @param subjectKey   起点命题键，仅关系轮的有向关系
  * @param objectKey    终点命题键，仅关系轮的有向关系
+ * @param memberKeys   I 类关系成员键（规范排序）；仅关系轮的 I 类关系
  */
 public record ComparisonFormVO(
         long versionId,
@@ -18,5 +19,11 @@ public record ComparisonFormVO(
         String labelCode,
         String relationType,
         String subjectKey,
-        String objectKey) {
+        String objectKey,
+        java.util.List<String> memberKeys) {
+
+    public ComparisonFormVO(long versionId, boolean present, String text, String labelCode,
+                            String relationType, String subjectKey, String objectKey) {
+        this(versionId, present, text, labelCode, relationType, subjectKey, objectKey, null);
+    }
 }

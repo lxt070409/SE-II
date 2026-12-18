@@ -52,6 +52,15 @@ public class SampleController {
         return ApiResponse.ok(sampleId);
     }
 
+    /** 从已冻结科研文书派生标准答案草稿（operationId: teach.createSampleFromFreeze）。 */
+    @PostMapping("/from-freeze")
+    public ApiResponse<Long> createFromFreeze(
+            AuthUserContext context,
+            @Valid @RequestBody SampleRequest.FromFreeze request) {
+        securityService.requireRole(context, "TEACHER");
+        return ApiResponse.ok(sampleService.createSampleFromFreeze(context.userId(), request));
+    }
+
     /** 样例详情。 */
     @GetMapping("/{sampleId}")
     public ApiResponse<SampleVO.SampleDetail> detail(

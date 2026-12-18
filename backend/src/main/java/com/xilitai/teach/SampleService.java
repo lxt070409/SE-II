@@ -1,5 +1,6 @@
 package com.xilitai.teach;
 
+import com.xilitai.adjudication.service.FrozenSnapshotQueryService;
 import com.xilitai.common.web.BusinessException;
 import com.xilitai.common.web.ErrorCode;
 import org.springframework.stereotype.Service;
@@ -7,8 +8,10 @@ import org.springframework.transaction.annotation.Transactional;
 
 import java.time.OffsetDateTime;
 import java.util.ArrayList;
+import java.util.LinkedHashMap;
 import java.util.LinkedHashSet;
 import java.util.List;
+import java.util.Map;
 import java.util.Set;
 import java.util.regex.Matcher;
 import java.util.regex.Pattern;
@@ -27,19 +30,95 @@ public class SampleService {
     private static final int MIN_PROPOSITION_COUNT = 3;
 
     private final SampleMapper sampleMapper;
+    private final FrozenSnapshotQueryService frozenSnapshotQueryService;
 
-    public SampleService(SampleMapper sampleMapper) {
+    public SampleService(SampleMapper sampleMapper, FrozenSnapshotQueryService frozenSnapshotQueryService) {
         this.sampleMapper = sampleMapper;
+        this.frozenSnapshotQueryService = frozenSnapshotQueryService;
     }
 
     /** 新建样例（含首版与条目），返回样例 ID。 */
     @Transactional
     public long createSample(long teacherId, SampleRequest.CreateSample req) {
+        return persistSample(teacherId, req.sampleName(), req.sourceType(), req.sourceDocId(),
+                req.guideVersion(), req.textSnapshot(), req.items());
+    }
+
+    /**
+     * 从已冻结科研文书派生标准答案草稿（FZ-10）：只读冻结快照与原文，复制命题/关系/指南版本，
+     * 接收教师逐条填写的解释说明，生成教师名下 DRAFT 样例；不修改任何科研表。
+     */
+    @Transactional
+    public long createSampleFromFreeze(long teacherId, SampleRequest.FromFreeze req) {
+        if (req == null || req.docId() == null) {
+            throw validation("来源文书不能为空");
+        }
+        FrozenSnapshotQueryService.FrozenSampleContent frozen = frozenSnapshotQueryService.load(req.docId());
+        Map<String, String> explanations = new LinkedHashMap<>();
+        if (req.explanations() != null) {
+            for (SampleRequest.Explanation entry : req.explanations()) {
+                if (entry == null || entry.itemType() == null || entry.seqNo() == null) {
+                    throw validation("解释说明条目不能为空");
+                }
+                String key = entry.itemType() + ":" + entry.seqNo();
+                if (explanations.containsKey(key)) {
+                    throw validation("解释说明条目重复：" + key);
+                }
+                String text = entry.explanation() == null ? "" : entry.explanation().trim();
+                if (text.isEmpty()) {
+                    throw validation("解释说明不能为空：" + key);
+                }
+                explanations.put(key, text);
+            }
+        }
+        Set<String> expected = new LinkedHashSet<>();
+        for (FrozenSnapshotQueryService.FrozenProposition proposition : frozen.propositions()) {
+            expected.add("P:" + proposition.seqNo());
+        }
+        for (FrozenSnapshotQueryService.FrozenRelation relation : frozen.relations()) {
+            expected.add("R:" + relation.seqNo());
+        }
+        for (String key : explanations.keySet()) {
+            if (!expected.contains(key)) {
+                throw validation("存在冻结快照之外的条目：" + key);
+            }
+        }
+        List<String> missing = expected.stream().filter(key -> !explanations.containsKey(key)).toList();
+        if (!missing.isEmpty()) {
+            throw validation("缺少解释说明的条目：" + String.join("、", missing));
+        }
+        List<SampleRequest.SampleItem> items = new ArrayList<>();
+        for (FrozenSnapshotQueryService.FrozenProposition proposition : frozen.propositions()) {
+            String labelCode = proposition.labelCode();
+            String labelL1 = labelCode;
+            String labelL2 = null;
+            if (labelCode != null && labelCode.startsWith("GM-")) {
+                labelL1 = "GM";
+                labelL2 = labelCode;
+            } else if (labelCode != null && labelCode.startsWith("SM-")) {
+                labelL1 = "SM";
+                labelL2 = labelCode;
+            }
+            items.add(new SampleRequest.SampleItem("P", proposition.seqNo(),
+                    proposition.charStart(), proposition.charEnd(), labelL1, labelL2, null, null, null,
+                    explanations.get("P:" + proposition.seqNo())));
+        }
+        for (FrozenSnapshotQueryService.FrozenRelation relation : frozen.relations()) {
+            items.add(new SampleRequest.SampleItem("R", relation.seqNo(), null, null, null, null,
+                    relation.relType(), relation.fromRef(), relation.toRef(),
+                    explanations.get("R:" + relation.seqNo())));
+        }
+        return persistSample(teacherId, req.sampleName(), "F", req.docId(), frozen.guideVersion(),
+                frozen.textSnapshot(), items);
+    }
+
+    private long persistSample(long teacherId, String sampleName, String sourceType, Long sourceDocId,
+                               String guideVersion, String textSnapshot, List<SampleRequest.SampleItem> items) {
         SampleMapper.SampleEntity sample = new SampleMapper.SampleEntity();
-        sample.setTitle(req.sampleName());
+        sample.setTitle(sampleName);
         sample.setCreatedBy(teacherId);
-        sample.setSourceType(req.sourceType());
-        sample.setSourceDocId(req.sourceDocId());
+        sample.setSourceType(sourceType);
+        sample.setSourceDocId(sourceDocId);
         sample.setStatus(TeachStatus.SAMPLE_DRAFT);
         sample.setLatestVersionNo(1);
         sampleMapper.insertSample(sample);
@@ -47,17 +126,21 @@ public class SampleService {
         SampleMapper.SampleVersionEntity version = new SampleMapper.SampleVersionEntity();
         version.setSampleId(sample.getSampleId());
         version.setVersionNo(1);
-        version.setGuideVersion(req.guideVersion());
-        version.setTextSnapshot(req.textSnapshot());
+        version.setGuideVersion(guideVersion);
+        version.setTextSnapshot(textSnapshot);
         version.setRefCount(0);
         sampleMapper.insertVersion(version);
 
-        if (req.items() != null) {
-            for (SampleRequest.SampleItem it : req.items()) {
+        if (items != null) {
+            for (SampleRequest.SampleItem it : items) {
                 sampleMapper.insertItem(toEntity(version.getSampleVersionId(), it));
             }
         }
         return sample.getSampleId();
+    }
+
+    private static BusinessException validation(String message) {
+        return new BusinessException(ErrorCode.VALIDATION_ERROR, message);
     }
 
     /** 分页列出样例摘要。 */
@@ -162,9 +245,9 @@ public class SampleService {
             issues.add("命题与标签：" + String.join("，", propProblems));
         }
 
-        // ③ 关系：至少 1 条，端点均有效（引用存在于同版本命题序号）
+        // ③ 关系：自编样例至少 1 条；定稿复制样例允许 0 条关系（对应冻结快照 0 关系）
         List<String> relProblems = new ArrayList<>();
-        if (rels.isEmpty()) {
+        if (rels.isEmpty() && !"F".equalsIgnoreCase(sample.sourceType())) {
             relProblems.add("至少 1 条关系");
         }
         for (SampleMapper.SampleItemRow r : rels) {

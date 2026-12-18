@@ -41,6 +41,7 @@ public interface AdjudicationMapper {
                        @Param("relationType") String relationType,
                        @Param("subjectKey") String subjectKey,
                        @Param("objectKey") String objectKey,
+                       @Param("memberKeys") String memberKeys,
                        @Param("comment") String comment,
                        @Param("decidedBy") long decidedBy);
 
@@ -125,8 +126,16 @@ public interface AdjudicationMapper {
                        String mergedText,
                        String labelCode,
                        String relationType,
-                       String subjectKey,
-                       String objectKey,
-                       String comment) {
+                        String subjectKey,
+                        String objectKey,
+                        String comment,
+                        String memberKeys) {
+
+        public DecisionRow(String itemKey, String decision, String sourceRef, String mergedText,
+                           String labelCode, String relationType, String subjectKey, String objectKey,
+                           String comment) {
+            this(itemKey, decision, sourceRef, mergedText, labelCode, relationType, subjectKey, objectKey,
+                    comment, null);
+        }
     }
 }

@@ -20,6 +20,7 @@ import com.xilitai.common.web.BusinessException;
 import com.xilitai.task.mapper.TaskMapper;
 import com.xilitai.task.model.Task;
 import com.xilitai.task.service.AssignmentService;
+import com.xilitai.task.service.TaskService;
 import com.xilitai.task.vo.AssignmentVO;
 import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.Test;
@@ -54,6 +55,8 @@ class FreezeServiceTest {
     private static final AuthUserContext ADJUDICATOR =
             new AuthUserContext(9L, List.of("ADJUDICATOR"), "ADJUDICATOR");
     private static final long DOC_ID = 1L;
+    private static final String LABEL_SNAPSHOT = """
+            {"guideVersion":"GUIDE-2026.1","codes":["SF","GF","SM","SM-C","GM","GM-L","GM-I","GM-U","GM-M","GM-O","IS","AS","SS","JG","JD","Non-O"]}""";
 
     @Mock
     private AdjudicationMapper adjudicationMapper;
@@ -67,18 +70,20 @@ class FreezeServiceTest {
     private AnnotationRoundService annotationRoundService;
     @Mock
     private TaskMapper taskMapper;
+    @Mock
+    private TaskService taskService;
 
     private FreezeService service;
 
     @BeforeEach
     void setUp() {
         service = new FreezeService(adjudicationMapper, assignmentService, securityService,
-                comparisonService, annotationRoundService, taskMapper);
+                comparisonService, annotationRoundService, taskMapper, taskService);
     }
 
     private static AssignmentVO.AnnotationDocument document() {
         return new AssignmentVO.AnnotationDocument(10L, DOC_ID, 5L, "ACTIVE", "GUIDE-2026.1",
-                null, "V1", "甲乙丙丁", 0, 4);
+                LABEL_SNAPSHOT, "V1", "甲乙丙丁", 0, 4);
     }
 
     private static SubmissionRow submission(long submissionId, String roundType) {
@@ -94,6 +99,11 @@ class FreezeServiceTest {
         return new ComparisonAligner.Form(versionId, true, null, null, type, subject, object, null, null);
     }
 
+    private static ComparisonAligner.Form relFormI(long versionId, String... memberKeys) {
+        return new ComparisonAligner.Form(versionId, true, null, null, "I", null, null, null, null,
+                List.of(memberKeys));
+    }
+
     private static ComparisonAligner.Item item(String key, String itemType, boolean conflict,
                                                ComparisonAligner.Form... forms) {
         return new ComparisonAligner.Item(key, itemType, conflict, List.of(forms));
@@ -105,6 +115,8 @@ class FreezeServiceTest {
         lenient().when(adjudicationMapper.countFreeze(DOC_ID)).thenReturn(0);
         lenient().when(adjudicationMapper.findFinalVersionId(DOC_ID, 1)).thenReturn(null);
         lenient().when(adjudicationMapper.findFinalVersionId(DOC_ID, 2)).thenReturn(null);
+        lenient().when(assignmentService.listAnnotatorsForShare(eq(10L), eq(DOC_ID)))
+                .thenReturn(List.of(new AssignmentVO.Annotator(2L, 7L, "甲")));
     }
 
     private static Map<String, Object> generatedKey(long id) {
@@ -112,7 +124,7 @@ class FreezeServiceTest {
     }
 
     private void stubInsertPropSetVersion(long versionId) {
-        doAnswer(invocation -> {
+        lenient().doAnswer(invocation -> {
             Map<String, Object> param = invocation.getArgument(0);
             param.put("propSetVersionId", versionId);
             return 1;
@@ -227,6 +239,10 @@ class FreezeServiceTest {
     // ------------------------------------------------------------------ 最终冻结
 
     private void stubFinalFreeze() {
+        stubFinalFreezeRelations(List.of(item("R1", "RELATION", false, relForm(201, "S", "P1", "P2"))));
+    }
+
+    private void stubFinalFreezeRelations(List<ComparisonAligner.Item> relations) {
         stubDocument();
         when(adjudicationMapper.findFinalVersionId(DOC_ID, 1)).thenReturn(301L);
         List<SubmissionRow> submissions = List.of(
@@ -236,25 +252,23 @@ class FreezeServiceTest {
         List<ComparisonAligner.Item> relProps = List.of(
                 item("P1", "PROPOSITION", false, propForm(201, "甲乙", "SF", 0, 10)),
                 item("P2", "PROPOSITION", false, propForm(201, "丙丁", "GF", 10, 20)));
-        List<ComparisonAligner.Item> relations = List.of(
-                item("R1", "RELATION", false, relForm(201, "S", "P1", "P2")));
         AlignedRound relRound = new AlignedRound(2, submissions, List.of(),
                 new ComparisonAligner.Aligned(relProps, relations));
         when(comparisonService.buildRound(2, submissions)).thenReturn(relRound);
-        when(adjudicationMapper.listDecisions(DOC_ID, 2, "RELATION")).thenReturn(List.of());
+        lenient().when(adjudicationMapper.listDecisions(DOC_ID, 2, "RELATION")).thenReturn(List.of());
 
         List<ComparisonAligner.Item> round1Items = List.of(
                 item("P1", "PROPOSITION", false, propForm(101, "甲乙", "SF", 0, 10)),
                 item("P2", "PROPOSITION", false, propForm(101, "丙丁", "GF", 10, 20)));
         AlignedRound round1 = new AlignedRound(1, submissions, List.of(),
                 new ComparisonAligner.Aligned(round1Items, List.of()));
-        when(comparisonService.buildRound(1, submissions)).thenReturn(round1);
-        when(adjudicationMapper.listDecisions(DOC_ID, 1, "PROPOSITION")).thenReturn(List.of());
-        when(comparisonService.resolvePropositions(eq(round1Items), any())).thenReturn(List.of(
+        lenient().when(comparisonService.buildRound(1, submissions)).thenReturn(round1);
+        lenient().when(adjudicationMapper.listDecisions(DOC_ID, 1, "PROPOSITION")).thenReturn(List.of());
+        lenient().when(comparisonService.resolvePropositions(eq(round1Items), any())).thenReturn(List.of(
                 new ResolvedProposition("P1", 0, 10, "甲乙", "SF"),
                 new ResolvedProposition("P2", 10, 20, "丙丁", "GF")));
         stubInsertPropSetVersion(302L);
-        doAnswer(invocation -> {
+        lenient().doAnswer(invocation -> {
             Map<String, Object> param = invocation.getArgument(0);
             param.put("freezeId", 77L);
             return 1;
@@ -262,7 +276,11 @@ class FreezeServiceTest {
         Task task = new Task();
         task.setTaskId(10L);
         task.setStatus("ACTIVE");
-        when(taskMapper.findById(10L)).thenReturn(task);
+        lenient().when(taskMapper.findById(10L)).thenReturn(task);
+        lenient().when(taskService.syncFrozenStatusByDocument(DOC_ID)).thenAnswer(invocation -> {
+            task.setStatus("FROZEN");
+            return true;
+        });
     }
 
     @Test
@@ -277,7 +295,8 @@ class FreezeServiceTest {
         assertThat(vo.propositionCount()).isEqualTo(2);
         assertThat(vo.relationCount()).isEqualTo(1);
         assertThat(vo.snapshotHash()).hasSize(64);
-        assertThat(vo.taskStatus()).isEqualTo("ACTIVE");
+        assertThat(vo.taskStatus()).isEqualTo("FROZEN");
+        verify(taskService).syncFrozenStatusByDocument(DOC_ID);
         verify(adjudicationMapper).insertFinalRelation(eq(302L), eq("S"), eq("1"), eq("2"),
                 eq("S(1,2)"), eq(false), eq(true));
 
@@ -334,5 +353,67 @@ class FreezeServiceTest {
 
         assertThat(ex.getCode()).isEqualTo(4002);
         assertThat(ex.getMessage()).contains("已定稿冻结");
+    }
+
+    @Test
+    void 关系轮有分配标注员未提交时拒绝冻结并列出名单() {
+        stubFinalFreeze();
+        when(assignmentService.listAnnotatorsForShare(eq(10L), eq(DOC_ID))).thenReturn(List.of(
+                new AssignmentVO.Annotator(2L, 7L, "甲"),
+                new AssignmentVO.Annotator(7L, 8L, "丙")));
+
+        BusinessException ex = catchThrowableOfType(BusinessException.class,
+                () -> service.freeze(ADJUDICATOR, DOC_ID, null));
+
+        assertThat(ex.getCode()).isEqualTo(4002);
+        assertThat(ex.getMessage()).contains("关系轮尚有标注员未提交").contains("丙(7)");
+        verify(adjudicationMapper, org.mockito.Mockito.never()).insertFreezeSnapshot(anyMap());
+    }
+
+    @Test
+    void I关系冻结按成员键生成同一关系表达式() {
+        stubFinalFreezeRelations(List.of(item("R1", "RELATION", false,
+                relFormI(201, "P1", "P2"))));
+
+        FreezeVO vo = service.freeze(ADJUDICATOR, DOC_ID, null);
+
+        assertThat(vo.relationCount()).isEqualTo(1);
+        verify(adjudicationMapper).insertFinalRelation(eq(302L), eq("I"), eq("{1,2}"), eq("{1,2}"),
+                eq("I(1,2)"), eq(false), eq(false));
+        ArgumentCaptor<Map<String, Object>> freeze = ArgumentCaptor.forClass(Map.class);
+        verify(adjudicationMapper).insertFreezeSnapshot(freeze.capture());
+        assertThat((String) freeze.getValue().get("payload")).contains("I(1,2)");
+    }
+
+    @Test
+    void 最终关系为空时仍可冻结为零关系() {
+        stubFinalFreezeRelations(List.of());
+
+        FreezeVO vo = service.freeze(ADJUDICATOR, DOC_ID, null);
+
+        assertThat(vo.relationCount()).isZero();
+        assertThat(vo.propositionCount()).isEqualTo(2);
+        assertThat(vo.taskStatus()).isEqualTo("FROZEN");
+        verify(adjudicationMapper, org.mockito.Mockito.never()).insertFinalRelation(
+                anyLong(), any(), any(), any(), any(), org.mockito.ArgumentMatchers.anyBoolean(),
+                org.mockito.ArgumentMatchers.anyBoolean());
+    }
+
+    @Test
+    void 定稿命题标签非法时冻结返回9002() {
+        stubFinalFreeze();
+        List<ComparisonAligner.Item> round1Items = List.of(
+                item("P1", "PROPOSITION", false, propForm(101, "甲乙", "SF", 0, 10)),
+                item("P2", "PROPOSITION", false, propForm(101, "丙丁", "GF", 10, 20)));
+        when(comparisonService.resolvePropositions(eq(round1Items), any())).thenReturn(List.of(
+                new ResolvedProposition("P1", 0, 10, "甲乙", "GM"),
+                new ResolvedProposition("P2", 10, 20, "丙丁", "GF")));
+
+        BusinessException ex = catchThrowableOfType(BusinessException.class,
+                () -> service.freeze(ADJUDICATOR, DOC_ID, null));
+
+        assertThat(ex.getCode()).isEqualTo(9002);
+        assertThat(ex.getMessage()).contains("GM 必须选择二级标签");
+        verify(adjudicationMapper, org.mockito.Mockito.never()).insertFreezeSnapshot(anyMap());
     }
 }

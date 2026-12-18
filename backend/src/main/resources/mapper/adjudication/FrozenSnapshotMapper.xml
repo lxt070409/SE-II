@@ -1,0 +1,11 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<!DOCTYPE mapper PUBLIC "-//mybatis.org//DTD Mapper 3.0//EN" "https://mybatis.org/dtd/mybatis-3-mapper.dtd">
+<mapper namespace="com.xilitai.adjudication.mapper.FrozenSnapshotMapper">
+
+  <select id="findFrozenSource" resultType="com.xilitai.adjudication.mapper.FrozenSnapshotMapper$FrozenSource">
+    SELECT d.doc_id, d.text_snapshot, f.freeze_id, f.guide_version, f.payload
+      FROM res_document d
+      LEFT JOIN res_freeze_snapshot f ON f.doc_id = d.doc_id
+     WHERE d.doc_id = #{docId}
+  </select>
+</mapper>
