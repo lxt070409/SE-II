@@ -63,6 +63,23 @@
     <include refid="DocTaskFilter"/>
   </select>
 
+  <select id="listDocIdsForUpdate" resultType="long">
+    SELECT doc_id FROM res_document
+    WHERE task_id = #{taskId}
+    ORDER BY doc_id
+    FOR UPDATE
+  </select>
+
+  <select id="listFrozenDocIdsForUpdate" resultType="long">
+    SELECT doc_id FROM res_freeze_snapshot
+    WHERE doc_id IN
+    <foreach collection="docIds" item="id" open="(" separator="," close=")">
+      #{id}
+    </foreach>
+    ORDER BY doc_id
+    FOR UPDATE SKIP LOCKED
+  </select>
+
   <select id="listAllByTask" resultType="com.xilitai.task.model.DocumentRecord">
     SELECT <include refid="DocColumns"/> FROM res_document d
     WHERE d.task_id = #{taskId}

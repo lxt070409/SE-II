@@ -669,6 +669,47 @@ public class TaskService {
         return value;
     }
 
+    /**
+     * C 域冻结事务调用：同一任务的全部文书都有 res_freeze_snapshot 后，将任务置为 FROZEN。
+     *
+     * <p>必须在冻结事务内、写完快照后调用；本方法与调用方共享事务。
+     * 先锁任务行串行化判定，再用当前读查询未冻结文书，避免 REPEATABLE READ 旧快照漏看并发提交。
+     * 已 FROZEN 时幂等返回 false；DRAFT/ARCHIVED 属非法联动，抛 TASK_STATUS_INVALID。
+     *
+     * @param docId 触发本次同步的文书 ID
+     * @return 本次是否发生了 ACTIVE → FROZEN 转换
+     */
+    @Transactional(rollbackFor = Exception.class)
+    public boolean syncFrozenStatusByDocument(Long docId) {
+        if (docId == null) {
+            throw new BusinessException(ErrorCode.DOCUMENT_NOT_FOUND);
+        }
+        DocumentRecord doc = documentMapper.findById(docId);
+        if (doc == null) {
+            throw new BusinessException(ErrorCode.DOCUMENT_NOT_FOUND);
+        }
+        Task task = taskMapper.findByIdForUpdate(doc.getTaskId());
+        if (task == null) {
+            throw new BusinessException(ErrorCode.TASK_NOT_FOUND);
+        }
+        if ("FROZEN".equals(task.getStatus())) {
+            return false;
+        }
+        if (!"ACTIVE".equals(task.getStatus())) {
+            throw new BusinessException(ErrorCode.TASK_STATUS_INVALID,
+                    "仅进行中的任务可联动冻结，当前状态为 " + task.getStatus());
+        }
+        List<Long> docIds = documentMapper.listDocIdsForUpdate(task.getTaskId());
+        if (docIds.isEmpty()) {
+            return false;
+        }
+        List<Long> frozenDocIds = documentMapper.listFrozenDocIdsForUpdate(docIds);
+        if (frozenDocIds.size() < docIds.size()) {
+            return false;
+        }
+        return taskMapper.updateFrozenIfActive(task.getTaskId()) == 1;
+    }
+
     /** res_guide 登记校验：schema.sql 对该表的注释要求 guide_version 必须存在。 */
     private void requireGuideRegistered(String guideVersion) {
         String version = guideVersion == null ? "" : guideVersion.trim();
