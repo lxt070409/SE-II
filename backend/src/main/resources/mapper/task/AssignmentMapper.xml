@@ -75,9 +75,10 @@
   </select>
 
   <select id="listAnnotatorsForShare" resultType="com.xilitai.task.vo.AssignmentVO$Annotator">
-    SELECT assignee_id, assignment_id FROM res_assignment
-     WHERE task_id = #{taskId} AND doc_id = #{docId} AND assignment_role = 'ANNOTATOR' AND status = 'ACTIVE'
-     ORDER BY assignee_id FOR SHARE
+    SELECT a.assignee_id, a.assignment_id, u.display_name AS assignee_name
+      FROM res_assignment a LEFT JOIN sys_user u ON u.user_id = a.assignee_id
+     WHERE a.task_id = #{taskId} AND a.doc_id = #{docId} AND a.assignment_role = 'ANNOTATOR' AND a.status = 'ACTIVE'
+     ORDER BY a.assignee_id FOR SHARE
   </select>
 
   <!-- A 域仅提供当前责任人可见的文书及有效标注员，不跨域联表。 -->

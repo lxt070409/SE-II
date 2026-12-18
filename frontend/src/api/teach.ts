@@ -86,6 +86,18 @@ export interface CreateSampleRequest {
   items: CreateSampleItem[];
 }
 
+export interface SampleExplanationInput {
+  itemType: 'P' | 'R';
+  seqNo: number;
+  explanation: string;
+}
+
+export interface SampleFromFreezeRequest {
+  sampleName: string;
+  docId: number;
+  explanations: SampleExplanationInput[];
+}
+
 export interface FreezeRequest {
   guideVersion: string;
 }
@@ -96,6 +108,14 @@ export function listSamples(page = 1, size = 20): Promise<PageVO<SampleSummary>>
 
 export function createSample(payload: CreateSampleRequest): Promise<number> {
   return request<number>('/teach/samples', {
+    method: 'POST',
+    body: JSON.stringify(payload),
+  });
+}
+
+/** 从已冻结科研文书派生标准答案草稿（FZ-10），返回新建样例 ID。 */
+export function createSampleFromFreeze(payload: SampleFromFreezeRequest): Promise<number> {
+  return request<number>('/teach/samples/from-freeze', {
     method: 'POST',
     body: JSON.stringify(payload),
   });

@@ -118,13 +118,31 @@ export function basePropositionKey(itemKey: string): string {
   return itemKey.replace(/#\d+$/, '');
 }
 
-/** 判断某条关系表单是否为缺少成员信息的同一关系（I，例如三成员 I(P1,P2,P3) 返回两端 null）。 */
+const ADJUDICATION_LABEL_CODES: ReadonlySet<string> = new Set(
+  V12_ADJUDICATION_LABELS.map((label) => label.code),
+);
+
+export function isIdentityRelationType(type: string | null | undefined): boolean {
+  return (type ?? '').toUpperCase() === 'I';
+}
+
+export function rawMemberKeys(keys: readonly (string | null | undefined)[] | null | undefined): string[] {
+  return (keys ?? []).map((key) => String(key ?? '').trim()).filter((key) => key.length > 0);
+}
+
+/** 按与后端 RelationMembers.canonical 一致的字典序整理成员键（去空白、排序、保留原始重复以便校验）。 */
+export function canonicalMemberKeys(keys: readonly (string | null | undefined)[] | null | undefined): string[] {
+  return rawMemberKeys(keys).sort();
+}
+
+/** 判断某条关系表单是否为缺少成员信息的同一关系（I，成员键应至少两个且互不相同）。 */
 export function isIncompleteIdentityForm(
-  form: Pick<NormalizedComparisonForm, 'present' | 'relationType' | 'subjectKey' | 'objectKey'>,
+  form: Pick<NormalizedComparisonForm, 'present' | 'relationType' | 'subjectKey' | 'objectKey' | 'memberKeys'>,
 ): boolean {
   if (!form.present) return false;
-  if ((form.relationType ?? '').toUpperCase() !== 'I') return false;
-  return !form.subjectKey?.trim() || !form.objectKey?.trim();
+  if (!isIdentityRelationType(form.relationType)) return false;
+  const keys = rawMemberKeys(form.memberKeys);
+  return keys.length < 2 || new Set(keys).size !== keys.length;
 }
 
 /** 切换裁定动作时立即清除与目标动作无关的草稿字段，避免残余长文本或旧端点污染。 */
@@ -159,8 +177,15 @@ export function clearIrrelevantDraftFields(
             decision: AdjudicationDecisionItem.decision.MERGE,
             mergedText: current.mergedText ?? '',
             relationType: current.relationType ?? null,
-            subjectKey: current.subjectKey ?? null,
-            objectKey: current.objectKey ?? null,
+            memberKeys: isIdentityRelationType(current.relationType)
+              ? [...(current.memberKeys ?? [])]
+              : undefined,
+            subjectKey: isIdentityRelationType(current.relationType)
+              ? null
+              : current.subjectKey ?? null,
+            objectKey: isIdentityRelationType(current.relationType)
+              ? null
+              : current.objectKey ?? null,
             comment,
           };
     case AdjudicationDecisionItem.decision.CREATE_NEW:
@@ -175,8 +200,15 @@ export function clearIrrelevantDraftFields(
             itemKey,
             decision: AdjudicationDecisionItem.decision.CREATE_NEW,
             relationType: current.relationType ?? null,
-            subjectKey: current.subjectKey ?? null,
-            objectKey: current.objectKey ?? null,
+            memberKeys: isIdentityRelationType(current.relationType)
+              ? [...(current.memberKeys ?? [])]
+              : undefined,
+            subjectKey: isIdentityRelationType(current.relationType)
+              ? null
+              : current.subjectKey ?? null,
+            objectKey: isIdentityRelationType(current.relationType)
+              ? null
+              : current.objectKey ?? null,
             comment,
           };
     case AdjudicationDecisionItem.decision.EXCLUDE:
@@ -220,10 +252,15 @@ export function sanitizeDecisionForRequest(
         if (lbl) dto.labelCode = lbl;
       } else {
         if (draft.relationType) dto.relationType = draft.relationType;
-        const subj = draft.subjectKey?.trim();
-        const obj = draft.objectKey?.trim();
-        if (subj) dto.subjectKey = subj;
-        if (obj) dto.objectKey = obj;
+        if (isIdentityRelationType(draft.relationType)) {
+          const members = canonicalMemberKeys(draft.memberKeys);
+          if (members.length > 0) dto.memberKeys = members;
+        } else {
+          const subj = draft.subjectKey?.trim();
+          const obj = draft.objectKey?.trim();
+          if (subj) dto.subjectKey = subj;
+          if (obj) dto.objectKey = obj;
+        }
       }
       if (comment) dto.comment = comment;
       return dto;
@@ -238,10 +275,15 @@ export function sanitizeDecisionForRequest(
         if (lbl) dto.labelCode = lbl;
       } else {
         if (draft.relationType) dto.relationType = draft.relationType;
-        const subj = draft.subjectKey?.trim();
-        const obj = draft.objectKey?.trim();
-        if (subj) dto.subjectKey = subj;
-        if (obj) dto.objectKey = obj;
+        if (isIdentityRelationType(draft.relationType)) {
+          const members = canonicalMemberKeys(draft.memberKeys);
+          if (members.length > 0) dto.memberKeys = members;
+        } else {
+          const subj = draft.subjectKey?.trim();
+          const obj = draft.objectKey?.trim();
+          if (subj) dto.subjectKey = subj;
+          if (obj) dto.objectKey = obj;
+        }
       }
       if (comment) dto.comment = comment;
       return dto;
@@ -275,6 +317,7 @@ export function areDecisionsEquivalent(
     (sa.relationType ?? null) === (sb.relationType ?? null) &&
     (sa.subjectKey ?? null) === (sb.subjectKey ?? null) &&
     (sa.objectKey ?? null) === (sb.objectKey ?? null) &&
+    canonicalMemberKeys(sa.memberKeys).join('|') === canonicalMemberKeys(sb.memberKeys).join('|') &&
     (sa.comment ?? null) === (sb.comment ?? null)
   );
 }
@@ -415,12 +458,14 @@ export function detectIncompleteIdentityRelations(
     let type: string | null = null;
     let subj: string | null = null;
     let obj: string | null = null;
+    let members: string[] = [];
 
     if (dec?.decision === AdjudicationDecisionItem.decision.SELECT_VERSION && dec.sourceVersionId) {
       const chosen = item.forms.find((f) => f.versionId === dec.sourceVersionId && f.present);
       type = chosen?.relationType ?? null;
       subj = chosen?.subjectKey ?? null;
       obj = chosen?.objectKey ?? null;
+      members = rawMemberKeys(chosen?.memberKeys);
     } else if (
       dec?.decision === AdjudicationDecisionItem.decision.CREATE_NEW ||
       dec?.decision === AdjudicationDecisionItem.decision.MERGE
@@ -428,22 +473,49 @@ export function detectIncompleteIdentityRelations(
       type = dec.relationType ?? null;
       subj = dec.subjectKey?.trim() || null;
       obj = dec.objectKey?.trim() || null;
+      members = rawMemberKeys(dec.memberKeys);
     } else {
       const firstPresent = item.forms.find((f) => f.present);
       type = firstPresent?.relationType ?? null;
       subj = firstPresent?.subjectKey ?? null;
       obj = firstPresent?.objectKey ?? null;
+      members = rawMemberKeys(firstPresent?.memberKeys);
     }
 
-    if ((type ?? '').toUpperCase() === 'I' && (!subj?.trim() || !obj?.trim())) {
+    if (isIdentityRelationType(type)) {
+      const invalidMembers = members.length < 2 || new Set(members).size !== members.length;
+      const invalidEndpoints = Boolean(subj?.trim() || obj?.trim());
+      if (invalidMembers || invalidEndpoints) {
+        issues.push({
+          itemKey: item.itemKey,
+          reason: `关系 ${item.itemKey} 为多成员同一关系（I），当前服务端未返回完整成员列表`,
+        });
+      }
+    } else if ((type ?? '').toUpperCase() !== '' && (!subj?.trim() || !obj?.trim())) {
       issues.push({
         itemKey: item.itemKey,
-        reason: `关系 ${item.itemKey} 为多成员同一关系（I），当前服务端未返回完整成员列表`,
+        reason: `关系 ${item.itemKey} 缺少关系端点，无法生成图示`,
       });
     }
   }
 
   return issues;
+}
+
+export function validateAdjudicationLabel(
+  labelCode: string,
+  itemKey: string,
+): AdjudicationValidationError | null {
+  if (labelCode.length > MAX_LABEL_CODE_LENGTH) {
+    return { code: 9002, itemKey, message: `标签编码过长：${itemKey}` };
+  }
+  if (!ADJUDICATION_LABEL_CODES.has(labelCode)) {
+    return { code: 9002, itemKey, message: `命题标签不在任务标签快照中：${labelCode}` };
+  }
+  if (labelCode === 'GM') {
+    return { code: 9002, itemKey, message: `GM 必须选择二级标签：${itemKey}` };
+  }
+  return null;
 }
 
 export function validateAdjudicationDecisions(
@@ -482,6 +554,11 @@ export function validateAdjudicationDecisions(
   for (const raw of rawDecisions) {
     const d = sanitizeDecisionForRequest(itemType, raw);
     const key = d.itemKey;
+    const rawMemberList = Array.isArray(raw.memberKeys)
+      ? raw.memberKeys.map((member) => String(member ?? '').trim())
+      : [];
+    const declaredMemberList = rawMemberList.filter((member) => member.length > 0);
+    const hasBlankMember = rawMemberList.some((member) => member.length === 0);
     if (!key) {
       return { code: 3004, message: '裁定条目标识不能为空' };
     }
@@ -506,6 +583,7 @@ export function validateAdjudicationDecisions(
     let relType: string | null = null;
     let subj: string | null = null;
     let obj: string | null = null;
+    let memberKeys: string[] | null = null;
 
     if (d.decision === AdjudicationDecisionItem.decision.SELECT_VERSION) {
       if (!d.sourceVersionId) {
@@ -516,16 +594,14 @@ export function validateAdjudicationDecisions(
         return { code: 3004, itemKey: key, message: `所选版本不包含该条目：${key}` };
       }
       if (!isProp) {
-        if (isIncompleteIdentityForm(matched)) {
-          return {
-            code: 3004,
-            itemKey: key,
-            message: `关系 ${key} 的多成员同一关系数据暂不可用，无法通过选版本提交`,
-          };
-        }
         relType = matched.relationType;
         subj = matched.subjectKey;
         obj = matched.objectKey;
+        if (isIdentityRelationType(relType)) {
+          memberKeys = Array.isArray(matched.memberKeys)
+            ? matched.memberKeys.map((member) => String(member ?? '').trim())
+            : [];
+        }
       }
     } else if (d.decision === AdjudicationDecisionItem.decision.MERGE) {
       if (!d.mergedText) {
@@ -539,28 +615,14 @@ export function validateAdjudicationDecisions(
         };
       }
       if (isProp && d.labelCode) {
-        if (d.labelCode === 'GM') {
-          return {
-            code: 3004,
-            itemKey: key,
-            message: `形式理由 GM 必须选择具体二级标签（如 GM-L/GM-I）：${key}`,
-          };
-        }
-        if (d.labelCode.length > MAX_LABEL_CODE_LENGTH) {
-          return { code: 9002, itemKey: key, message: `标签编码过长：${key}` };
-        }
+        const labelError = validateAdjudicationLabel(d.labelCode, key);
+        if (labelError) return labelError;
       }
       if (!isProp) {
         relType = d.relationType ?? null;
-        subj = d.subjectKey ?? null;
-        obj = d.objectKey ?? null;
-        if (!relType || !subj || !obj) {
-          return {
-            code: 3004,
-            itemKey: key,
-            message: `关系合并裁定需填写关系类型、起点与终点：${key}`,
-          };
-        }
+        subj = raw.subjectKey?.trim() || null;
+        obj = raw.objectKey?.trim() || null;
+        memberKeys = isIdentityRelationType(relType) ? declaredMemberList : null;
       }
     } else if (d.decision === AdjudicationDecisionItem.decision.CREATE_NEW) {
       if (isProp) {
@@ -568,27 +630,13 @@ export function validateAdjudicationDecisions(
         if (!lbl) {
           return { code: 3004, itemKey: key, message: `新建/重标命题需选择要素标签：${key}` };
         }
-        if (lbl === 'GM') {
-          return {
-            code: 3004,
-            itemKey: key,
-            message: `形式理由 GM 必须选择具体二级标签（如 GM-L/GM-I）：${key}`,
-          };
-        }
-        if (lbl.length > MAX_LABEL_CODE_LENGTH) {
-          return { code: 9002, itemKey: key, message: `标签编码过长：${key}` };
-        }
+        const labelError = validateAdjudicationLabel(lbl, key);
+        if (labelError) return labelError;
       } else {
         relType = d.relationType ?? null;
-        subj = d.subjectKey ?? null;
-        obj = d.objectKey ?? null;
-        if (!relType || !subj || !obj) {
-          return {
-            code: 3004,
-            itemKey: key,
-            message: `关系裁定需填写关系类型、起点与终点：${key}`,
-          };
-        }
+        subj = raw.subjectKey?.trim() || null;
+        obj = raw.objectKey?.trim() || null;
+        memberKeys = isIdentityRelationType(relType) ? declaredMemberList : null;
       }
     } else if (d.decision === AdjudicationDecisionItem.decision.EXCLUDE) {
       if (!d.comment) {
@@ -601,9 +649,46 @@ export function validateAdjudicationDecisions(
       return { code: 3004, itemKey: key, message: `不支持的裁定类型：${key}` };
     }
 
-    if (!isProp && d.decision !== AdjudicationDecisionItem.decision.EXCLUDE && relType) {
+    if (!isProp && d.decision !== AdjudicationDecisionItem.decision.EXCLUDE) {
+      if (!relType) {
+        return { code: 9002, itemKey: key, message: `关系裁定需填写 relationType：${key}` };
+      }
+      if (isIdentityRelationType(relType)) {
+        if (subj?.trim() || obj?.trim()) {
+          return { code: 9002, itemKey: key, message: `I 关系不得填写 subjectKey/objectKey：${key}` };
+        }
+        const members = memberKeys ?? [];
+        if (members.some((member) => member.length === 0)) {
+          return { code: 9002, itemKey: key, message: `I 关系成员键不能为空：${key}` };
+        }
+        if (members.length < 2) {
+          return { code: 9002, itemKey: key, message: `I 关系至少需要两个不同成员：${key}` };
+        }
+        if (new Set(members).size !== members.length) {
+          return { code: 9002, itemKey: key, message: `I 关系成员不能重复：${key}` };
+        }
+        if (validPropositionKeys.size > 0) {
+          for (const member of members) {
+            if (!validPropositionKeys.has(member) && !relationKeys.has(member)) {
+              return { code: 3004, itemKey: key, message: `关系成员不存在：${member}` };
+            }
+          }
+        }
+        plannedEdges.set(key, { relationType: relType, subjectKey: null, objectKey: null });
+        continue;
+      }
+      if (
+        d.decision !== AdjudicationDecisionItem.decision.SELECT_VERSION &&
+        (declaredMemberList.length > 0 || hasBlankMember)
+      ) {
+        return { code: 9002, itemKey: key, message: `非 I 关系不得填写成员：${key}` };
+      }
       if (!subj || !obj) {
-        return { code: 3004, itemKey: key, message: `关系端点不能为空：${key}` };
+        return {
+          code: 9002,
+          itemKey: key,
+          message: `关系裁定需填写 relationType、subjectKey、objectKey：${key}`,
+        };
       }
       if (subj.length > MAX_ENDPOINT_KEY_LENGTH || obj.length > MAX_ENDPOINT_KEY_LENGTH) {
         return { code: 9002, itemKey: key, message: `关系端点编号过长：${key}` };
@@ -613,10 +698,10 @@ export function validateAdjudicationDecisions(
       }
       if (validPropositionKeys.size > 0) {
         if (!validPropositionKeys.has(subj) && !relationKeys.has(subj)) {
-          return { code: 3004, itemKey: key, message: `关系起点不存在于当前有效节点集合：${subj}` };
+          return { code: 3004, itemKey: key, message: `关系起点不存在：${subj}` };
         }
         if (!validPropositionKeys.has(obj) && !relationKeys.has(obj)) {
-          return { code: 3004, itemKey: key, message: `关系终点不存在于当前有效节点集合：${obj}` };
+          return { code: 3004, itemKey: key, message: `关系终点不存在：${obj}` };
         }
       }
       plannedEdges.set(key, { relationType: relType, subjectKey: subj, objectKey: obj });
@@ -809,7 +894,13 @@ export function buildAdjudicationDiagramState(params: {
 
   // 2) 解析当前有效关系边（禁止用首个候选冒充未知的历史分歧结论）
   const relationKeys = new Set<string>(relItems.map((i) => i.itemKey));
-  const rawRelations: Array<{ key: string; type: string; from: string; to: string }> = [];
+  const rawRelations: Array<{
+    key: string;
+    type: string;
+    from: string | null;
+    to: string | null;
+    members: string[];
+  }> = [];
   const unknownConflictKeys: string[] = [];
 
   for (const item of relItems) {
@@ -824,12 +915,14 @@ export function buildAdjudicationDiagramState(params: {
     let type: string | null = null;
     let from: string | null = null;
     let to: string | null = null;
+    let members: string[] = [];
 
     if (dec?.decision === AdjudicationDecisionItem.decision.SELECT_VERSION && dec.sourceVersionId) {
       const chosen = item.forms.find((f) => f.versionId === dec.sourceVersionId && f.present);
       type = chosen?.relationType ?? null;
       from = chosen?.subjectKey ?? null;
       to = chosen?.objectKey ?? null;
+      members = rawMemberKeys(chosen?.memberKeys);
     } else if (
       dec?.decision === AdjudicationDecisionItem.decision.CREATE_NEW ||
       dec?.decision === AdjudicationDecisionItem.decision.MERGE
@@ -837,15 +930,19 @@ export function buildAdjudicationDiagramState(params: {
       type = dec.relationType ?? null;
       from = dec.subjectKey?.trim() || null;
       to = dec.objectKey?.trim() || null;
+      members = rawMemberKeys(dec.memberKeys);
     } else {
       const firstPresent = item.forms.find((f) => f.present);
       type = firstPresent?.relationType ?? null;
       from = firstPresent?.subjectKey ?? null;
       to = firstPresent?.objectKey ?? null;
+      members = rawMemberKeys(firstPresent?.memberKeys);
     }
 
-    if (type && from && to) {
-      rawRelations.push({ key: item.itemKey, type, from, to });
+    if (type && isIdentityRelationType(type)) {
+      rawRelations.push({ key: item.itemKey, type, from: null, to: null, members });
+    } else if (type && from && to) {
+      rawRelations.push({ key: item.itemKey, type, from, to, members: [] });
     }
   }
 
@@ -915,7 +1012,10 @@ export function buildAdjudicationDiagramState(params: {
   }
 
   for (const r of rawRelations) {
-    for (const endpoint of [r.from, r.to]) {
+    const endpoints = isIdentityRelationType(r.type)
+      ? r.members
+      : [r.from, r.to].filter((endpoint): endpoint is string => Boolean(endpoint));
+    for (const endpoint of endpoints) {
       const isRel = relationKeys.has(endpoint);
       if (!isRel && !propKeys.has(endpoint)) {
         return {
@@ -936,12 +1036,12 @@ export function buildAdjudicationDiagramState(params: {
   });
 
   const relations: AnnotationRelation[] = rawRelations.map((r) => {
-    if (r.type === 'I') {
+    if (isIdentityRelationType(r.type)) {
       return {
         id: r.key,
         code: r.key,
         type: IdentityAnnotationRelation.type.I,
-        memberRefs: [makeRef(r.from), makeRef(r.to)],
+        memberRefs: r.members.map(makeRef),
       };
     }
     const dirType =
@@ -956,8 +1056,8 @@ export function buildAdjudicationDiagramState(params: {
       id: r.key,
       code: r.key,
       type: dirType,
-      fromRef: makeRef(r.from),
-      toRef: makeRef(r.to),
+      fromRef: makeRef(r.from as string),
+      toRef: makeRef(r.to as string),
     };
   });
 

@@ -582,6 +582,7 @@ Owner：C（数据负责人·裁定成果域）
 | `relation_type` | VARCHAR(2) | 否 | — | 关系类型 |
 | `subject_key` | VARCHAR(32) | 否 | — | MERGE 时的起点表达式 |
 | `object_key` | VARCHAR(32) | 否 | — | MERGE 时的终点表达式 |
+| `member_keys` | VARCHAR(500) | 否 | — | I 类关系成员键 JSON 数组（至少 2 个、唯一、规范排序） |
 | `comment` | VARCHAR(500) | 否 | — | 裁定说明 |
 | `decided_by` | BIGINT | 是 | — | 裁定人 user_id |
 | `decided_at` | DATETIME(3) | 是 | `CURRENT_TIMESTAMP(3)` | 裁定时间 |
@@ -1159,7 +1160,7 @@ Owner：C（数据负责人·裁定成果域）
 | label_l2 约束 | 不建 CHECK，由 LabelValidator 校验 | 同：仅 CHECK label_l1，label_l2 靠服务层 | 一致 |
 | 重复导入索引 | 表 3-11 曾列 `uk_filehash(file_hash)` | 仓库列名 `text_fingerprint` 且未建唯一索引；跨任务复用同一文书不应被全局唯一拦截 | v1.2 改为 `uk_res_document_case` + `idx_res_document_source`；指纹重复由服务层按 (task_id, text_fingerprint) 判定 |
 | idx_doc_round_item | 表 3-11 曾列普通索引 | 建为 UNIQUE KEY（一条目一条结论，裁定结论按条目 upsert） | 唯一化，避免重复裁定行；设计 v1.2 已改注为 UNIQUE |
-| res_adjudication 扩展列 | 表 3-7 仅列到 decided_by/decided_at | 增补 merged_text、label_code、relation_type、subject_key、object_key、comment，对应裁定 API 的 MERGE/CREATE_NEW 载荷 | 设计 v1.2 已补行同步，不影响主流程 |
+| res_adjudication 扩展列 | 表 3-7 仅列到 decided_by/decided_at | 增补 merged_text、label_code、relation_type、subject_key、object_key、member_keys、comment，对应裁定 API 的 MERGE/CREATE_NEW 载荷与 I 关系成员键 | 设计 v1.2 已补行同步；M3 修复新增 member_keys（VARCHAR(500) NULL，存 I 关系成员键 JSON 数组） |
 | res_freeze_snapshot 扩展列 | 表 3-4 未列 payload | 增补 payload（冻结快照 JSON） | 冻结内容必须可复现导出与统计 |
 | res_export_log 扩展列 | 表 3-2 仅列 export_id、scope、formats、guide_version、file_name、exported_at | 增补 task_id/doc_id/file_path/file_size/sha256/status/failure_reason/requested_by/expires_at | 支撑异步导出与审计 |
 | res_quality_stat 列 | 表 3-2 列 ok_count/total_count 等 | 按设计列实现，另加 rel_* 与 sample_size 以支撑关系一致率与样本下界提示 | 扩展 |

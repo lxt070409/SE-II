@@ -27,8 +27,8 @@
 | 后端 | Spring Boot 3.5.6（Java 17）+ MyBatis 3 + MySQL 8 | Controller / Service / Mapper 三层；统一响应、全局异常、参数校验、事务与权限拦截 |
 | 文件解析 | 独立 `parse` 模块：TXT / DOCX / PDF / 粘贴文本 | PDF 尽力提取，不完整时返回可读原文供管理员人工修正，不阻塞任务创建 |
 | 认证 | JWT Bearer（HS256，claims：`sub` / `roles` / `activeRole` / `iat` / `exp`）+ 可配置 mock token | 角色 `ADMIN` / `ANNOTATOR` / `ADJUDICATOR` / `TEACHER` / `STUDENT`；同一账号可兼任，授权按激活角色与任务/班级范围判断；`xilitai.auth.mock-token-enabled` 默认 `true`，接受 `Bearer mock.<loginName>.<activeRole>.<ts>`（M2 起携带本次进入角色；兼容旧两段式 `mock.<loginName>.<ts>`，此时按 `sys_user.user_type` 的主角色解析），生产部署应关闭 |
-| 契约 | `contracts/openapi.yaml` | 契约先行，唯一事实源（48 paths / 62 operations / 52 error codes，info.version 1.0.0）；前端客户端由 `npm run api:generate` 生成到 `frontend/src/api/generated/`（gitignored） |
-| 测试 | 当前：JUnit 5 后端测试（35 类 229 tests；未设 `XILITAI_DB_IT=1` 时本地执行 193 项，跳过 5 个门控真库测试类共 36 项；含上下文装配自检、鉴权双通道一致性与 mock 令牌激活角色链路用例）+ 门控 DB 侧集成测试 5 类 36 项（`SchemaConsistencyIT`、`AdjudicationPersistenceIT`、`AnnotationSubmissionDatabaseTest`、`AnnotationWorkspaceDatabaseTest`、`TaskFreezeLinkageIT`，覆盖 `@EnabledIfEnvironmentVariable` 与 `@EnabledIf` 两种门控），需 `XILITAI_DB_IT=1`，CI 已开启并断言其确实执行 + 契约与 SQL 静态校验脚本（4 个）+ 前端类型检查与构建 + 前端标注域回归（`npm test`，41 项） | 回归跑器为 `frontend/scripts/run-tests.mjs`（esbuild 打包 + `node:test`）；Vitest、CDP 回归、黑盒 24 用例、单测 ≥70% 与原型 188 项交互基线为后续里程碑目标，当前尚未落地 |
+| 契约 | `contracts/openapi.yaml` | 契约先行，唯一事实源（50 paths / 64 operations / 52 error codes，info.version 1.0.0）；前端客户端由 `npm run api:generate` 生成到 `frontend/src/api/generated/`（gitignored） |
+| 测试 | 当前：JUnit 5 后端测试（39 类 276 tests；未设 `XILITAI_DB_IT=1` 时本地执行 238 项，跳过 6 个门控真库测试类共 38 项；含上下文装配自检、鉴权双通道一致性与 mock 令牌激活角色链路用例）+ 门控 DB 侧集成测试 6 类 38 项（`SchemaConsistencyIT`、`AdjudicationPersistenceIT`、`AdjudicationFreezeDatabaseTest`、`AnnotationSubmissionDatabaseTest`、`AnnotationWorkspaceDatabaseTest`、`TaskFreezeLinkageIT`，覆盖 `@EnabledIfEnvironmentVariable` 与 `@EnabledIf` 两种门控），需 `XILITAI_DB_IT=1`，CI 已开启并断言其确实执行 + 契约与 SQL 静态校验脚本（4 个）+ 前端类型检查与构建 + 前端域回归（`npm test`，61 项） | 回归跑器为 `frontend/scripts/run-tests.mjs`（esbuild 打包 + `node:test`）；Vitest、CDP 回归、黑盒 24 用例、单测 ≥70% 与原型 188 项交互基线为后续里程碑目标，当前尚未落地 |
 
 ## 仓库结构
 
@@ -46,11 +46,11 @@ SE-II/
 │  ├─ src/mocks/                  [B] MSW mock：browser.ts / handlers.ts / annotationHandlers.ts / annotationMockBridge.ts
 │  ├─ src/stores/                 [各域] Pinia：auth.ts（D）、annotation.ts（B，工作台草稿与冲突态）
 │  ├─ src/router/                 [B] 路由与角色守卫（20 条路由记录，含 /teach 6 个子路由）
-│  ├─ tests/ · scripts/           [B] annotation-m1.regression.ts（22 项）+ workbench-m2.regression.ts（19 项）标注域回归、run-tests.mjs
+│  ├─ tests/ · scripts/           [B] annotation-m1.regression.ts（22 项）+ workbench-m2.regression.ts（19 项）+ adjudication-m3.regression.ts（20 项）回归、run-tests.mjs
 │  └─ src/views/
 │     ├─ admin/                   [A] TaskListView / TaskWizardView / TaskDetailView / UserAdminView / ClassAdminView（已落地）
 │     ├─ workbench/               [B] WorkbenchView（UC-07～12，已落地，MSW mock 先行）+ WorkbenchDevMenu；WorkbenchPlaceholderView 未挂路由
-│     ├─ adjudication/            [B] AdjudicationQueueView（我负责的在办文书 + 待裁定清单，已落地）；AdjudicationPlaceholderView（/adjudication/:docId，统一切分候选确认与发布，已接通 B 域 API；M3 裁定台继续扩展）
+│     ├─ adjudication/            [B] AdjudicationQueueView（我负责的在办文书 + 待裁定清单）+ AdjudicationView（/adjudication/:docId，比对、命题/关系裁定、冻结定稿与 SVG 图示，M3 已落地）
 │     └─ teach/                   [D] SampleList / SampleDetail / SampleNew / ExerciseList / ExerciseDetail / StatView + TeachLayout
 ├─ backend/                       Spring Boot 3.5.6（Java 17），包根 com.xilitai
 │  └─ src/main/
@@ -63,28 +63,28 @@ SE-II/
 │     │  ├─ classes/              [A] 班级与成员 UC-05（已落地）
 │     │  ├─ parse/                [A] ParserFactory + Txt/Docx/PdfParser + CandidateExtractor（已落地）
 │     │  ├─ annotation/           [B] 标注域 UC-07～12 已接通：工作台三栏读写、草稿 CAS、提交/撤回、待裁定队列、我负责的在办文书、统一切分候选与发布（PR #44 + M2 补齐）
-│     │  ├─ adjudication/         [C] 裁定域 UC-13～15：compare / decide 已落地（PR #34）；freeze 与导出、统计仍为契约占位（M3/M4）
+│     │  ├─ adjudication/         [C] 裁定域 UC-13～16：compare / decide / freezeProposition / freeze 已落地（freeze 含任务状态联动、I 关系成员键、标签快照校验、全员关系轮提交校验与 0 关系冻结）
 │     │  ├─ export/               [C] 导出引擎 + 质量统计 UC-17、18（占位，M4 落地）
 │     │  └─ teach/                [D] 教学域 UC-19～23 + compare/CompareStrategy（已落地）
 │     └─ resources/
-│        ├─ mapper/               [各域] MyBatis XML，按域分子目录（auth / task / user / classes / annotation / teach；adjudication / export 占位）
+│        ├─ mapper/               [各域] MyBatis XML，按域分子目录（auth / task / user / classes / annotation / adjudication / teach；export 占位）
 │        ├─ application.yml       端口 8080、context-path /api/v1、mock 开关、上传与存储配置（开发默认值）
 │        ├─ application-prod.yml  生产／验收 profile：`JWT_SECRET`、`DB_*`、`RAW_STORAGE_DIR` 必须注入，mock 口令通道关闭
 │        └─ db/                   [C] schema.sql（37 表 + 1 视图）+ seed.sql（无迁移脚本 / Flyway）
 ├─ contracts/
-│  ├─ openapi.yaml                [A] 契约唯一事实源（48 paths / 62 operations）
+│  ├─ openapi.yaml                [A] 契约唯一事实源（50 paths / 64 operations）
 │  └─ generated/                  预留空目录（当前仅 .gitkeep；生成物位于 frontend/src/api/generated/）
 ├─ docs/                          [A 汇总] 设计说明 / 数据字典 / 决策记录
 │  ├─ DESIGN.md                   [B] 视觉规范
-│  ├─ data-dictionary.md          [C] 数据字典
+│  ├─ data-dictionary.md          [C] 数据字典（含 res_adjudication.member_keys 等 M3 扩展列）
 │  ├─ decisions/                  [A] 决策记录（角色码、schema/契约对齐等）
 │  └─ placeholder-m0-d/           [D] M0 占位存档（不参与构建）
 ├─ tests/
-│  ├─ contract/                   [A] check_openapi.py / check_error_codes.py / check_mapper_sql.py / annotation-m1-cases.md（已落地）
+│  ├─ contract/                   [A] check_openapi.py / check_error_codes.py / check_mapper_sql.py / check_db_it_executed.py / annotation-m1-cases.md / adjudication-export-cases.md（已落地）
 │  ├─ unit/                       [各成员] 占位（.gitkeep）；当前后端单测位于 backend/src/test/
 │  ├─ integration/                [D 牵头] 占位（规划）
 │  └─ e2e/                        [D] 占位（规划：黑盒 24 用例 + CDP 188 项基线）
-├─ .github/workflows/ci.yml       [A] CI：契约与 SQL 静态校验 → 后端测试（含 mysql service 上的 DB 集成测试）→ 门控真库用例执行断言→ 前端生成客户端并构建 → 前端 npm test（41 项回归）
+├─ .github/workflows/ci.yml       [A] CI：契约与 SQL 静态校验 → 后端测试（含 mysql service 上的 DB 集成测试）→ 门控真库用例执行断言→ 前端生成客户端并构建 → 前端 npm test（61 项回归）
 ├─ .gitignore
 └─ README.md
 ```
@@ -110,7 +110,7 @@ npm run dev
 ```
 
 - 生成客户端：`npm run api:generate` 读取 `contracts/openapi.yaml`，输出到 `frontend/src/api/generated/`（目录已在 `.gitignore` 中忽略，禁止手改）；`dev` / `build` / `typecheck` / `test` 前会经 `pre*` 脚本自动执行。
-- 本地校验：`python tests/contract/check_openapi.py`、`python tests/contract/check_error_codes.py`、`python tests/contract/check_mapper_sql.py`、`python tests/contract/check_db_it_executed.py`（门控真库用例的执行断言，未设 `XILITAI_DB_IT=1` 时只列出发现的门控类）、`cd backend && mvn -B test`（229 项中本地执行 193 项；5 个门控真库测试类未设 `XILITAI_DB_IT=1` 时整类跳过，共 36 项）、`cd frontend && npm run build && npm test`（41 项）。后端单测为 JUnit 5 + Mockito（standalone MockMvc），不连数据库；其中 `ApplicationContextTest` 会真启动 Spring 上下文做装配自检（数据源指向不可达地址且 Hikari 延迟建池，因此仍不需要 MySQL）。DB 侧验证见下文「DB 侧验证通道」。
+- 本地校验：`python tests/contract/check_openapi.py`、`python tests/contract/check_error_codes.py`、`python tests/contract/check_mapper_sql.py`、`python tests/contract/check_db_it_executed.py`（门控真库用例的执行断言，未设 `XILITAI_DB_IT=1` 时只列出发现的门控类）、`cd backend && mvn -B test`（276 项中本地执行 238 项；6 个门控真库测试类未设 `XILITAI_DB_IT=1` 时整类跳过，共 38 项）、`cd frontend && npm run build && npm test`（61 项）。后端单测为 JUnit 5 + Mockito（standalone MockMvc），不连数据库；其中 `ApplicationContextTest` 会真启动 Spring 上下文做装配自检（数据源指向不可达地址且 Hikari 延迟建池，因此仍不需要 MySQL）。DB 侧验证见下文「DB 侧验证通道」。
 - 上下文装配自检（无数据库）：`backend/src/test/java/com/xilitai/persistence/ApplicationContextTest.java` 断言「每个 mapper XML 的 namespace 接口都必须注册为 bean」。它抓的是真实事故：`AnnotationDraftMapper` 当初漏标 `@Mapper`，而 `@MapperScan(annotationClass = Mapper.class)` 只登记带注解的接口，于是 `AnnotationDraftService` 注入失败、整个后端启动即崩——纯 Mockito 单测与静态 SQL 校验都照不出来。
 - 前端开发模式默认启用 MSW mock（`VITE_USE_MOCK` 未设为 `false` 时）；设置 `VITE_USE_MOCK=false` 后走 Vite `/api` 代理调用后端真实接口。
 - 认证当前为 JWT + mock token 双轨：正式登录签发 HS256 JWT（`jwt.secret` 至少 32 字节、`jwt.ttl-hours` 默认 8，连续 5 次登录失败锁定 15 分钟）；后端 `xilitai.auth.mock-token-enabled` 默认 `true` 时同时接受前端 MSW 签发的 `Bearer mock.<loginName>.<activeRole>.<ts>`（旧两段式仍兼容）。开发与 CI 用 `application.yml` 的默认值即可；**验收或对外部署用 `--spring.profiles.active=prod`**，该 profile 关闭 mock 通道且不给 `JWT_SECRET` / `DB_*` / `RAW_STORAGE_DIR` 兜底默认值（缺变量即启动失败）。生产 CORS 目前仅放行 `localhost:5173`（`common/web/WebConfig`），换域名部署需同步调整。
@@ -121,7 +121,7 @@ npm run dev
 ## 接口契约
 
 - 统一前缀 `/api/v1`；响应体 `{code, message, data}`（成功 `code=0`），分页 `data` 为 `PageVO`。
-- 当前契约规模：48 paths / 62 operations / 62 unique operationIds，错误码 52 个（`ErrorCode` 枚举，另有 `SUCCESS(0)`）；由 `tests/contract/check_openapi.py` 与 `tests/contract/check_error_codes.py` 校验。后端 `GET /health`（`HealthController`，认证白名单内）为运维探针，**不计入业务契约**，前端 MSW 亦按此返回。
+- 当前契约规模：50 paths / 64 operations / 64 unique operationIds，错误码 52 个（`ErrorCode` 枚举，另有 `SUCCESS(0)`）；由 `tests/contract/check_openapi.py` 与 `tests/contract/check_error_codes.py` 校验。后端 `GET /health`（`HealthController`，认证白名单内）为运维探针，**不计入业务契约**，前端 MSW 亦按此返回。
 - 错误码分段：`10xx` 认证（1001～1005）、`20xx` 任务/用户/班级（2001～2024）、`30xx` 标注（3001～3005）、`40xx` 裁定（4001～4002）、`50xx` 教学（5001～5010）、`90xx` 通用（9001～9006）；常量集中在 `ErrorCode`，前端文案表 `frontend/src/api/errorMessages.ts` 与之逐码一致。
 - 认证：`Authorization: Bearer <token>`；JWT（HS256）claims 为 `sub`（用户 ID 字符串）、`roles`（角色码列表）、`activeRole`（本次激活角色）、`iat` / `exp`；授权按激活角色与任务/班级范围判断。认证拦截器排除路径（白名单）由 `SecurityWebConfig` 配置为 `/auth/login`、`/health`、`/error`。
 - 分页 `page` / `size`；时间统一 ISO 8601。
@@ -152,7 +152,7 @@ npm run dev
 | M4 | W6 | UC-17～18 导出与统计；UC-19～23 教学闭环 | 导出含指南版本；科研/教学隔离验证；24 用例全部可演示 |
 | M5 | W7 | 全量回归与验收 | 黑盒 24 用例逐条过、单测 ≥70%、188 项基线回归、演示录屏 |
 
-当前仓库状态（2026-12-18）：契约 48 paths / 62 operations（info.version 1.0.0）；登录（JWT + mock 双轨，两条通道的激活角色语义已收口）、任务/用户/班级、文件解析、教学域 15 个端点（含跟进练习候选、派生草稿生成与草稿发布 `teach.publishDraft`）已落地；裁定域 `adjudication.compare` / `adjudication.decide` 已落地（PR #34），`adjudication.freeze`、导出与质量统计仍为契约占位（M3/M4）；标注域 13 个端点已接通（PR #44 的工作台、草稿持久化、提交/撤回、待裁定队列，加上 M2 补齐的 `GET /documents/review` 我负责的在办文书、`GET /documents/{docId}/segmentation-candidates` 统一切分候选、`POST /documents/{docId}/segmentation` 发布统一切分），前端标注工作台、待裁定队列与 `/adjudication/:docId` 统一切分确认页均已接通真实 API；开启关系轮 `AnnotationRoundService#openRelations` 仍在后端由 M3 裁定事务调用（命题轮冻结后）。A 侧 W5 任务状态机冻结联动入口 `TaskService#syncFrozenStatusByDocument(docId)` 已落地：C 冻结事务在写入 `res_freeze_snapshot`、置两轮 `is_final=1` 后于同一事务内调用，同一任务全部文书定稿后任务 ACTIVE→FROZEN，已 FROZEN 幂等返回 false，DRAFT/ARCHIVED 抛 TASK_STATUS_INVALID（不新增 REST 端点，不改 openapi/schema）；C 的 `adjudication.freeze` 冻结事务尚待接入。表中其余内容为里程碑计划口径。
+当前仓库状态（2026-12-19）：契约 50 paths / 64 operations（info.version 1.0.0）；登录（JWT + mock 双轨，两条通道的激活角色语义已收口）、任务/用户/班级、文件解析、教学域 16 个端点（含跟进练习候选、派生草稿生成与草稿发布 `teach.publishDraft`、从冻结文书派生标准答案草稿 `teach.createSampleFromFreeze`）已落地；裁定域 `adjudication.compare` / `adjudication.decide` / `adjudication.freezeProposition` / `adjudication.freeze` 已落地（M3）：冻结事务写 `res_freeze_snapshot`、置两轮 `is_final=1` 后在同一事务内调用 `TaskService#syncFrozenStatusByDocument(docId)`，同一任务全部文书定稿后任务 ACTIVE→FROZEN，冻结响应 `taskStatus=FROZEN`；I 关系全链路携带 `memberKeys`（契约、`res_adjudication.member_keys`、裁定校验、冻结形式化与前端多选）；裁定/冻结按任务标签快照校验标签合法性；关系轮冻结要求全部被分配标注员均已提交；允许 0 条最终关系冻结；`createStandardAnswer` 不跨域写教学表，标准答案由教师调用 `POST /teach/samples/from-freeze` 派生 DRAFT 样例后再 `teach.freezeSample` 固化。导出与质量统计仍为契约占位（M4）；标注域 13 个端点已接通，前端标注工作台、待裁定队列、`/adjudication/:docId` 裁定台均已接通真实 API；开启关系轮 `AnnotationRoundService#openRelations` 仍在后端由 M3 裁定事务调用（命题轮冻结后）。表中其余内容为里程碑计划口径。
 
 单个 UC 的完成定义：代码合入 `develop` + 单测绿 + 黑盒用例脚本留档 + openapi 与文档同步 + 备份成员评审通过。
 
@@ -162,11 +162,11 @@ npm run dev
 - 提交：`feat(UC-08): 命题标注保存`；PR 评审人固定为该 UC 的备份成员。
 - 节奏：每日 15 分钟站会；周三、周日晚集成窗合 `develop`，跑集成测试与冒烟；每个里程碑打 tag `M0`～`M5`。
 - 跟踪：每个 UC 一个 issue，状态为待开发/开发中/待评审/待验收/完成；阻塞超过一天升级给 A。
-- 环境：`backend/src/main/resources/db/schema.sql` + `seed.sql` 统一初始化；前端 dev 代理 `/api` → 8080；CI 跑契约校验（`check_openapi.py`、`check_error_codes.py`、`check_mapper_sql.py`）、后端 `mvn test`（含 `XILITAI_DB_IT=1` 的 DB 集成测试）、前端 `npm run api:generate` + `npm run build` + `npm test`（41 项标注域回归）。
+- 环境：`backend/src/main/resources/db/schema.sql` + `seed.sql` 统一初始化；前端 dev 代理 `/api` → 8080；CI 跑契约校验（`check_openapi.py`、`check_error_codes.py`、`check_mapper_sql.py`）、后端 `mvn test`（含 `XILITAI_DB_IT=1` 的 DB 集成测试）、前端 `npm run api:generate` + `npm run build` + `npm test`（61 项回归）。
 
 ## 测试与验收
 
-- 白盒：后端 JUnit 5 测试（`backend/src/test/`，35 个测试类 229 tests，覆盖认证/JWT、任务、解析、教学（含草稿发布）、标注校验、标注域真库闭环、任务冻结联动与上下文装配）、`tests/contract/` 契约/错误码/SQL 静态校验与前端标注域回归（`frontend/tests/annotation-m1.regression.ts` 22 项 + `frontend/tests/workbench-m2.regression.ts` 19 项，共 41 项，`npm test`）已落地；各成员本域单测覆盖 ≥70% 为 M5 验收目标。
+- 白盒：后端 JUnit 5 测试（`backend/src/test/`，39 个测试类 276 tests，覆盖认证/JWT、任务、解析、教学（含草稿发布与冻结快照派生）、标注校验、标注域真库闭环、裁定/冻结真库闭环（含冻结联动、I 关系、标签校验与全员提交）、任务冻结联动与上下文装配）、`tests/contract/` 契约/错误码/SQL 静态校验与前端回归（`frontend/tests/annotation-m1.regression.ts` 22 项 + `frontend/tests/workbench-m2.regression.ts` 19 项 + `frontend/tests/adjudication-m3.regression.ts` 20 项，共 61 项，`npm test`）已落地；各成员本域单测覆盖 ≥70% 为 M5 验收目标。
 - 黑盒：按 UC 主流程与分支写等价类/边界/判定表用例，随 PR 提交，共 24 条（`tests/e2e/` 当前仅占位，随里程碑补齐）。
 - 集成：B+C 标注→裁定交接、A+D 权限矩阵与科研/教学隔离、C+A 导出携带指南版本，结对脚本放 `tests/integration/`（当前仅占位，规划）。
 - 回归：D 维护 CDP 回归跑器（规划），按需求附录 C 反向索引逐 REQ 核对，M5 出验收报告与演示录屏。
@@ -177,9 +177,8 @@ npm run dev
 
 ## 文档
 
-- `docs/项目分工与对接说明_v2.1.docx`：项目分工与对接说明（与设计说明书共同作为唯一参考，2026-12-18）。
-- `docs/项目设计说明书_v1.8.docx`：项目设计说明书（表结构、接口、状态机与测试基线，2026-12-18）。
-- `contracts/openapi.yaml`：接口契约唯一事实源（48 paths / 62 operations）。
+- 项目分工与对接说明 v2.1、项目设计说明书 V1.8：由团队通过 Box 共享维护，不纳入仓库。
+- `contracts/openapi.yaml`：接口契约唯一事实源（50 paths / 64 operations）。
 - `docs/DESIGN.md`：视觉规范（天青浅蓝玻璃版）。
 - `docs/data-dictionary.md`：数据字典（与 `schema.sql` 同步，37 表 + 1 视图）。
 - `docs/decisions/`：决策记录（角色码、schema/契约对齐等）。
