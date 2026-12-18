@@ -511,6 +511,33 @@ function buildRound2ZeroConflict(v1: number, v2: number): MockRoundSnapshot {
           },
         ],
       },
+      {
+        itemKey: 'R3',
+        itemType: ComparisonItemVO.itemType.RELATION,
+        conflict: false,
+        forms: [
+          {
+            versionId: v1,
+            present: true,
+            text: null,
+            labelCode: null,
+            relationType: ComparisonFormVO.relationType.I,
+            subjectKey: null,
+            objectKey: null,
+            memberKeys: ['P1', 'P2'],
+          },
+          {
+            versionId: v2,
+            present: true,
+            text: null,
+            labelCode: null,
+            relationType: ComparisonFormVO.relationType.I,
+            subjectKey: null,
+            objectKey: null,
+            memberKeys: ['P1', 'P2'],
+          },
+        ],
+      },
     ],
     decisions: new Map(),
   };
@@ -717,6 +744,14 @@ function validateMockServerRequest(
     if (typeof d.objectKey === 'string' && d.objectKey.length > 32) {
       return { code: 9002, message: 'objectKey 长度不能超过 32', status: 400 };
     }
+    if (Array.isArray(d.memberKeys)) {
+      if (d.memberKeys.length > 100) {
+        return { code: 9002, message: 'memberKeys 数量过多', status: 400 };
+      }
+      if (d.memberKeys.some((k) => typeof k !== 'string' || k.length > 32)) {
+        return { code: 9002, message: 'memberKeys 长度不能超过 32', status: 400 };
+      }
+    }
     if (typeof d.comment === 'string' && d.comment.length > 500) {
       return { code: 9002, message: 'comment 长度不能超过 500', status: 400 };
     }
@@ -728,7 +763,10 @@ function validateMockServerRequest(
     roundItems.filter((i) => i.itemType === ComparisonItemVO.itemType.RELATION).map((i) => i.itemKey),
   );
   const seen = new Set<string>();
-  const planned = new Map<string, { type: string; from: string; to: string } | null>();
+  const planned = new Map<
+    string,
+    { type: string; from: string; to: string; members?: string[] } | null
+  >();
 
   for (const d of decisions) {
     if (seen.has(d.itemKey)) {
@@ -743,6 +781,7 @@ function validateMockServerRequest(
     let type: string | null = null;
     let from: string | null = null;
     let to: string | null = null;
+    let members: string[] | null = null;
 
     if (d.decision === AdjudicationDecisionItem.decision.SELECT_VERSION) {
       if (d.sourceVersionId == null) {
@@ -754,8 +793,15 @@ function validateMockServerRequest(
       }
       if (!isProp) {
         type = matched.relationType;
-        from = matched.subjectKey;
-        to = matched.objectKey;
+        if (type === 'I') {
+          members = (matched.memberKeys ?? [])
+            .map((k) => k.trim())
+            .filter((k) => k.length > 0)
+            .sort();
+        } else {
+          from = matched.subjectKey;
+          to = matched.objectKey;
+        }
       }
     } else if (d.decision === AdjudicationDecisionItem.decision.MERGE) {
       if (!d.mergedText || !d.mergedText.trim()) {
@@ -763,10 +809,26 @@ function validateMockServerRequest(
       }
       if (!isProp) {
         type = d.relationType ?? null;
-        from = d.subjectKey ?? null;
-        to = d.objectKey ?? null;
-        if (!type || !from?.trim() || !to?.trim()) {
-          return { code: 3004, message: `关系裁定需填写 relationType、subjectKey、objectKey：${d.itemKey}`, status: 400 };
+        if (!type) {
+          return { code: 9002, message: `关系裁定需填写 relationType：${d.itemKey}`, status: 400 };
+        }
+        if (type === 'I') {
+          if (d.subjectKey?.trim() || d.objectKey?.trim()) {
+            return { code: 9002, message: `I 关系不得填写 subjectKey/objectKey：${d.itemKey}`, status: 400 };
+          }
+          members = (d.memberKeys ?? [])
+            .map((k) => k.trim())
+            .filter((k) => k.length > 0)
+            .sort();
+        } else {
+          if (Array.isArray(d.memberKeys) && d.memberKeys.some((k) => k.trim().length > 0)) {
+            return { code: 9002, message: `非 I 关系不得填写成员：${d.itemKey}`, status: 400 };
+          }
+          from = d.subjectKey ?? null;
+          to = d.objectKey ?? null;
+          if (!from?.trim() || !to?.trim()) {
+            return { code: 9002, message: `关系裁定需填写 relationType、subjectKey、objectKey：${d.itemKey}`, status: 400 };
+          }
         }
       }
     } else if (d.decision === AdjudicationDecisionItem.decision.CREATE_NEW) {
@@ -779,10 +841,26 @@ function validateMockServerRequest(
         }
       } else {
         type = d.relationType ?? null;
-        from = d.subjectKey ?? null;
-        to = d.objectKey ?? null;
-        if (!type || !from?.trim() || !to?.trim()) {
-          return { code: 3004, message: `关系裁定需填写 relationType、subjectKey、objectKey：${d.itemKey}`, status: 400 };
+        if (!type) {
+          return { code: 9002, message: `关系裁定需填写 relationType：${d.itemKey}`, status: 400 };
+        }
+        if (type === 'I') {
+          if (d.subjectKey?.trim() || d.objectKey?.trim()) {
+            return { code: 9002, message: `I 关系不得填写 subjectKey/objectKey：${d.itemKey}`, status: 400 };
+          }
+          members = (d.memberKeys ?? [])
+            .map((k) => k.trim())
+            .filter((k) => k.length > 0)
+            .sort();
+        } else {
+          if (Array.isArray(d.memberKeys) && d.memberKeys.some((k) => k.trim().length > 0)) {
+            return { code: 9002, message: `非 I 关系不得填写成员：${d.itemKey}`, status: 400 };
+          }
+          from = d.subjectKey ?? null;
+          to = d.objectKey ?? null;
+          if (!from?.trim() || !to?.trim()) {
+            return { code: 9002, message: `关系裁定需填写 relationType、subjectKey、objectKey：${d.itemKey}`, status: 400 };
+          }
         }
       }
     } else if (d.decision === AdjudicationDecisionItem.decision.EXCLUDE) {
@@ -794,9 +872,27 @@ function validateMockServerRequest(
       return { code: 3004, message: `不支持的裁定结论：${String(d.decision)}`, status: 400 };
     }
 
-    if (!isProp && type !== null) {
+    if (!isProp && type === 'I') {
+      const rawMembers = members ?? [];
+      if (rawMembers.length < 2) {
+        return { code: 9002, message: `I 关系至少需要两个不同成员：${d.itemKey}`, status: 400 };
+      }
+      if (rawMembers.some((m) => !m.trim())) {
+        return { code: 9002, message: `I 关系成员键不能为空：${d.itemKey}`, status: 400 };
+      }
+      const canonicalMembers = Array.from(new Set(rawMembers.map((m) => m.trim()))).sort();
+      if (canonicalMembers.length !== rawMembers.length) {
+        return { code: 9002, message: `I 关系成员不能重复：${d.itemKey}`, status: 400 };
+      }
+      for (const member of canonicalMembers) {
+        if (propKeys.size > 0 && !propKeys.has(member) && !relKeys.has(member)) {
+          return { code: 3004, message: `关系成员不存在：${member}`, status: 400 };
+        }
+      }
+      planned.set(d.itemKey, { type: 'I', from: '', to: '', members: canonicalMembers });
+    } else if (!isProp && type !== null) {
       if (!from?.trim() || !to?.trim()) {
-        return { code: 3004, message: `关系端点不能为空：${d.itemKey}`, status: 400 };
+        return { code: 9002, message: `关系裁定需填写 relationType、subjectKey、objectKey：${d.itemKey}`, status: 400 };
       }
       if (from === to) {
         return { code: 3002, message: `关系不能自环：${d.itemKey}`, status: 400 };
@@ -812,7 +908,7 @@ function validateMockServerRequest(
   }
 
   if (!isProp) {
-    const effective = new Map<string, { type: string; from: string; to: string }>();
+    const effective = new Map<string, { type: string; from: string; to: string; members?: string[] }>();
     for (const [k, prev] of existingDecisions.entries()) {
       if (!itemByKey.has(k) || prev.decision === AdjudicationDecisionItem.decision.EXCLUDE) continue;
       if (prev.decision === AdjudicationDecisionItem.decision.SELECT_VERSION && prev.sourceVersionId != null) {
@@ -1169,7 +1265,7 @@ export const adjudicationHandlers = [
       propositionCount,
       relationCount,
       frozenAt: new Date().toISOString(),
-      taskStatus: FreezeVO.taskStatus.ACTIVE,
+      taskStatus: FreezeVO.taskStatus.FROZEN,
     };
     return ok(doc.frozen);
   }),

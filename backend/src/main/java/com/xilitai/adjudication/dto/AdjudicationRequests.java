@@ -40,6 +40,7 @@ public final class AdjudicationRequests {
      * @param relationType   关系轮必填（CREATE_NEW）
      * @param subjectKey     关系轮必填（CREATE_NEW），起点命题键
      * @param objectKey      关系轮必填（CREATE_NEW），终点命题键
+     * @param memberKeys     I 类关系成员键（至少两个、互不重复）；仅 I 类关系使用
      * @param comment        备注；EXCLUDE 时必填剔除原因
      */
     public record DecisionItem(
@@ -49,10 +50,18 @@ public final class AdjudicationRequests {
             @Size(max = 500) String mergedText,
             @Size(max = 8) String labelCode,
             RelationType relationType,
-            @Size(max = 32) String subjectKey,
-            @Size(max = 32) String objectKey,
-            @Size(max = 500) String comment) {
-    }
+             @Size(max = 32) String subjectKey,
+             @Size(max = 32) String objectKey,
+             @Size(max = 500) String comment,
+             List<@Size(max = 32) String> memberKeys) {
+
+         public DecisionItem(String itemKey, Decision decision, Long sourceVersionId, String mergedText,
+                             String labelCode, RelationType relationType, String subjectKey, String objectKey,
+                             String comment) {
+             this(itemKey, decision, sourceVersionId, mergedText, labelCode, relationType, subjectKey,
+                     objectKey, comment, null);
+         }
+     }
 
     /** 条目类型，对应裁定轮次：PROPOSITION=1、RELATION=2。 */
     public enum ItemType {

@@ -20,7 +20,8 @@ public record AssignmentVO(Long assignmentId, Long taskId, Long docId, Long assi
 
     public record ReviewAssignment(long taskId, long docId, String caseNo, String cause, long annotatorId) {}
 
-    public record Annotator(long assigneeId, long assignmentId) {}
+    public record Annotator(long assigneeId, long assignmentId, String assigneeName) {}
+
 
     public record Batch(Integer createdCount, List<AssignmentVO> assignments) {
     }

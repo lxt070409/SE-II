@@ -13,6 +13,8 @@ import {
   MAX_MERGED_TEXT_LENGTH,
   V12_ADJUDICATION_LABELS,
   isIncompleteIdentityForm,
+  isIdentityRelationType,
+  rawMemberKeys,
 } from '@/utils/adjudicationRules';
 
 const props = defineProps<{
@@ -80,10 +82,42 @@ const statusInfo = computed<{ label: string; cls: string }>(() => {
 
 function formatRelationForm(form: NormalizedComparisonForm): string {
   if (!form.present) return '（该版本未标注）';
-  if (isIncompleteIdentityForm(form)) {
-    return 'I（多成员同一关系 · 成员数据暂不可用）';
+  if (isIdentityRelationType(form.relationType)) {
+    if (isIncompleteIdentityForm(form)) {
+      return 'I（多成员同一关系 · 成员数据不完整）';
+    }
+    return `I(${rawMemberKeys(form.memberKeys).join(', ')})`;
   }
   return `${form.relationType ?? '?'}(${form.subjectKey ?? '?'} → ${form.objectKey ?? '?'})`;
+}
+
+const identityMemberKeys = computed<string[]>(() => rawMemberKeys(props.draft?.memberKeys));
+
+function toggleIdentityMember(key: string, checked: boolean): void {
+  const current = identityMemberKeys.value;
+  const next = checked
+    ? Array.from(new Set([...current, key]))
+    : current.filter((member) => member !== key);
+  emit('update-draft', { memberKeys: next });
+}
+
+function handleRelationTypeChange(rawType: string): void {
+  const relationType = rawType as AdjudicationRelationType;
+  if (isIdentityRelationType(relationType)) {
+    emit('update-draft', {
+      relationType,
+      memberKeys: props.draft?.memberKeys ?? [],
+      subjectKey: null,
+      objectKey: null,
+    });
+    return;
+  }
+  emit('update-draft', {
+    relationType,
+    memberKeys: undefined,
+    subjectKey: props.draft?.subjectKey ?? null,
+    objectKey: props.draft?.objectKey ?? null,
+  });
 }
 
 function decisionSummaryLabel(d: AdjudicationDecisionItem): string {
@@ -312,55 +346,77 @@ function handleDecisionSelectChange(rawVal: string): void {
               :value="draft.relationType ?? 'S'"
               :disabled="submitting"
               @change="
-                (e) =>
-                  emit('update-draft', {
-                    relationType: (e.target as HTMLSelectElement).value as AdjudicationRelationType,
-                  })
+                (e) => handleRelationTypeChange((e.target as HTMLSelectElement).value)
               "
             >
               <option v-for="rt in relationTypes" :key="rt" :value="rt">{{ rt }}</option>
             </select>
           </label>
 
-          <label class="dec-field">
-            <span>起点编号（必填）</span>
-            <input
-              type="text"
-              :list="`endpoints-${item.itemKey}`"
-              :disabled="submitting"
-              placeholder="例如 P1 或 R1"
-              :value="draft.subjectKey ?? ''"
-              @input="
-                (e) =>
-                  emit('update-draft', {
-                    subjectKey: (e.target as HTMLInputElement).value,
-                  })
-              "
-            />
-          </label>
+          <template v-if="isIdentityRelationType(draft.relationType)">
+            <div class="dec-field identity-members">
+              <span>成员编号（多选，至少两个不同成员）</span>
+              <div class="identity-member-list">
+                <label v-for="ep in endpointOptions" :key="ep.key" class="identity-member-option">
+                  <input
+                    type="checkbox"
+                    :disabled="submitting"
+                    :value="ep.key"
+                    :checked="identityMemberKeys.includes(ep.key)"
+                    @change="
+                      (e) => toggleIdentityMember(ep.key, (e.target as HTMLInputElement).checked)
+                    "
+                  />
+                  <span>{{ ep.key }}</span>
+                  <small>{{ ep.label }}</small>
+                </label>
+              </div>
+              <p v-if="identityMemberKeys.length < 2" class="identity-member-hint">
+                已选 {{ identityMemberKeys.length }} 个成员，请至少选择两个不同成员。
+              </p>
+            </div>
+          </template>
+          <template v-else>
+            <label class="dec-field">
+              <span>起点编号（必填）</span>
+              <input
+                type="text"
+                :list="`endpoints-${item.itemKey}`"
+                :disabled="submitting"
+                placeholder="例如 P1 或 R1"
+                :value="draft.subjectKey ?? ''"
+                @input="
+                  (e) =>
+                    emit('update-draft', {
+                      subjectKey: (e.target as HTMLInputElement).value,
+                    })
+                "
+              />
+            </label>
 
-          <label class="dec-field">
-            <span>终点编号（必填）</span>
-            <input
-              type="text"
-              :list="`endpoints-${item.itemKey}`"
-              :disabled="submitting"
-              placeholder="例如 P2 或 R2"
-              :value="draft.objectKey ?? ''"
-              @input="
-                (e) =>
-                  emit('update-draft', {
-                    objectKey: (e.target as HTMLInputElement).value,
-                  })
-              "
-            />
-          </label>
+            <label class="dec-field">
+              <span>终点编号（必填）</span>
+              <input
+                type="text"
+                :list="`endpoints-${item.itemKey}`"
+                :disabled="submitting"
+                placeholder="例如 P2 或 R2"
+                :value="draft.objectKey ?? ''"
+                @input="
+                  (e) =>
+                    emit('update-draft', {
+                      objectKey: (e.target as HTMLInputElement).value,
+                    })
+                "
+              />
+            </label>
 
-          <datalist :id="`endpoints-${item.itemKey}`">
-            <option v-for="ep in endpointOptions" :key="ep.key" :value="ep.key">
-              {{ ep.label }}
-            </option>
-          </datalist>
+            <datalist :id="`endpoints-${item.itemKey}`">
+              <option v-for="ep in endpointOptions" :key="ep.key" :value="ep.key">
+                {{ ep.label }}
+              </option>
+            </datalist>
+          </template>
         </div>
 
         <label class="dec-field">

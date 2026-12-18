@@ -434,6 +434,7 @@ CREATE TABLE IF NOT EXISTS res_adjudication (
   relation_type VARCHAR(2) NULL,
   subject_key VARCHAR(32) NULL,
   object_key VARCHAR(32) NULL,
+  member_keys VARCHAR(500) NULL COMMENT 'I 类关系成员键 JSON 数组',
   comment VARCHAR(500) NULL COMMENT '裁定说明',
   decided_by BIGINT NOT NULL,
   decided_at DATETIME(3) NOT NULL DEFAULT CURRENT_TIMESTAMP(3),

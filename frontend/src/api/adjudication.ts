@@ -60,6 +60,7 @@ export interface NormalizedComparisonForm {
   relationType: ComparisonFormVO.relationType | null;
   subjectKey: string | null;
   objectKey: string | null;
+  memberKeys?: string[];
 }
 
 export interface NormalizedComparisonItem {
@@ -181,6 +182,11 @@ function normalizeComparison(raw: ComparisonVO, fallbackDocId: number): Normaliz
       relationType: f.relationType ?? null,
       subjectKey: f.subjectKey ?? null,
       objectKey: f.objectKey ?? null,
+      memberKeys: Array.isArray(f.memberKeys)
+        ? f.memberKeys
+            .map((key) => String(key ?? '').trim())
+            .filter((key) => key.length > 0)
+        : [],
     })),
   }));
 

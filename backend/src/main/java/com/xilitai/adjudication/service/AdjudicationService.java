@@ -13,6 +13,7 @@ import com.xilitai.common.web.ErrorCode;
 import com.xilitai.task.mapper.DocumentMapper;
 import com.xilitai.task.model.DocumentRecord;
 import com.xilitai.task.service.AssignmentService;
+import com.xilitai.task.vo.AssignmentVO;
 import org.springframework.stereotype.Service;
 import org.springframework.transaction.annotation.Transactional;
 
@@ -55,7 +56,7 @@ public class AdjudicationService {
     /** 校验通过、待落库的一条结论。 */
     private record Plan(String itemKey, String decision, String sourceRef, String mergedText,
                         String labelCode, String relationType, String subjectKey, String objectKey,
-                        String comment) {
+                        List<String> memberKeys, String comment) {
     }
 
     /**
@@ -69,12 +70,14 @@ public class AdjudicationService {
             throw new BusinessException(ErrorCode.DOCUMENT_NOT_FOUND);
         }
         // 先锁文书行，再在锁内读取定稿状态：裁定写入与首轮/最终定稿共用同一把锁、同一锁序。
-        assignmentService.requireAnnotationDocument(doc.getTaskId(), docId, context.userId(), "ADJUDICATOR", true);
+        AssignmentVO.AnnotationDocument annotationDoc = assignmentService.requireAnnotationDocument(
+                doc.getTaskId(), docId, context.userId(), "ADJUDICATOR", true);
         if (adjudicationMapper.countFreeze(docId) > 0) {
             throw new BusinessException(ErrorCode.ADJUDICATION_STATUS_INVALID, "文书已定稿冻结，不可再裁定");
         }
 
         boolean proposition = request.itemType() == AdjudicationRequests.ItemType.PROPOSITION;
+        TaskLabelPolicy labelPolicy = proposition ? TaskLabelPolicy.fromSnapshot(annotationDoc.labelSnapshot()) : null;
         int round = proposition ? 1 : 2;
         if (request.expectedRound() != null && request.expectedRound().intValue() != round) {
             throw new BusinessException(ErrorCode.ADJUDICATION_STATUS_INVALID, "轮次已变化，请刷新后重试");
@@ -108,7 +111,8 @@ public class AdjudicationService {
             relationKeys.add(item.itemKey());
         }
 
-        List<Plan> plans = validate(proposition, request.decisions(), itemByKey, propositionKeys, relationKeys);
+        List<Plan> plans = validate(proposition, request.decisions(), itemByKey, propositionKeys, relationKeys,
+                labelPolicy);
 
         List<DecisionRow> existing = adjudicationMapper.listDecisions(docId, round, request.itemType().name());
         if (round == 2) {
@@ -119,7 +123,9 @@ public class AdjudicationService {
         for (Plan plan : plans) {
             adjudicationMapper.upsertDecision(docId, round, request.itemType().name(), plan.itemKey(),
                     plan.decision(), plan.sourceRef(), plan.mergedText(), plan.labelCode(),
-                    plan.relationType(), plan.subjectKey(), plan.objectKey(), plan.comment(), context.userId());
+                    plan.relationType(), plan.subjectKey(), plan.objectKey(),
+                    plan.memberKeys() == null ? null : RelationMembers.toJson(plan.memberKeys()),
+                    plan.comment(), context.userId());
         }
 
         Set<String> decidedKeys = new HashSet<>();
@@ -154,7 +160,8 @@ public class AdjudicationService {
 
     private List<Plan> validate(boolean proposition, List<DecisionItem> decisionItems,
                                 Map<String, ComparisonAligner.Item> itemByKey,
-                                Set<String> propositionKeys, Set<String> relationKeys) {
+                                Set<String> propositionKeys, Set<String> relationKeys,
+                                TaskLabelPolicy labelPolicy) {
         List<Plan> plans = new ArrayList<>();
         Set<String> seen = new HashSet<>();
         for (DecisionItem decisionItem : decisionItems) {
@@ -175,6 +182,7 @@ public class AdjudicationService {
             String relationType = null;
             String subjectKey = null;
             String objectKey = null;
+            List<String> memberKeys = null;
             String comment = decisionItem.comment();
 
             switch (decisionItem.decision()) {
@@ -202,6 +210,7 @@ public class AdjudicationService {
                         relationType = form.relationType();
                         subjectKey = form.subjectKey();
                         objectKey = form.objectKey();
+                        memberKeys = form.memberKeys();
                     }
                 }
                 case MERGE -> {
@@ -217,7 +226,7 @@ public class AdjudicationService {
                                 ? null : decisionItem.relationType().name();
                         subjectKey = decisionItem.subjectKey();
                         objectKey = decisionItem.objectKey();
-                        requireRelationShape(itemKey, relationType, subjectKey, objectKey);
+                        memberKeys = decisionItem.memberKeys();
                     }
                 }
                 case CREATE_NEW -> {
@@ -232,7 +241,7 @@ public class AdjudicationService {
                                 ? null : decisionItem.relationType().name();
                         subjectKey = decisionItem.subjectKey();
                         objectKey = decisionItem.objectKey();
-                        requireRelationShape(itemKey, relationType, subjectKey, objectKey);
+                        memberKeys = decisionItem.memberKeys();
                     }
                 }
                 case EXCLUDE -> {
@@ -246,28 +255,58 @@ public class AdjudicationService {
                         "不支持的裁定结论：" + decision);
             }
 
-            if (!proposition && relationType != null) {
-                validateRelationEndpoints(itemKey, relationType, subjectKey, objectKey,
-                        propositionKeys, relationKeys);
+            if (proposition && labelCode != null) {
+                labelCode = labelPolicy.normalizeFinalLabel(labelCode);
+            }
+            if (!proposition && !"EXCLUDE".equals(decision)) {
+                memberKeys = validateRelationDecision(itemKey, relationType, subjectKey, objectKey,
+                        memberKeys, propositionKeys, relationKeys);
             }
             plans.add(new Plan(itemKey, decision, sourceRef, mergedText, labelCode, relationType,
-                    subjectKey, objectKey, comment));
+                    subjectKey, objectKey, memberKeys, comment));
         }
         return plans;
     }
 
-    private void requireRelationShape(String itemKey, String relationType, String subjectKey, String objectKey) {
-        if (relationType == null || isBlank(subjectKey) || isBlank(objectKey)) {
-            throw new BusinessException(ErrorCode.ANNOTATION_SUBMISSION_INVALID,
-                    "关系裁定需填写 relationType、subjectKey、objectKey：" + itemKey);
+    /** 校验关系裁定形态，返回规范排序后的 I 类成员键；非 I 返回 null。 */
+    private List<String> validateRelationDecision(String itemKey, String relationType, String subjectKey,
+                                                  String objectKey, List<String> memberKeys,
+                                                  Set<String> propositionKeys, Set<String> relationKeys) {
+        if (isBlank(relationType)) {
+            throw validation("关系裁定需填写 relationType：" + itemKey);
         }
-    }
-
-    private void validateRelationEndpoints(String itemKey, String relationType, String subjectKey, String objectKey,
-                                           Set<String> propositionKeys, Set<String> relationKeys) {
+        if ("I".equalsIgnoreCase(relationType)) {
+            if (!isBlank(subjectKey) || !isBlank(objectKey)) {
+                throw validation("I 关系不得填写 subjectKey/objectKey：" + itemKey);
+            }
+            if (memberKeys == null || memberKeys.size() < 2) {
+                throw validation("I 关系至少需要两个不同成员：" + itemKey);
+            }
+            List<String> canonical = new ArrayList<>();
+            Set<String> unique = new HashSet<>();
+            for (String member : memberKeys) {
+                if (isBlank(member)) {
+                    throw validation("I 关系成员键不能为空：" + itemKey);
+                }
+                String trimmed = member.trim();
+                if (!unique.add(trimmed)) {
+                    throw validation("I 关系成员不能重复：" + itemKey);
+                }
+                canonical.add(trimmed);
+            }
+            for (String member : canonical) {
+                if (!propositionKeys.contains(member) && !relationKeys.contains(member)) {
+                    throw new BusinessException(ErrorCode.ANNOTATION_SUBMISSION_INVALID,
+                            "关系成员不存在：" + member);
+                }
+            }
+            return RelationMembers.canonical(canonical);
+        }
+        if (memberKeys != null && !memberKeys.isEmpty()) {
+            throw validation("非 I 关系不得填写成员：" + itemKey);
+        }
         if (isBlank(subjectKey) || isBlank(objectKey)) {
-            throw new BusinessException(ErrorCode.ANNOTATION_SUBMISSION_INVALID,
-                    "关系端点不能为空：" + itemKey);
+            throw validation("关系裁定需填写 relationType、subjectKey、objectKey：" + itemKey);
         }
         if (subjectKey.equals(objectKey)) {
             throw new BusinessException(ErrorCode.ANNOTATION_CYCLE, "关系不能自环：" + itemKey);
@@ -280,6 +319,11 @@ public class AdjudicationService {
             throw new BusinessException(ErrorCode.ANNOTATION_SUBMISSION_INVALID,
                     "关系终点不存在：" + objectKey);
         }
+        return null;
+    }
+
+    private static BusinessException validation(String message) {
+        return new BusinessException(ErrorCode.VALIDATION_ERROR, message);
     }
 
     // ------------------------------------------------------------------ 成环检测
