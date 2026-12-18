@@ -177,8 +177,7 @@ npm run dev
 
 ## 文档
 
-- `docs/项目分工与对接说明_v2.1.docx`：项目分工与对接说明（与设计说明书共同作为唯一参考，2026-12-18）。
-- `docs/项目设计说明书_v1.8.docx`：项目设计说明书（表结构、接口、状态机与测试基线，2026-12-18）。
+- 项目分工与对接说明 v2.1、项目设计说明书 V1.8：由团队通过 Box 共享维护，不纳入仓库。
 - `contracts/openapi.yaml`：接口契约唯一事实源（48 paths / 62 operations）。
 - `docs/DESIGN.md`：视觉规范（天青浅蓝玻璃版）。
 - `docs/data-dictionary.md`：数据字典（与 `schema.sql` 同步，37 表 + 1 视图）。
