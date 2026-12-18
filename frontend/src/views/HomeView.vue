@@ -41,8 +41,13 @@ const roleShortcuts = computed(() => {
       ] : []),
     ],
     ADJUDICATOR: [
-      { to: '/adjudication', label: '待裁定清单', tag: 'UC-12' },
-      { to: '/adjudication/101', label: '进入裁定工作区', tag: 'UC-13～16' },
+      { to: '/adjudication', label: '待裁定清单与统一切分', tag: 'UC-07 / UC-12' },
+      ...(import.meta.env.DEV && import.meta.env.VITE_USE_MOCK !== 'false' ? [
+        { to: '/adjudication/103?stage=segmentation', label: '统一切分确认 (Doc #103)', tag: 'UC-07' },
+        { to: '/adjudication/105?round=1', label: '命题轮裁定 (Doc #105 · 2/2)', tag: 'UC-13/14' },
+        { to: '/adjudication/102?round=2', label: '关系轮裁定 (Doc #102 · 2/3等待)', tag: 'UC-15' },
+        { to: '/adjudication/104?round=2', label: '零分歧样例 (Doc #104 · 2/2)', tag: 'UC-16' },
+      ] : []),
     ],
     TEACHER: [
       { to: '/teach/samples', label: '标准答案样例', tag: 'UC-19' },
