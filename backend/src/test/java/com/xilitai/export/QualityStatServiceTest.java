@@ -1,0 +1,220 @@
+package com.xilitai.export;
+
+import com.xilitai.adjudication.mapper.AdjudicationMapper;
+import com.xilitai.adjudication.mapper.AdjudicationMapper.SubmissionRow;
+import com.xilitai.adjudication.service.ComparisonAligner;
+import com.xilitai.adjudication.service.ComparisonService;
+import com.xilitai.adjudication.service.ComparisonService.AlignedRound;
+import com.xilitai.common.security.AuthUserContext;
+import com.xilitai.common.security.SecurityService;
+import com.xilitai.common.web.BusinessException;
+import com.xilitai.common.web.ErrorCode;
+import com.xilitai.export.mapper.ExportMapper;
+import com.xilitai.export.mapper.ExportMapper.FrozenDocRow;
+import com.xilitai.export.service.QualityStatService;
+import com.xilitai.export.vo.QualityStatItemVO;
+import com.xilitai.export.vo.QualityStatsVO;
+import org.junit.jupiter.api.BeforeEach;
+import org.junit.jupiter.api.Test;
+import org.junit.jupiter.api.extension.ExtendWith;
+import org.mockito.Mock;
+import org.mockito.junit.jupiter.MockitoExtension;
+
+import java.time.LocalDate;
+import java.time.LocalDateTime;
+import java.util.ArrayList;
+import java.util.List;
+
+import static org.assertj.core.api.Assertions.assertThat;
+import static org.assertj.core.api.Assertions.catchThrowableOfType;
+import static org.mockito.ArgumentMatchers.any;
+import static org.mockito.ArgumentMatchers.anyInt;
+import static org.mockito.ArgumentMatchers.anyList;
+import static org.mockito.ArgumentMatchers.eq;
+import static org.mockito.Mockito.lenient;
+import static org.mockito.Mockito.verify;
+import static org.mockito.Mockito.when;
+
+/** UC-18 标注质量统计行为测试（三维度、两位小数、小样本不可比）。 */
+@ExtendWith(MockitoExtension.class)
+class QualityStatServiceTest {
+
+    private static final AuthUserContext ADMIN = new AuthUserContext(1L, List.of("ADMIN"), "ADMIN");
+    private static final AuthUserContext ADJUDICATOR = new AuthUserContext(9L, List.of("ADJUDICATOR"), "ADJUDICATOR");
+    private static final LocalDateTime T = LocalDateTime.of(2026, 12, 20, 10, 0);
+
+    @Mock
+    private ExportMapper exportMapper;
+    @Mock
+    private AdjudicationMapper adjudicationMapper;
+    @Mock
+    private ComparisonService comparisonService;
+    @Mock
+    private SecurityService securityService;
+
+    private QualityStatService service;
+
+    @BeforeEach
+    void setUp() {
+        service = new QualityStatService(exportMapper, adjudicationMapper, comparisonService, securityService);
+        List<SubmissionRow> subs7 = subs(7L, 11L, 12L);
+        List<SubmissionRow> subs8 = subs(8L, 21L, 22L);
+        lenient().when(adjudicationMapper.listSubmissions(7L)).thenReturn(subs7);
+        lenient().when(adjudicationMapper.listSubmissions(8L)).thenReturn(subs8);
+        lenient().when(comparisonService.buildRound(anyInt(), anyList())).thenAnswer(inv -> {
+            int round = inv.getArgument(0);
+            List<SubmissionRow> rows = inv.getArgument(1);
+            long docId = rows.get(0).docId();
+            if (docId == 7L) {
+                return round == 1
+                        ? new AlignedRound(1, rows, List.of(), new ComparisonAligner.Aligned(items(6, 1, 71L, 72L), items(0, 0, null, null)))
+                        : new AlignedRound(2, rows, List.of(), new ComparisonAligner.Aligned(items(0, 0, null, null), items(5, 1, 73L, 74L)));
+            }
+            return round == 1
+                    ? new AlignedRound(1, rows, List.of(), new ComparisonAligner.Aligned(items(3, 0, 81L, 82L), items(0, 0, null, null)))
+                    : new AlignedRound(2, rows, List.of(), new ComparisonAligner.Aligned(items(0, 0, null, null), items(2, 0, 83L, 84L)));
+        });
+    }
+
+    @Test
+    void docDimensionReturnsAgreementPerDocument() {
+        when(exportMapper.listFrozenDocs(null, null, null, null)).thenReturn(List.of(doc7(), doc8()));
+
+        QualityStatsVO vo = service.stats(ADMIN, null, null, null, null);
+
+        assertThat(vo.dimension()).isEqualTo("TASK");
+        List<QualityStatItemVO> items = vo.items();
+        // dimension 缺省为 TASK：只有一个汇总项
+        assertThat(items).hasSize(1);
+        assertThat(items.get(0).docId()).isNull();
+
+        QualityStatsVO doc = service.stats(ADMIN, null, null, null, "DOC");
+        assertThat(doc.items()).hasSize(2);
+        QualityStatItemVO d7 = doc.items().get(0);
+        assertThat(d7.docId()).isEqualTo(7L);
+        assertThat(d7.propositionAgreement()).isEqualTo(0.83);
+        assertThat(d7.relationAgreement()).isEqualTo(0.8);
+        assertThat(d7.itemAgreement()).isEqualTo(0.82);
+        assertThat(d7.sampleSize()).isEqualTo(11);
+        assertThat(d7.comparable()).isTrue();
+        assertThat(d7.annotatorIds()).containsExactly(11L, 12L);
+
+        QualityStatItemVO d8 = doc.items().get(1);
+        assertThat(d8.sampleSize()).isEqualTo(5);
+        assertThat(d8.comparable()).isFalse();
+        assertThat(d8.propositionAgreement()).isNull();
+        assertThat(d8.relationAgreement()).isNull();
+        assertThat(d8.itemAgreement()).isNull();
+    }
+
+    @Test
+    void taskDimensionAggregatesCountsBeforeRatios() {
+        when(exportMapper.listFrozenDocs(null, null, null, null)).thenReturn(List.of(doc7(), doc8()));
+
+        QualityStatsVO vo = service.stats(ADMIN, null, null, null, "TASK");
+
+        assertThat(vo.items()).hasSize(1);
+        QualityStatItemVO item = vo.items().get(0);
+        // 8/9 与 6/7，不是两项一致率的平均
+        assertThat(item.propositionAgreement()).isEqualTo(0.89);
+        assertThat(item.relationAgreement()).isEqualTo(0.86);
+        assertThat(item.itemAgreement()).isEqualTo(0.88);
+        assertThat(item.sampleSize()).isEqualTo(16);
+        assertThat(item.comparable()).isTrue();
+        assertThat(item.annotatorIds()).containsExactly(11L, 12L, 21L, 22L);
+    }
+
+    @Test
+    void annotatorDimensionSplitsItemsPerAnnotator() {
+        when(exportMapper.listFrozenDocs(null, null, null, null)).thenReturn(List.of(doc7()));
+
+        QualityStatsVO vo = service.stats(ADMIN, null, null, null, "ANNOTATOR");
+
+        assertThat(vo.dimension()).isEqualTo("ANNOTATOR");
+        assertThat(vo.items()).hasSize(2);
+        assertThat(vo.items().get(0).annotatorIds()).containsExactly(11L);
+        assertThat(vo.items().get(1).annotatorIds()).containsExactly(12L);
+        assertThat(vo.items().get(0).sampleSize()).isEqualTo(11);
+        assertThat(vo.items().get(0).comparable()).isTrue();
+    }
+
+    @Test
+    void unspecifiedDimensionDefaultsToTaskAndPersistsSnapshotOnce() {
+        when(exportMapper.listFrozenDocs(null, null, null, null)).thenReturn(List.of(doc7()));
+        when(exportMapper.countQualityStat(7L)).thenReturn(0);
+
+        QualityStatsVO vo = service.stats(ADMIN, null, null, null, " ");
+
+        assertThat(vo.dimension()).isEqualTo("TASK");
+        verify(exportMapper).insertQualityStat(3L, 7L, 5, 6, 4, 5, 11);
+    }
+
+    @Test
+    void invalidDimensionAndDateRangeAreRejected() {
+        BusinessException dim = catchThrowableOfType(() -> service.stats(ADMIN, null, null, null, "CLASS"),
+                BusinessException.class);
+        assertThat(dim.getErrorCode()).isEqualTo(ErrorCode.VALIDATION_ERROR);
+
+        BusinessException range = catchThrowableOfType(() -> service.stats(ADMIN, null,
+                LocalDate.of(2026, 12, 22), LocalDate.of(2026, 12, 20), "DOC"), BusinessException.class);
+        assertThat(range.getErrorCode()).isEqualTo(ErrorCode.VALIDATION_ERROR);
+    }
+
+    @Test
+    void adjudicatorIsRestrictedToAssignedDocuments() {
+        when(exportMapper.listFrozenDocs(null, null, null, 9L)).thenReturn(List.of(doc7()));
+
+        QualityStatsVO vo = service.stats(ADJUDICATOR, null, null, null, "DOC");
+
+        verify(exportMapper).listFrozenDocs(eq(null), eq(null), eq(null), eq(9L));
+        assertThat(vo.items()).hasSize(1);
+    }
+
+    @Test
+    void dateRangeIsConvertedToHalfOpenInterval() {
+        when(exportMapper.listFrozenDocs(3L, LocalDate.of(2026, 12, 20).atStartOfDay(),
+                LocalDate.of(2026, 12, 22).plusDays(1).atStartOfDay(), null)).thenReturn(List.of());
+
+        QualityStatsVO vo = service.stats(ADMIN, 3L, LocalDate.of(2026, 12, 20), LocalDate.of(2026, 12, 22), "DOC");
+
+        assertThat(vo.items()).isEmpty();
+        assertThat(vo.from()).isEqualTo(LocalDate.of(2026, 12, 20));
+        assertThat(vo.to()).isEqualTo(LocalDate.of(2026, 12, 22));
+    }
+
+    // ------------------------------------------------------------------ fixtures
+
+    private static FrozenDocRow doc7() {
+        return new FrozenDocRow(7L, 3L, "TASK-20261201-01", "（2026）京01民终1234号", "v1", "GUIDE-2026.1", T);
+    }
+
+    private static FrozenDocRow doc8() {
+        return new FrozenDocRow(8L, 3L, "TASK-20261201-01", "（2026）京01民终1235号", "v1", "GUIDE-2026.1", T.plusHours(1));
+    }
+
+    private static List<SubmissionRow> subs(long docId, long a1, long a2) {
+        List<SubmissionRow> rows = new ArrayList<>();
+        rows.add(new SubmissionRow(docId * 10 + 1, 3L, docId, a1, "甲", "PROPOSITION", 1, "{}", T));
+        rows.add(new SubmissionRow(docId * 10 + 2, 3L, docId, a2, "乙", "PROPOSITION", 1, "{}", T));
+        rows.add(new SubmissionRow(docId * 10 + 3, 3L, docId, a1, "甲", "RELATION", 1, "{}", T));
+        rows.add(new SubmissionRow(docId * 10 + 4, 3L, docId, a2, "乙", "RELATION", 1, "{}", T));
+        return rows;
+    }
+
+    /** total 条对齐条目，其中 conflict 条为分歧条目。 */
+    private static List<ComparisonAligner.Item> items(int total, int conflict, Long a1, Long a2) {
+        List<ComparisonAligner.Item> items = new ArrayList<>();
+        for (int i = 0; i < total; i++) {
+            boolean isConflict = i < conflict;
+            List<ComparisonAligner.Form> forms = new ArrayList<>();
+            if (a1 != null) {
+                forms.add(new ComparisonAligner.Form(a1, true, isConflict ? "甲" : "同一", "SF",
+                        null, null, null, 0, 2));
+                forms.add(new ComparisonAligner.Form(a2, true, isConflict ? "乙" : "同一", "SF",
+                        null, null, null, 0, 2));
+            }
+            items.add(new ComparisonAligner.Item("K" + i, "PROPOSITION", isConflict, forms));
+        }
+        return items;
+    }
+}
