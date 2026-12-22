@@ -40,6 +40,16 @@
       AND file_name = #{fileName}
   </select>
 
+  <select id="countByFileName" resultType="int">
+    SELECT COUNT(*)
+    FROM res_export_log
+    WHERE file_name = #{fileName}
+  </select>
+
+  <select id="countTask" resultType="int">
+    SELECT COUNT(*) FROM res_task WHERE task_id = #{taskId}
+  </select>
+
   <select id="countFreeze" resultType="int">
     SELECT COUNT(*)
     FROM res_freeze_snapshot
@@ -76,6 +86,13 @@
                     AND a.assignment_role = 'ADJUDICATOR'
                     AND a.status = 'ACTIVE')
     </if>
+    <if test="annotatorId != null">
+      AND EXISTS (SELECT 1 FROM res_assignment a
+                  WHERE a.doc_id = f.doc_id
+                    AND a.assignee_id = #{annotatorId}
+                    AND a.assignment_role = 'ANNOTATOR'
+                    AND a.status = 'ACTIVE')
+    </if>
     ORDER BY f.frozen_at, d.doc_id
   </select>
 
@@ -90,5 +107,73 @@
     SELECT COUNT(*)
     FROM res_quality_stat
     WHERE doc_id = #{docId}
+  </select>
+
+  <insert id="insertExportPart" useGeneratedKeys="true" keyProperty="partId" keyColumn="part_id">
+    INSERT INTO res_export_part (export_id, part_no, file_name, file_path, file_size, sha256, created_at)
+    VALUES (#{exportId}, #{partNo}, #{fileName}, #{filePath}, #{fileSize}, #{sha256}, CURRENT_TIMESTAMP(3))
+  </insert>
+
+  <select id="listParts" resultType="com.xilitai.export.mapper.ExportMapper$ExportPartRow">
+    SELECT part_id, export_id, part_no, file_name, file_path, file_size, sha256
+    FROM res_export_part
+    WHERE export_id = #{exportId}
+    ORDER BY part_no
+  </select>
+
+  <select id="findPart" resultType="com.xilitai.export.mapper.ExportMapper$ExportPartRow">
+    SELECT part_id, export_id, part_no, file_name, file_path, file_size, sha256
+    FROM res_export_part
+    WHERE export_id = #{exportId} AND part_no = #{partNo}
+  </select>
+
+  <insert id="insertQualityReport" useGeneratedKeys="true" keyProperty="reportId" keyColumn="report_id">
+    INSERT INTO res_quality_report
+      (dimension, task_id, from_date, to_date, annotator_id, stat_time, frozen_doc_count,
+       completely_consistent_doc_count, metric_snapshot, generated_by, created_at)
+    VALUES
+      (#{dimension}, #{taskId}, #{fromDate}, #{toDate}, #{annotatorId}, #{statTime}, #{frozenDocCount},
+       #{completelyConsistentDocCount}, #{metricSnapshot}, #{generatedBy}, CURRENT_TIMESTAMP(3))
+  </insert>
+
+  <select id="findQualityReport" resultType="com.xilitai.export.mapper.ExportMapper$QualityReportRow">
+    SELECT report_id, dimension, task_id, from_date, to_date, annotator_id, stat_time,
+           frozen_doc_count, completely_consistent_doc_count, metric_snapshot, generated_by
+    FROM res_quality_report
+    WHERE report_id = #{reportId}
+  </select>
+
+  <sql id="qualityReportWhere">
+    WHERE 1 = 1
+    <if test="taskId != null">
+      AND task_id = #{taskId}
+    </if>
+    <if test="fromAt != null">
+      AND stat_time &gt;= #{fromAt}
+    </if>
+    <if test="toAt != null">
+      AND stat_time &lt; #{toAt}
+    </if>
+    <if test="dimension != null">
+      AND dimension = #{dimension}
+    </if>
+    <if test="annotatorId != null">
+      AND annotator_id = #{annotatorId}
+    </if>
+  </sql>
+
+  <select id="listQualityReports" resultType="com.xilitai.export.mapper.ExportMapper$QualityReportRow">
+    SELECT report_id, dimension, task_id, from_date, to_date, annotator_id, stat_time,
+           frozen_doc_count, completely_consistent_doc_count, metric_snapshot, generated_by
+    FROM res_quality_report
+    <include refid="qualityReportWhere"/>
+    ORDER BY stat_time DESC, report_id DESC
+    LIMIT #{limit} OFFSET #{offset}
+  </select>
+
+  <select id="countQualityReports" resultType="long">
+    SELECT COUNT(*)
+    FROM res_quality_report
+    <include refid="qualityReportWhere"/>
   </select>
 </mapper>

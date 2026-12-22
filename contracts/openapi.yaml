@@ -3,10 +3,10 @@ info:
   title: 法律论证标注与教学支持系统 API
   version: 1.0.0
   description: |
-    v1.0.0 契约：A 任务/用户/班级域 25 个、B 标注域 13 个（含待裁定清单）、C 裁定与成果域 7 个（导出与统计待 M4 实现）、
-    D 认证 3 个与教学域 16 个（含 teach.createSampleFromFreeze）。
+    v1.0.0 契约：A 任务/用户/班级域 25 个、B 标注域 13 个（含待裁定清单）、C 裁定与成果域 13 个（裁定 4、导出 6、质量统计 3）、
+    D 认证 3 个与教学域 18 个（含 teach.createSampleFromFreeze、冻结文书列表/预览）。
     统一前缀 /api/v1；成功 code=0；错误码分段 10xx 认证、20xx 任务、30xx 标注、40xx 裁定、50xx 教学、90xx 通用。
-    端点总数 64（50 paths），由 tests/contract/check_openapi.py 校验；后端 `GET /health` 为运维探针，不计入业务契约。
+    端点总数 72（58 paths），由 tests/contract/check_openapi.py 校验；后端 `GET /health` 为运维探针，不计入业务契约。
     契约唯一事实源为本文件，generated 目录只由生成命令写入。
 servers:
   - url: /api/v1
@@ -1348,7 +1348,7 @@ paths:
     post:
       tags: [Export]
       summary: 创建导出任务
-      description: 六种格式可多选；任务异步入队，先返回 PENDING，再轮询导出记录
+      description: 六种格式可多选（不允许重复）；单文书导出同步渲染并返回 DONE，导出前用 export.scopeSummary 获取范围计数；批量导出请使用 export.createBatch
       operationId: export.create
       x-owner: C
       x-uc: UC-17
@@ -1367,6 +1367,83 @@ paths:
             application/json:
               schema:
                 $ref: "#/components/schemas/ExportTaskResponse"
+        '400':
+          $ref: "#/components/responses/BadRequest"
+        '401':
+          $ref: "#/components/responses/Unauthorized"
+        '403':
+          $ref: "#/components/responses/Forbidden"
+        '404':
+          $ref: "#/components/responses/NotFound"
+        '409':
+          $ref: "#/components/responses/Conflict"
+        '500':
+          $ref: "#/components/responses/ServerError"
+  /exports/batch:
+    post:
+      tags: [Export]
+      summary: 创建批量导出任务（任务批量 / 统计报表）
+      description: scope=TASK 时 taskId 必填，导出该任务全部已冻结文书并打包 ZIP（单包超过 500MB 时切分为多个分片，下载用 export.downloadPart）；scope=STAT 时仅支持 XLSX/JSON/ZIP，可指定 taskId/from/to/dimension/annotatorId 或 reportId 导出统计报表；同步完成返回 DONE，超过阈值时返回 PENDING 后轮询 export.get
+      operationId: export.createBatch
+      x-owner: C
+      x-uc: UC-17
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: "#/components/schemas/ExportBatchRequest"
+      responses:
+        '200':
+          description: 成功
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/ExportTaskResponse"
+        '400':
+          $ref: "#/components/responses/BadRequest"
+        '401':
+          $ref: "#/components/responses/Unauthorized"
+        '403':
+          $ref: "#/components/responses/Forbidden"
+        '404':
+          $ref: "#/components/responses/NotFound"
+        '409':
+          $ref: "#/components/responses/Conflict"
+        '500':
+          $ref: "#/components/responses/ServerError"
+  /exports/scope-summary:
+    get:
+      tags: [Export]
+      summary: 导出前范围计数
+      description: 按 docId（单文书）或 taskId/from/to（已冻结文书范围）返回文书数、命题数、关系数、总计数与指南版本；docId 与 taskId 同时提供或都未提供返回 400/9002
+      operationId: export.scopeSummary
+      x-owner: C
+      x-uc: UC-17
+      parameters:
+      - name: docId
+        in: query
+        required: false
+        schema: {type: integer, format: int64}
+      - name: taskId
+        in: query
+        required: false
+        schema: {type: integer, format: int64}
+      - name: from
+        in: query
+        required: false
+        schema: {type: string, format: date}
+      - name: to
+        in: query
+        required: false
+        schema: {type: string, format: date}
+      responses:
+        '200':
+          description: 成功
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/ExportScopeSummaryResponse"
         '400':
           $ref: "#/components/responses/BadRequest"
         '401':
@@ -1412,7 +1489,7 @@ paths:
     get:
       tags: [Export]
       summary: 下载导出文件
-      description: 返回导出产物字节流。仅 status=DONE 的导出可下载；需携带 Bearer 令牌，不提供匿名下载链接。文件名以 Content-Disposition 的 filename* 给出。
+      description: 返回导出产物字节流。仅 status=DONE 且未分片（或分片数为 1）的导出可下载；需携带 Bearer 令牌，不提供匿名下载链接。文件名以 Content-Disposition 的 filename* 给出。
       operationId: export.download
       x-owner: C
       x-uc: UC-17
@@ -1440,11 +1517,47 @@ paths:
           $ref: "#/components/responses/Conflict"
         '500':
           $ref: "#/components/responses/ServerError"
+  /exports/{exportId}/parts/{partNo}:
+    get:
+      tags: [Export]
+      summary: 下载批量导出分片
+      description: 批量导出单个 ZIP 超过 500MB 时的分片下载；需 status=DONE 且 partNo 存在；需携带 Bearer 令牌，文件名以 Content-Disposition 的 filename* 给出
+      operationId: export.downloadPart
+      x-owner: C
+      x-uc: UC-17
+      parameters:
+      - $ref: "#/components/parameters/ExportId"
+      - name: partNo
+        in: path
+        required: true
+        schema: {type: integer, minimum: 1}
+      responses:
+        '200':
+          description: 分片文件字节流
+          headers:
+            Content-Disposition:
+              description: "attachment; filename*=UTF-8''<URL 编码后的文件名>"
+              schema: {type: string}
+          content:
+            application/octet-stream:
+              schema: {type: string, format: binary}
+        '400':
+          $ref: "#/components/responses/BadRequest"
+        '401':
+          $ref: "#/components/responses/Unauthorized"
+        '403':
+          $ref: "#/components/responses/Forbidden"
+        '404':
+          $ref: "#/components/responses/NotFound"
+        '409':
+          $ref: "#/components/responses/Conflict"
+        '500':
+          $ref: "#/components/responses/ServerError"
   /quality/stats:
     get:
       tags: [Quality]
       summary: 标注质量统计
-      description: 一致率等于匹配项数除以统一文本总项数，保留两位小数；样本量小于 10 时不展示百分比
+      description: 一致率等于匹配项数除以统一文本总项数，保留两位小数；样本量低于阈值（配置项，默认 5）时仍返回数值但 comparable=false 由界面提示样本不足；每次调用增量重算并归档为历史报表（返回 reportId），历史报表不被覆盖；仅统计科研侧已冻结文书，排除教学数据；ADJUDICATOR 仅可见其作为裁定责任人的文书
       operationId: quality.stats
       x-owner: C
       x-uc: UC-18
@@ -1466,6 +1579,99 @@ paths:
         required: false
         description: 统计维度，缺省 TASK
         schema: {type: string, enum: [DOC, TASK, ANNOTATOR], default: TASK}
+      - name: annotatorId
+        in: query
+        required: false
+        description: 按标注员过滤
+        schema: {type: integer, format: int64}
+      responses:
+        '200':
+          description: 成功
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/QualityStatsResponse"
+        '400':
+          $ref: "#/components/responses/BadRequest"
+        '401':
+          $ref: "#/components/responses/Unauthorized"
+        '403':
+          $ref: "#/components/responses/Forbidden"
+        '404':
+          $ref: "#/components/responses/NotFound"
+        '409':
+          $ref: "#/components/responses/Conflict"
+        '500':
+          $ref: "#/components/responses/ServerError"
+  /quality/reports:
+    get:
+      tags: [Quality]
+      summary: 历史统计报表列表
+      description: 分页查询已归档的只读历史统计报表，按生成时点倒序；筛选条件与 quality.stats 一致
+      operationId: quality.listReports
+      x-owner: C
+      x-uc: UC-18
+      parameters:
+      - name: taskId
+        in: query
+        required: false
+        schema: {type: integer, format: int64}
+      - name: from
+        in: query
+        required: false
+        schema: {type: string, format: date}
+      - name: to
+        in: query
+        required: false
+        schema: {type: string, format: date}
+      - name: dimension
+        in: query
+        required: false
+        schema: {type: string, enum: [DOC, TASK, ANNOTATOR]}
+      - name: annotatorId
+        in: query
+        required: false
+        schema: {type: integer, format: int64}
+      - name: page
+        in: query
+        required: false
+        schema: {type: integer, minimum: 1, default: 1}
+      - name: size
+        in: query
+        required: false
+        schema: {type: integer, minimum: 1, maximum: 100, default: 20}
+      responses:
+        '200':
+          description: 成功
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/QualityReportPageResponse"
+        '400':
+          $ref: "#/components/responses/BadRequest"
+        '401':
+          $ref: "#/components/responses/Unauthorized"
+        '403':
+          $ref: "#/components/responses/Forbidden"
+        '404':
+          $ref: "#/components/responses/NotFound"
+        '409':
+          $ref: "#/components/responses/Conflict"
+        '500':
+          $ref: "#/components/responses/ServerError"
+  /quality/reports/{reportId}:
+    get:
+      tags: [Quality]
+      summary: 历史统计报表快照
+      description: 只读返回历史报表归档时的完整统计快照（与 quality.stats 返回结构相同），不受后续数据变化影响；ADJUDICATOR 越权访问返回 403，不存在返回 404
+      operationId: quality.getReport
+      x-owner: C
+      x-uc: UC-18
+      parameters:
+      - name: reportId
+        in: path
+        required: true
+        schema: {type: integer, format: int64}
       responses:
         '200':
           description: 成功
@@ -3386,10 +3592,10 @@ components:
           maxItems: 6
           description: 可多选；ZIP 为打包全量
           items: {type: string, enum: [JSON, XLSX, SVG, PNG, JPG, ZIP]}
-        scope: {type: string, enum: [DOCUMENT, TASK, STAT], default: DOCUMENT, description: 导出留痕范围，对应 res_export_log.scope；DOCUMENT 单文书 / TASK 任务批量 / STAT 统计报表}
+        scope: {type: string, enum: [DOCUMENT, TASK, STAT], default: DOCUMENT, description: 导出留痕范围，对应 res_export_log.scope；本端点仅支持 DOCUMENT（单文书），批量导出请使用 export.createBatch（scope=TASK/STAT）}
         fileName: {type: string, maxLength: 200, nullable: true, description: 缺省取原文书名，重名自动加序号}
-        includeRelationDiagram: {type: boolean, default: true}
-        guideVersion: {type: string, maxLength: 32, nullable: true, description: 缺省取任务绑定的指南版本}
+        includeRelationDiagram: {type: boolean, default: true, description: 是否在显式 SVG/PNG/JPG 或 ZIP 中包含关系图；false 时显式图示格式返回占位说明，不生成关系图}
+        guideVersion: {type: string, maxLength: 32, nullable: true, description: 缺省取任务绑定的指南版本；如提供必须与冻结快照的指南版本一致，不一致返回 400／9002}
     ExportTaskResponse:
       type: object
       required: [code, message]
@@ -3402,10 +3608,57 @@ components:
       properties:
         exportId: {type: integer, format: int64}
         docId: {type: integer, format: int64}
+        taskId: {type: integer, format: int64, nullable: true}
+        scope: {type: string, enum: [DOCUMENT, TASK, STAT]}
         status: {type: string, enum: [PENDING, RUNNING, DONE, FAILED]}
         formats: {type: array, items: {type: string, enum: [JSON, XLSX, SVG, PNG, JPG, ZIP]}}
         fileName: {type: string}
         requestedAt: {type: string, format: date-time}
+    ExportBatchRequest:
+      type: object
+      required: [formats]
+      properties:
+        formats:
+          type: array
+          minItems: 1
+          maxItems: 6
+          description: TASK 支持六种格式；STAT 仅支持 XLSX/JSON/ZIP
+          items: {type: string, enum: [JSON, XLSX, SVG, PNG, JPG, ZIP]}
+        scope: {type: string, enum: [TASK, STAT], description: 批量导出范围；TASK 任务批量 / STAT 统计报表}
+        taskId: {type: integer, format: int64, nullable: true, description: TASK 必填；STAT 可选用于筛选任务}
+        from: {type: string, format: date, nullable: true, description: STAT 按冻结时间筛选起始（含）}
+        to: {type: string, format: date, nullable: true, description: STAT 按冻结时间筛选截止（含）}
+        dimension: {type: string, enum: [DOC, TASK, ANNOTATOR], nullable: true, description: STAT 维度，缺省 TASK}
+        annotatorId: {type: integer, format: int64, nullable: true, description: STAT 按标注员过滤}
+        reportId: {type: integer, format: int64, nullable: true, description: STAT 直接导出指定的已归档历史报表，提供时忽略其他统计筛选}
+        fileName: {type: string, maxLength: 200, nullable: true}
+        includeRelationDiagram: {type: boolean, default: true}
+        guideVersion: {type: string, maxLength: 32, nullable: true}
+    ExportScopeSummaryResponse:
+      type: object
+      required: [code, message]
+      properties:
+        code: {type: integer, format: int32, example: 0}
+        message: {type: string, example: 成功}
+        data: {$ref: "#/components/schemas/ExportScopeSummaryVO"}
+    ExportScopeSummaryVO:
+      type: object
+      properties:
+        taskId: {type: integer, format: int64, nullable: true}
+        docId: {type: integer, format: int64, nullable: true}
+        docCount: {type: integer, format: int32}
+        propositionCount: {type: integer, format: int32}
+        relationCount: {type: integer, format: int32}
+        totalCount: {type: integer, format: int32, description: 命题数与关系数之和}
+        guideVersion: {type: string, nullable: true}
+    ExportPartVO:
+      type: object
+      properties:
+        partNo: {type: integer, format: int32}
+        fileName: {type: string}
+        fileSize: {type: integer, format: int64, nullable: true}
+        sha256: {type: string, nullable: true}
+        fileUrl: {type: string, nullable: true, description: 分片下载地址（需携带 Bearer 令牌）}
     ExportRecordResponse:
       type: object
       required: [code, message]
@@ -3418,6 +3671,8 @@ components:
       properties:
         exportId: {type: integer, format: int64}
         docId: {type: integer, format: int64}
+        taskId: {type: integer, format: int64, nullable: true}
+        scope: {type: string, enum: [DOCUMENT, TASK, STAT]}
         status: {type: string, enum: [PENDING, RUNNING, DONE, FAILED]}
         formats: {type: array, items: {type: string, enum: [JSON, XLSX, SVG, PNG, JPG, ZIP]}}
         fileName: {type: string}
@@ -3427,6 +3682,7 @@ components:
         failureReason: {type: string, nullable: true}
         exportedAt: {type: string, format: date-time}
         expiresAt: {type: string, format: date-time, nullable: true}
+        parts: {type: array, items: {$ref: "#/components/schemas/ExportPartVO"}, description: 批量导出分片列表；未分片时为空数组}
     QualityStatsResponse:
       type: object
       required: [code, message]
@@ -3441,18 +3697,60 @@ components:
         taskId: {type: integer, format: int64, nullable: true}
         from: {type: string, format: date, nullable: true}
         to: {type: string, format: date, nullable: true}
+        annotatorId: {type: integer, format: int64, nullable: true}
         computedAt: {type: string, format: date-time}
         items: {type: array, items: {$ref: "#/components/schemas/QualityStatItemVO"}}
+        frozenDocCount: {type: integer, format: int32, description: 本次统计范围内参与统计的已冻结文书数}
+        completelyConsistentDocCount: {type: integer, format: int32, description: 命题与关系全部版本完全一致的文书数（口径见 UC-18）}
+        reportId: {type: integer, format: int64, nullable: true, description: 本次统计归档生成的 res_quality_report 主键；归档失败时为 null}
+        comparableThreshold: {type: integer, format: int32, description: 当前生效的样本量可比阈值（默认 5）}
     QualityStatItemVO:
       type: object
       properties:
         docId: {type: integer, format: int64, nullable: true}
         annotatorIds: {type: array, items: {type: integer, format: int64}}
-        propositionAgreement: {type: number, format: double, nullable: true, description: 0~1 两位小数；样本不足时为 null}
+        propositionAgreement: {type: number, format: double, nullable: true, description: 0~1 两位小数；样本不足时仍返回数值，由 comparable=false 提示参考性有限}
         relationAgreement: {type: number, format: double, nullable: true}
         itemAgreement: {type: number, format: double, nullable: true, description: 命题与关系合并口径}
         sampleSize: {type: integer, format: int32, description: 参与统计的条目总数}
-        comparable: {type: boolean, description: 样本量不少于 10 时为 true，否则不展示百分比}
+        comparable: {type: boolean, description: 样本量不少于配置阈值（默认 5）时为 true，否则为 false 供界面提示样本不足}
+        submittedVersionCount: {type: integer, format: int32, description: 参与统计的已提交版本数（命题轮版本数 + 关系轮版本数）}
+        completelyConsistent: {type: boolean, nullable: true, description: 该文书全部标注版本在命题与关系上均无分歧时为 true}
+        adjudicationStatus: {type: string, nullable: true, description: 裁定状态（当前统计对象均为已冻结文书，值为 FROZEN）}
+        conflictByLabel: {type: object, additionalProperties: {type: integer, format: int32}, nullable: true, description: 命题分歧分布（按一级标签聚合）}
+        conflictByRelationType: {type: object, additionalProperties: {type: integer, format: int32}, nullable: true, description: 关系分歧分布（按关系类型聚合）}
+        annotationCount: {type: integer, format: int32, nullable: true, description: ANNOTATOR 维度：该标注员提交的参与统计条目数}
+        adoptedCount: {type: integer, format: int32, nullable: true, description: ANNOTATOR 维度：其提交被最终采纳的条目数}
+        adoptionRate: {type: number, format: double, nullable: true, description: ANNOTATOR 维度：采纳率（0~1，两位小数）}
+        adjudicationCompletionRate: {type: number, format: double, nullable: true, description: 裁定完成率：已落库裁定的分歧条目数 / 分歧条目总数；无分歧时为 1}
+        averageProcessingMinutes: {type: number, format: double, nullable: true, description: 平均处理耗时（分钟）：最早提交时间到文书冻结时间}
+    QualityReportVO:
+      type: object
+      properties:
+        reportId: {type: integer, format: int64}
+        dimension: {type: string, enum: [DOC, TASK, ANNOTATOR]}
+        taskId: {type: integer, format: int64, nullable: true}
+        from: {type: string, format: date, nullable: true}
+        to: {type: string, format: date, nullable: true}
+        annotatorId: {type: integer, format: int64, nullable: true}
+        statTime: {type: string, format: date-time}
+        frozenDocCount: {type: integer, format: int32}
+        completelyConsistentDocCount: {type: integer, format: int32}
+        generatedBy: {type: integer, format: int64, nullable: true}
+    QualityReportPage:
+      type: object
+      properties:
+        items: {type: array, items: {$ref: "#/components/schemas/QualityReportVO"}}
+        total: {type: integer, format: int64}
+        page: {type: integer}
+        size: {type: integer}
+    QualityReportPageResponse:
+      type: object
+      required: [code, message]
+      properties:
+        code: {type: integer, format: int32, example: 0}
+        message: {type: string, example: 成功}
+        data: {$ref: "#/components/schemas/QualityReportPage"}
     # ===================== D 域：教学（UC-19 ~ UC-23） =====================
     SampleCreateRequest:
       type: object

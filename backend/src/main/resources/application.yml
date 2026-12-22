@@ -53,3 +53,9 @@ xilitai:
   storage:
     raw-dir: ${RAW_STORAGE_DIR:./data/uploads}
     export-dir: ${EXPORT_STORAGE_DIR:./data/exports}
+  export:
+    # 超过该文书数的批量导出走后台异步打包，接口先返回 PENDING
+    sync-threshold: ${EXPORT_SYNC_THRESHOLD:50}
+  quality:
+    # 统计样本量阈值：低于该值仍返回数值，但 comparable=false
+    sample-threshold: ${QUALITY_SAMPLE_THRESHOLD:5}

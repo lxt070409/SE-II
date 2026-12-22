@@ -43,7 +43,7 @@ import static org.assertj.core.api.Assertions.assertThat;
 class ResearchTeachingIsolationIT {
 
     /** 各域表数量（与 README 数据归属 / schema.sql 对齐）。 */
-    private static final int RES_TABLE_COUNT = 20;
+    private static final int RES_TABLE_COUNT = 22;
     private static final int TCH_TABLE_COUNT = 13;
     private static final int SYS_TABLE_COUNT = 4;
 

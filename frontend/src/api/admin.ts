@@ -332,7 +332,9 @@ export interface ExportCreatePayload {
 
 export interface ExportTaskVO {
   exportId: number;
-  docId?: number;
+  docId?: number | null;
+  taskId?: number | null;
+  scope?: ExportScope;
   status?: ExportStatus;
   formats?: ExportFormat[];
   fileName?: string | null;
@@ -342,6 +344,8 @@ export interface ExportTaskVO {
 export interface ExportRecordVO {
   exportId?: number;
   docId?: number | null;
+  taskId?: number | null;
+  scope?: ExportScope;
   status?: ExportStatus;
   formats?: ExportFormat[];
   fileName?: string | null;
@@ -351,6 +355,39 @@ export interface ExportRecordVO {
   failureReason?: string | null;
   exportedAt?: string | null;
   expiresAt?: string | null;
+  parts?: ExportPartVO[];
+}
+
+export interface ExportPartVO {
+  partNo: number;
+  fileName?: string;
+  fileSize?: number | null;
+  sha256?: string | null;
+  fileUrl?: string | null;
+}
+
+export interface ExportBatchPayload {
+  formats: ExportFormat[];
+  scope: 'TASK' | 'STAT';
+  taskId?: number;
+  from?: string;
+  to?: string;
+  dimension?: QualityDimension;
+  annotatorId?: number;
+  reportId?: number;
+  fileName?: string;
+  includeRelationDiagram?: boolean;
+  guideVersion?: string;
+}
+
+export interface ExportScopeSummaryVO {
+  taskId?: number | null;
+  docId?: number | null;
+  docCount: number;
+  propositionCount: number;
+  relationCount: number;
+  totalCount: number;
+  guideVersion?: string | null;
 }
 
 export function createExport(docId: number, payload: ExportCreatePayload) {
@@ -364,6 +401,17 @@ export function getExport(exportId: number) {
   return request<ExportRecordVO>('/exports/' + exportId);
 }
 
+export function createExportBatch(payload: ExportBatchPayload) {
+  return request<ExportTaskVO>('/exports/batch', {
+    method: 'POST',
+    body: JSON.stringify(payload),
+  });
+}
+
+export function getExportScopeSummary(params: { docId?: number; taskId?: number; from?: string; to?: string } = {}) {
+  return request<ExportScopeSummaryVO>(withQuery('/exports/scope-summary', params));
+}
+
 // ---------- 质量统计（UC-18，C 域契约，A 管理端消费） ----------
 export type QualityDimension = 'DOC' | 'TASK' | 'ANNOTATOR';
 
@@ -375,6 +423,16 @@ export interface QualityStatItemVO {
   itemAgreement?: number | null;
   sampleSize?: number;
   comparable?: boolean;
+  submittedVersionCount?: number;
+  completelyConsistent?: boolean;
+  adjudicationStatus?: string;
+  conflictByLabel?: Record<string, number>;
+  conflictByRelationType?: Record<string, number>;
+  annotationCount?: number | null;
+  adoptedCount?: number | null;
+  adoptionRate?: number | null;
+  adjudicationCompletionRate?: number | null;
+  averageProcessingMinutes?: number | null;
 }
 
 export interface QualityStatsVO {
@@ -382,10 +440,38 @@ export interface QualityStatsVO {
   taskId?: number | null;
   from?: string | null;
   to?: string | null;
+  annotatorId?: number | null;
   computedAt?: string;
   items?: QualityStatItemVO[];
+  frozenDocCount?: number;
+  completelyConsistentDocCount?: number;
+  reportId?: number | null;
+  comparableThreshold?: number;
 }
 
-export function getQualityStats(params: { taskId?: number; from?: string; to?: string; dimension?: QualityDimension } = {}) {
+export function getQualityStats(params: { taskId?: number; from?: string; to?: string; dimension?: QualityDimension; annotatorId?: number } = {}) {
   return request<QualityStatsVO>(withQuery('/quality/stats', params));
+}
+
+export interface QualityReportVO {
+  reportId: number;
+  dimension?: QualityDimension;
+  taskId?: number | null;
+  from?: string | null;
+  to?: string | null;
+  annotatorId?: number | null;
+  statTime?: string;
+  frozenDocCount?: number;
+  completelyConsistentDocCount?: number;
+  generatedBy?: number | null;
+}
+
+export function listQualityReports(
+  params: { taskId?: number; from?: string; to?: string; dimension?: QualityDimension; annotatorId?: number; page?: number; size?: number } = {},
+) {
+  return request<PageData<QualityReportVO>>(withQuery('/quality/reports', params));
+}
+
+export function getQualityReport(reportId: number) {
+  return request<QualityStatsVO>('/quality/reports/' + reportId);
 }

@@ -1,8 +1,10 @@
 import { ref } from 'vue';
 import { defineStore } from 'pinia';
 import {
+  createExportBatch as createExportBatchApi,
   createExport as createExportApi,
   getExport as getExportApi,
+  type ExportBatchPayload,
   type ExportCreatePayload,
   type ExportRecordVO,
 } from '@/api/admin';
@@ -103,6 +105,55 @@ export const useAdminExportStore = defineStore('admin-exports', () => {
     }
   }
 
+  async function submitBatch(
+    payload: ExportBatchPayload,
+    options: SubmitExportOptions = {},
+  ): Promise<ExportRecordVO | null> {
+    stop();
+    const localController = new AbortController();
+    controller = localController;
+    const signal = localController.signal;
+    creating.value = true;
+    polling.value = false;
+    error.value = '';
+    current.value = null;
+    try {
+      const task = await createExportBatchApi(payload);
+      if (signal.aborted) return null;
+      if (!task.exportId) throw new Error('导出任务未返回导出编号');
+      current.value = mergeExportRecord({ ...task, formats: task.formats ?? payload.formats }, null);
+      if (isExportTerminal(task.status)) {
+        const finalRecord = await getExportApi(task.exportId);
+        if (!signal.aborted) current.value = finalRecord;
+        return signal.aborted ? null : finalRecord;
+      }
+      polling.value = true;
+      const finalRecord = await pollExportUntilTerminal({
+        exportId: task.exportId,
+        getRecord: getExportApi,
+        signal,
+        intervalMs: options.intervalMs,
+        maxAttempts: options.maxAttempts,
+        sleep: options.sleep,
+        onUpdate: (record) => {
+          if (!signal.aborted) current.value = record;
+        },
+      });
+      if (!signal.aborted) current.value = finalRecord;
+      return signal.aborted ? null : finalRecord;
+    } catch (err: unknown) {
+      if (err instanceof ExportPollingCancelledError || signal.aborted) return null;
+      error.value = errorMessage(err, '导出任务提交失败，请稍后重试');
+      return null;
+    } finally {
+      if (controller === localController) {
+        creating.value = false;
+        polling.value = false;
+        controller = null;
+      }
+    }
+  }
+
   async function refresh(): Promise<void> {
     const exportId = current.value?.exportId;
     if (!exportId || creating.value || polling.value || refreshing.value) return;
@@ -118,5 +169,5 @@ export const useAdminExportStore = defineStore('admin-exports', () => {
     }
   }
 
-  return { current, creating, polling, refreshing, error, submit, refresh, stop, reset };
+  return { current, creating, polling, refreshing, error, submit, submitBatch, refresh, stop, reset };
 });
