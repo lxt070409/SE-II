@@ -1,5 +1,6 @@
 package com.xilitai.teach;
 
+import com.xilitai.adjudication.service.FrozenSnapshotQueryService;
 import com.xilitai.common.security.AuthUserContext;
 import com.xilitai.common.security.SecurityService;
 import com.xilitai.common.web.ApiResponse;
@@ -13,6 +14,8 @@ import org.springframework.web.bind.annotation.RequestMapping;
 import org.springframework.web.bind.annotation.RequestParam;
 import org.springframework.web.bind.annotation.RestController;
 
+import java.util.List;
+
 /**
  * 教学样例接口（D 域，UC-19 制作标准答案）。
  *
@@ -24,10 +27,13 @@ public class SampleController {
 
     private final SampleService sampleService;
     private final SecurityService securityService;
+    private final FrozenSnapshotQueryService frozenSnapshotQueryService;
 
-    public SampleController(SampleService sampleService, SecurityService securityService) {
+    public SampleController(SampleService sampleService, SecurityService securityService,
+                            FrozenSnapshotQueryService frozenSnapshotQueryService) {
         this.sampleService = sampleService;
         this.securityService = securityService;
+        this.frozenSnapshotQueryService = frozenSnapshotQueryService;
     }
 
     /** 样例列表（operationId: teach.listSamples）。 */
@@ -59,6 +65,36 @@ public class SampleController {
             @Valid @RequestBody SampleRequest.FromFreeze request) {
         securityService.requireRole(context, "TEACHER");
         return ApiResponse.ok(sampleService.createSampleFromFreeze(context.userId(), request));
+    }
+
+    /** 列出可派生标准答案的已冻结科研文书（operationId: teach.listFrozenDocuments）。 */
+    @GetMapping("/frozen-documents")
+    public ApiResponse<List<FrozenDocumentVO.Summary>> listFrozenDocuments(AuthUserContext context) {
+        securityService.requireRole(context, "TEACHER");
+        return ApiResponse.ok(frozenSnapshotQueryService.listDocuments().stream()
+                .map(s -> new FrozenDocumentVO.Summary(s.docId(), s.caseNo(), s.cause(), s.court(),
+                        s.guideVersion(), s.frozenAt()))
+                .toList());
+    }
+
+    /** 预览已冻结科研文书的命题与关系（operationId: teach.getFrozenDocument）。 */
+    @GetMapping("/frozen-documents/{docId}")
+    public ApiResponse<FrozenDocumentVO.Detail> getFrozenDocument(
+            AuthUserContext context,
+            @PathVariable long docId) {
+        securityService.requireRole(context, "TEACHER");
+        FrozenSnapshotQueryService.FrozenDocumentSummary summary = frozenSnapshotQueryService.findSummary(docId);
+        FrozenSnapshotQueryService.FrozenSampleContent content = frozenSnapshotQueryService.load(docId);
+        List<FrozenDocumentVO.ItemVO> propositions = content.propositions().stream()
+                .map(p -> new FrozenDocumentVO.ItemVO(p.seqNo(), p.charStart(), p.charEnd(), p.text(),
+                        p.labelCode(), null, null, null, null))
+                .toList();
+        List<FrozenDocumentVO.ItemVO> relations = content.relations().stream()
+                .map(r -> new FrozenDocumentVO.ItemVO(r.seqNo(), null, null, null, null,
+                        r.relType(), r.fromRef(), r.toRef(), r.formalExpr()))
+                .toList();
+        return ApiResponse.ok(new FrozenDocumentVO.Detail(docId, summary.caseNo(), summary.cause(),
+                summary.court(), summary.guideVersion(), content.textSnapshot(), propositions, relations));
     }
 
     /** 样例详情。 */

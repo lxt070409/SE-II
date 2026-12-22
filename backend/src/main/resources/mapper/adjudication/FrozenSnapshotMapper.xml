@@ -8,4 +8,18 @@
       LEFT JOIN res_freeze_snapshot f ON f.doc_id = d.doc_id
      WHERE d.doc_id = #{docId}
   </select>
+
+  <select id="listFrozenDocuments" resultType="com.xilitai.adjudication.mapper.FrozenSnapshotMapper$FrozenDocumentRow">
+    SELECT d.doc_id, d.case_no, d.cause, d.court, f.guide_version, f.frozen_at
+      FROM res_freeze_snapshot f
+      JOIN res_document d ON d.doc_id = f.doc_id
+     ORDER BY f.frozen_at DESC, d.doc_id DESC
+  </select>
+
+  <select id="findFrozenDocument" resultType="com.xilitai.adjudication.mapper.FrozenSnapshotMapper$FrozenDocumentRow">
+    SELECT d.doc_id, d.case_no, d.cause, d.court, f.guide_version, f.frozen_at
+      FROM res_freeze_snapshot f
+      JOIN res_document d ON d.doc_id = f.doc_id
+     WHERE d.doc_id = #{docId}
+  </select>
 </mapper>
