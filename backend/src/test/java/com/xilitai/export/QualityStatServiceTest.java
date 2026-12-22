@@ -23,6 +23,7 @@ import org.mockito.junit.jupiter.MockitoExtension;
 import java.time.LocalDate;
 import java.time.LocalDateTime;
 import java.util.ArrayList;
+import java.util.Map;
 import java.util.List;
 
 import static org.assertj.core.api.Assertions.assertThat;
@@ -32,6 +33,7 @@ import static org.mockito.ArgumentMatchers.anyInt;
 import static org.mockito.ArgumentMatchers.anyList;
 import static org.mockito.ArgumentMatchers.eq;
 import static org.mockito.Mockito.lenient;
+import static org.mockito.Mockito.times;
 import static org.mockito.Mockito.verify;
 import static org.mockito.Mockito.when;
 
@@ -67,12 +69,12 @@ class QualityStatServiceTest {
             long docId = rows.get(0).docId();
             if (docId == 7L) {
                 return round == 1
-                        ? new AlignedRound(1, rows, List.of(), new ComparisonAligner.Aligned(items(6, 1, 71L, 72L), items(0, 0, null, null)))
-                        : new AlignedRound(2, rows, List.of(), new ComparisonAligner.Aligned(items(0, 0, null, null), items(5, 1, 73L, 74L)));
+                        ? new AlignedRound(1, rows, List.of(), new ComparisonAligner.Aligned(propItems(6, 1, 71L, 72L), List.of()))
+                        : new AlignedRound(2, rows, List.of(), new ComparisonAligner.Aligned(List.of(), relItems(5, 1, 73L, 74L)));
             }
             return round == 1
-                    ? new AlignedRound(1, rows, List.of(), new ComparisonAligner.Aligned(items(3, 0, 81L, 82L), items(0, 0, null, null)))
-                    : new AlignedRound(2, rows, List.of(), new ComparisonAligner.Aligned(items(0, 0, null, null), items(2, 0, 83L, 84L)));
+                    ? new AlignedRound(1, rows, List.of(), new ComparisonAligner.Aligned(propItems(3, 0, 81L, 82L), List.of()))
+                    : new AlignedRound(2, rows, List.of(), new ComparisonAligner.Aligned(List.of(), relItems(2, 0, 83L, 84L)));
         });
     }
 
@@ -98,6 +100,12 @@ class QualityStatServiceTest {
         assertThat(d7.sampleSize()).isEqualTo(11);
         assertThat(d7.comparable()).isTrue();
         assertThat(d7.annotatorIds()).containsExactly(11L, 12L);
+        assertThat(d7.submittedVersionCount()).isEqualTo(4);
+        assertThat(d7.completelyConsistent()).isFalse();
+        assertThat(d7.adjudicationStatus()).isEqualTo("FROZEN");
+        assertThat(d7.conflictByLabel()).isEqualTo(Map.of("SF", 1));
+        assertThat(d7.conflictByRelationType()).isEqualTo(Map.of("S", 1, "A", 1));
+        assertThat(d7.annotationCount()).isNull();
 
         QualityStatItemVO d8 = doc.items().get(1);
         assertThat(d8.sampleSize()).isEqualTo(5);
@@ -105,6 +113,12 @@ class QualityStatServiceTest {
         assertThat(d8.propositionAgreement()).isNull();
         assertThat(d8.relationAgreement()).isNull();
         assertThat(d8.itemAgreement()).isNull();
+        assertThat(d8.submittedVersionCount()).isEqualTo(4);
+        assertThat(d8.completelyConsistent()).isTrue();
+        assertThat(d8.conflictByLabel()).isEmpty();
+        assertThat(d8.conflictByRelationType()).isEmpty();
+        assertThat(doc.frozenDocCount()).isEqualTo(2);
+        assertThat(doc.completelyConsistentDocCount()).isEqualTo(1);
     }
 
     @Test
@@ -122,6 +136,10 @@ class QualityStatServiceTest {
         assertThat(item.sampleSize()).isEqualTo(16);
         assertThat(item.comparable()).isTrue();
         assertThat(item.annotatorIds()).containsExactly(11L, 12L, 21L, 22L);
+        assertThat(item.submittedVersionCount()).isEqualTo(8);
+        assertThat(item.completelyConsistent()).isFalse();
+        assertThat(item.conflictByLabel()).isEqualTo(Map.of("SF", 1));
+        assertThat(item.conflictByRelationType()).isEqualTo(Map.of("S", 1, "A", 1));
     }
 
     @Test
@@ -136,17 +154,22 @@ class QualityStatServiceTest {
         assertThat(vo.items().get(1).annotatorIds()).containsExactly(12L);
         assertThat(vo.items().get(0).sampleSize()).isEqualTo(11);
         assertThat(vo.items().get(0).comparable()).isTrue();
+        assertThat(vo.items().get(0).annotationCount()).isEqualTo(11);
+        assertThat(vo.items().get(0).adoptedCount()).isEqualTo(9);
+        assertThat(vo.items().get(0).adoptionRate()).isEqualTo(0.82);
+        assertThat(vo.items().get(1).annotationCount()).isEqualTo(11);
     }
 
     @Test
-    void unspecifiedDimensionDefaultsToTaskAndPersistsSnapshotOnce() {
+    void unspecifiedDimensionDefaultsToTaskAndPersistsSnapshotOnEveryCall() {
         when(exportMapper.listFrozenDocs(null, null, null, null)).thenReturn(List.of(doc7()));
-        when(exportMapper.countQualityStat(7L)).thenReturn(0);
 
         QualityStatsVO vo = service.stats(ADMIN, null, null, null, " ");
+        service.stats(ADMIN, null, null, null, " ");
 
         assertThat(vo.dimension()).isEqualTo("TASK");
-        verify(exportMapper).insertQualityStat(3L, 7L, 5, 6, 4, 5, 11);
+        verify(exportMapper, times(2)).insertQualityStat(3L, 7L, 5, 6, 4, 5, 11);
+        verify(exportMapper, times(0)).countQualityStat(7L);
     }
 
     @Test
@@ -201,8 +224,8 @@ class QualityStatServiceTest {
         return rows;
     }
 
-    /** total 条对齐条目，其中 conflict 条为分歧条目。 */
-    private static List<ComparisonAligner.Item> items(int total, int conflict, Long a1, Long a2) {
+    /** total 条命题对齐条目，其中 conflict 条为分歧条目。 */
+    private static List<ComparisonAligner.Item> propItems(int total, int conflict, Long a1, Long a2) {
         List<ComparisonAligner.Item> items = new ArrayList<>();
         for (int i = 0; i < total; i++) {
             boolean isConflict = i < conflict;
@@ -214,6 +237,23 @@ class QualityStatServiceTest {
                         null, null, null, 0, 2));
             }
             items.add(new ComparisonAligner.Item("K" + i, "PROPOSITION", isConflict, forms));
+        }
+        return items;
+    }
+
+    /** total 条关系对齐条目，其中 conflict 条为分歧条目。 */
+    private static List<ComparisonAligner.Item> relItems(int total, int conflict, Long a1, Long a2) {
+        List<ComparisonAligner.Item> items = new ArrayList<>();
+        for (int i = 0; i < total; i++) {
+            boolean isConflict = i < conflict;
+            List<ComparisonAligner.Form> forms = new ArrayList<>();
+            if (a1 != null) {
+                forms.add(new ComparisonAligner.Form(a1, true, isConflict ? "S(1,2)" : "S(1,2)", null,
+                        "S", "1", "2", null, null));
+                forms.add(new ComparisonAligner.Form(a2, true, isConflict ? "A(1,2)" : "S(1,2)", null,
+                        isConflict ? "A" : "S", "1", "2", null, null));
+            }
+            items.add(new ComparisonAligner.Item("R" + i, "RELATION", isConflict, forms));
         }
         return items;
     }

@@ -375,6 +375,14 @@ export interface QualityStatItemVO {
   itemAgreement?: number | null;
   sampleSize?: number;
   comparable?: boolean;
+  submittedVersionCount?: number;
+  completelyConsistent?: boolean;
+  adjudicationStatus?: string;
+  conflictByLabel?: Record<string, number>;
+  conflictByRelationType?: Record<string, number>;
+  annotationCount?: number | null;
+  adoptedCount?: number | null;
+  adoptionRate?: number | null;
 }
 
 export interface QualityStatsVO {
@@ -384,6 +392,8 @@ export interface QualityStatsVO {
   to?: string | null;
   computedAt?: string;
   items?: QualityStatItemVO[];
+  frozenDocCount?: number;
+  completelyConsistentDocCount?: number;
 }
 
 export function getQualityStats(params: { taskId?: number; from?: string; to?: string; dimension?: QualityDimension } = {}) {

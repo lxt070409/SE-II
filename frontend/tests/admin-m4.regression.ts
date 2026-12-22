@@ -47,8 +47,11 @@ import {
 } from '@/utils/adminExports';
 import { saveBlobAsFile } from '@/utils/browserDownload';
 import {
+  formatAdoptionRate,
   formatAgreementPercent,
   formatAnnotatorIds,
+  formatConflictDistribution,
+  formatConsistency,
   formatStatTime,
   qualityRowLabel,
   validateQualityRange,
@@ -394,6 +397,14 @@ test('质量统计辅助：日期校验、样本不足不展示百分比、东�
   assert.equal(qualityRowLabel({ docId: 9201 }, { dimension: 'DOC' }), '文书 #9201');
   assert.equal(qualityRowLabel({ docId: null }, { dimension: 'TASK', taskId: 9101 }), '任务 #9101');
   assert.equal(qualityRowLabel({}, {}), '—');
+  assert.equal(formatConsistency(true), '是');
+  assert.equal(formatConsistency(false), '否');
+  assert.equal(formatConsistency(undefined), '—');
+  assert.equal(formatConflictDistribution({ SF: 2, GF: 1 }), 'SF 2、GF 1');
+  assert.equal(formatConflictDistribution({}), '—');
+  assert.equal(formatConflictDistribution(null), '—');
+  assert.equal(formatAdoptionRate(0.75), '75.00%');
+  assert.equal(formatAdoptionRate(null), '—');
 });
 
 test('质量统计 API：透传筛选条件，返回统计时点与可比性结果', async () => {
@@ -415,11 +426,24 @@ test('质量统计 API：透传筛选条件，返回统计时点与可比性结�
   assert.equal(stats.items?.[1]?.comparable, false);
   assert.equal(formatAgreementPercent(stats.items?.[1]?.propositionAgreement, stats.items?.[1]?.comparable), '样本不足');
   assert.equal(formatStatTime(stats.computedAt), '2026-12-22 20:30:45');
+  assert.equal(stats.frozenDocCount, 2);
+  assert.equal(stats.completelyConsistentDocCount, 1);
+  assert.equal(stats.items?.[0]?.submittedVersionCount, 4);
+  assert.equal(stats.items?.[0]?.completelyConsistent, false);
+  assert.equal(stats.items?.[0]?.adjudicationStatus, 'FROZEN');
+  assert.deepEqual(stats.items?.[0]?.conflictByLabel, { SF: 2 });
+  assert.deepEqual(stats.items?.[0]?.conflictByRelationType, { S: 1 });
+  assert.equal(formatConflictDistribution(stats.items?.[0]?.conflictByLabel), 'SF 2');
+  assert.equal(stats.items?.[1]?.completelyConsistent, true);
 
   const annotatorStats = await getQualityStats({ dimension: 'ANNOTATOR' });
   assert.equal(annotatorStats.dimension, 'ANNOTATOR');
   assert.equal(annotatorStats.taskId, null);
   assert.deepEqual(annotatorStats.items?.[0]?.annotatorIds, [2]);
+  assert.equal(annotatorStats.items?.[0]?.annotationCount, 8);
+  assert.equal(annotatorStats.items?.[0]?.adoptedCount, 6);
+  assert.equal(annotatorStats.items?.[0]?.adoptionRate, 0.75);
+  assert.equal(formatAdoptionRate(annotatorStats.items?.[0]?.adoptionRate), '75.00%');
 
   await assert.rejects(
     getQualityStats({ dimension: 'BAD' as never }),

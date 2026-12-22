@@ -54,3 +54,24 @@ export function qualityRowLabel(item: QualityStatItemVO, stats: QualityStatsVO):
   if (stats.taskId !== null && stats.taskId !== undefined) return '任务 #' + stats.taskId;
   return '—';
 }
+
+/** 完全一致 / 裁定状态等布尔字段的展示文本。 */
+export function formatConsistency(value: boolean | null | undefined): string {
+  if (value === true) return '是';
+  if (value === false) return '否';
+  return '—';
+}
+
+/** 分歧分布：按一级标签或关系类型分组的条目数，如「SF 2、GF 1」。 */
+export function formatConflictDistribution(distribution: Record<string, number> | null | undefined): string {
+  if (!distribution) return '—';
+  const entries = Object.entries(distribution).filter(([, count]) => Number.isFinite(count) && count > 0);
+  if (entries.length === 0) return '—';
+  return entries.map(([key, count]) => key + ' ' + count).join('、');
+}
+
+/** 标注员采纳率：0~1 转百分比；无数据时显示「—」。 */
+export function formatAdoptionRate(rate: number | null | undefined): string {
+  if (rate === null || rate === undefined || !Number.isFinite(rate)) return '—';
+  return (rate * 100).toFixed(2) + '%';
+}

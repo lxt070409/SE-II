@@ -117,7 +117,10 @@ public class ExportService {
         if (frozen == null) {
             throw new BusinessException(ErrorCode.ADJUDICATION_STATUS_INVALID, "文书尚未定稿冻结，不能导出");
         }
-        String guideVersion = guideInput != null ? guideInput : frozen.guideVersion();
+        if (guideInput != null && !guideInput.equals(frozen.guideVersion())) {
+            throw new BusinessException(ErrorCode.VALIDATION_ERROR, "指南版本与冻结版本不一致");
+        }
+        String guideVersion = frozen.guideVersion();
 
         LocalDateTime now = LocalDateTime.now();
         String base = customName != null ? sanitize(customName) : defaultBase(frozen, now);
@@ -240,9 +243,9 @@ public class ExportService {
             switch (format) {
                 case "JSON" -> artifacts.put("export.json", renderer.json(data));
                 case "XLSX" -> artifacts.put("propositions.xlsx", renderer.xlsx(data));
-                case "SVG" -> artifacts.put("argument-diagram.svg", renderer.svg(data, true));
-                case "PNG" -> artifacts.put("argument-diagram.png", renderer.png(data, true));
-                case "JPG" -> artifacts.put("argument-diagram.jpg", renderer.jpg(data, true));
+                case "SVG" -> artifacts.put("argument-diagram.svg", renderer.svg(data, includeDiagram));
+                case "PNG" -> artifacts.put("argument-diagram.png", renderer.png(data, includeDiagram));
+                case "JPG" -> artifacts.put("argument-diagram.jpg", renderer.jpg(data, includeDiagram));
                 default -> {
                     // ZIP 在下面打包处理
                 }

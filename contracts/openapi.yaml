@@ -3386,10 +3386,10 @@ components:
           maxItems: 6
           description: 可多选；ZIP 为打包全量
           items: {type: string, enum: [JSON, XLSX, SVG, PNG, JPG, ZIP]}
-        scope: {type: string, enum: [DOCUMENT, TASK, STAT], default: DOCUMENT, description: 导出留痕范围，对应 res_export_log.scope；DOCUMENT 单文书 / TASK 任务批量 / STAT 统计报表}
+        scope: {type: string, enum: [DOCUMENT, TASK, STAT], default: DOCUMENT, description: 导出留痕范围，对应 res_export_log.scope；DOCUMENT 单文书 / TASK 任务批量 / STAT 统计报表。当前 M4 实现仅支持 DOCUMENT，TASK/STAT 返回 400／9002}
         fileName: {type: string, maxLength: 200, nullable: true, description: 缺省取原文书名，重名自动加序号}
-        includeRelationDiagram: {type: boolean, default: true}
-        guideVersion: {type: string, maxLength: 32, nullable: true, description: 缺省取任务绑定的指南版本}
+        includeRelationDiagram: {type: boolean, default: true, description: 是否在显式 SVG/PNG/JPG 或 ZIP 中包含关系图；false 时显式图示格式返回占位说明，不生成关系图}
+        guideVersion: {type: string, maxLength: 32, nullable: true, description: 缺省取任务绑定的指南版本；如提供必须与冻结快照的指南版本一致，不一致返回 400／9002}
     ExportTaskResponse:
       type: object
       required: [code, message]
@@ -3443,6 +3443,8 @@ components:
         to: {type: string, format: date, nullable: true}
         computedAt: {type: string, format: date-time}
         items: {type: array, items: {$ref: "#/components/schemas/QualityStatItemVO"}}
+        frozenDocCount: {type: integer, format: int32, description: 本次统计范围内参与统计的已冻结文书数}
+        completelyConsistentDocCount: {type: integer, format: int32, description: 命题与关系全部版本完全一致的文书数（口径见 UC-18）}
     QualityStatItemVO:
       type: object
       properties:
@@ -3453,6 +3455,14 @@ components:
         itemAgreement: {type: number, format: double, nullable: true, description: 命题与关系合并口径}
         sampleSize: {type: integer, format: int32, description: 参与统计的条目总数}
         comparable: {type: boolean, description: 样本量不少于 10 时为 true，否则不展示百分比}
+        submittedVersionCount: {type: integer, format: int32, description: 参与统计的已提交版本数（命题轮版本数 + 关系轮版本数）}
+        completelyConsistent: {type: boolean, nullable: true, description: 该文书全部标注版本在命题与关系上均无分歧时为 true}
+        adjudicationStatus: {type: string, nullable: true, description: 裁定状态（当前统计对象均为已冻结文书，值为 FROZEN）}
+        conflictByLabel: {type: object, additionalProperties: {type: integer, format: int32}, nullable: true, description: 命题分歧分布（按一级标签聚合）}
+        conflictByRelationType: {type: object, additionalProperties: {type: integer, format: int32}, nullable: true, description: 关系分歧分布（按关系类型聚合）}
+        annotationCount: {type: integer, format: int32, nullable: true, description: ANNOTATOR 维度：该标注员提交的参与统计条目数}
+        adoptedCount: {type: integer, format: int32, nullable: true, description: ANNOTATOR 维度：其提交被最终采纳的条目数}
+        adoptionRate: {type: number, format: double, nullable: true, description: ANNOTATOR 维度：采纳率（0~1，两位小数）}
     # ===================== D 域：教学（UC-19 ~ UC-23） =====================
     SampleCreateRequest:
       type: object

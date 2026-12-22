@@ -12,8 +12,11 @@ import {
 } from '@/api/admin';
 import {
   QUALITY_DIMENSION_LABELS,
+  formatAdoptionRate,
   formatAgreementPercent,
   formatAnnotatorIds,
+  formatConflictDistribution,
+  formatConsistency,
   formatStatTime,
   qualityRowLabel,
   validateQualityRange,
@@ -42,6 +45,24 @@ const filters = reactive<{
 
 const items = computed<QualityStatItemVO[]>(() => stats.value?.items ?? []);
 const statTimeText = computed(() => formatStatTime(stats.value?.computedAt));
+const conflictRows = computed(() => {
+  const current = stats.value;
+  if (!current) return [];
+  return (current.items ?? [])
+    .filter((item) => {
+      const labelCount = Object.keys(item.conflictByLabel ?? {}).length;
+      const relationCount = Object.keys(item.conflictByRelationType ?? {}).length;
+      return labelCount > 0 || relationCount > 0;
+    })
+    .map((item, index) => ({
+      key: (item.docId ?? 'task') + '-' + (item.annotatorIds?.join('_') ?? 'all') + '-' + index,
+      label:
+        qualityRowLabel(item, current) +
+        (item.annotatorIds && item.annotatorIds.length > 0 ? ' · ' + formatAnnotatorIds(item.annotatorIds) : ''),
+      labels: formatConflictDistribution(item.conflictByLabel),
+      relations: formatConflictDistribution(item.conflictByRelationType),
+    }));
+});
 
 function queryNumber(value: unknown): number | null {
   const raw = Array.isArray(value) ? value[0] : value;
@@ -154,6 +175,8 @@ onMounted(async () => {
           <dt>任务范围</dt><dd>{{ stats.taskId ? '任务 #' + stats.taskId : '全部任务' }}</dd>
           <dt>时间范围</dt><dd>{{ stats.from || '不限' }} ～ {{ stats.to || '不限' }}</dd>
           <dt>统计时点</dt><dd>数据截至 {{ statTimeText }}</dd>
+          <dt>冻结文书</dt><dd>{{ stats.frozenDocCount ?? '—' }} 份</dd>
+          <dt>完全一致文书</dt><dd>{{ stats.completelyConsistentDocCount ?? '—' }} 份</dd>
         </dl>
         <p class="adm-muted stat-note">
           仅统计科研侧已定稿标注数据，排除教学数据；统计只读，不用于绩效或排名；历史报表按统计时点保留、不被覆盖。
@@ -164,17 +187,23 @@ onMounted(async () => {
               <tr>
                 <th>对象</th>
                 <th>标注员</th>
+                <th>已提交版本</th>
+                <th>完全一致</th>
                 <th>命题一致率</th>
                 <th>关系一致率</th>
                 <th>综合一致率</th>
                 <th>样本量</th>
                 <th>可比性</th>
+                <th>标注量</th>
+                <th>采纳率</th>
               </tr>
             </thead>
             <tbody>
               <tr v-for="(item, index) in items" :key="item.docId ?? index">
                 <td>{{ qualityRowLabel(item, stats) }}</td>
                 <td>{{ formatAnnotatorIds(item.annotatorIds) }}</td>
+                <td>{{ item.submittedVersionCount ?? '—' }}</td>
+                <td>{{ formatConsistency(item.completelyConsistent) }}</td>
                 <td>{{ formatAgreementPercent(item.propositionAgreement, item.comparable) }}</td>
                 <td>{{ formatAgreementPercent(item.relationAgreement, item.comparable) }}</td>
                 <td>{{ formatAgreementPercent(item.itemAgreement, item.comparable) }}</td>
@@ -184,10 +213,22 @@ onMounted(async () => {
                     {{ item.comparable === true ? '可比' : '样本不足' }}
                   </span>
                 </td>
+                <td>{{ item.annotationCount ?? '—' }}</td>
+                <td>{{ formatAdoptionRate(item.adoptionRate) }}</td>
               </tr>
             </tbody>
           </table>
           <div v-if="items.length === 0" class="adm-empty">当前筛选范围内没有可统计的条目。</div>
+        </div>
+        <div v-if="conflictRows.length" class="stat-conflicts">
+          <h3 class="stat-conflicts-title">分歧分布</h3>
+          <ul class="stat-conflicts-list">
+            <li v-for="row in conflictRows" :key="row.key">
+              <span class="stat-conflicts-row">{{ row.label }}</span>
+              <span>命题（按一级标签）：{{ row.labels }}</span>
+              <span>关系（按关系类型）：{{ row.relations }}</span>
+            </li>
+          </ul>
         </div>
         <p class="adm-muted">
           本页为只读查询；统计报表归档导出（scope=STAT）待 C 端契约补齐后接入，届时按统计时点留痕且不覆盖历史报表。
@@ -201,4 +242,9 @@ onMounted(async () => {
 <style scoped>
 .stat-meta { margin-bottom: var(--space-3); }
 .stat-note { margin: var(--space-2) 0 var(--space-3); }
+.stat-conflicts { margin-top: var(--space-4); }
+.stat-conflicts-title { margin: 0 0 var(--space-2); font-size: 14px; }
+.stat-conflicts-list { margin: 0; padding-left: 18px; display: grid; gap: 6px; font-size: 13px; }
+.stat-conflicts-list li { display: flex; flex-wrap: wrap; gap: 12px; }
+.stat-conflicts-row { font-weight: 600; }
 </style>

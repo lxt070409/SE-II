@@ -162,6 +162,26 @@ class ExportServiceTest {
     }
 
     @Test
+    void createRejectsGuideVersionDifferentFromFrozenSnapshot() {
+        BusinessException ex = catchThrowableOfType(() -> service.create(ADMIN, DOC_ID,
+                new ExportCreateRequest(List.of("JSON"), null, null, null, "GUIDE-OTHER")), BusinessException.class);
+        assertThat(ex.getErrorCode()).isEqualTo(ErrorCode.VALIDATION_ERROR);
+        assertThat(ex.getMessage()).contains("指南版本与冻结版本不一致");
+        verify(exportMapper, org.mockito.Mockito.never()).insertExport(any());
+    }
+
+    @Test
+    void explicitDiagramFormatHonorsIncludeRelationDiagramFalse() {
+        service.create(ADMIN, DOC_ID,
+                new ExportCreateRequest(List.of("SVG"), null, null, false, "GUIDE-2026.1"));
+
+        ArgumentCaptor<String> path = ArgumentCaptor.forClass(String.class);
+        verify(exportMapper).markDone(eq(42L), path.capture(), anyLong(), anyString(), any(), any());
+        String svg = new String(readFile(path.getValue()), StandardCharsets.UTF_8);
+        assertThat(svg).contains("本次导出未包含关系图");
+    }
+
+    @Test
     void adjudicatorMustBeAssignedToTheDocument() {
         when(assignmentService.requireActiveAssignment(3L, DOC_ID, 9L, "ADJUDICATOR"))
                 .thenThrow(new BusinessException(ErrorCode.FORBIDDEN, "该用户在此文书上没有生效分配"));
