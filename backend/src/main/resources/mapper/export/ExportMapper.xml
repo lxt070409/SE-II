@@ -1,0 +1,94 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<!DOCTYPE mapper PUBLIC "-//mybatis.org//DTD Mapper 3.0//EN" "https://mybatis.org/dtd/mybatis-3-mapper.dtd">
+<mapper namespace="com.xilitai.export.mapper.ExportMapper">
+
+  <insert id="insertExport" useGeneratedKeys="true" keyProperty="exportId" keyColumn="export_id">
+    INSERT INTO res_export_log
+      (scope, task_id, doc_id, formats, guide_version, file_name, status, requested_by, created_at, updated_at)
+    VALUES
+      (#{scope}, #{taskId}, #{docId}, #{formats}, #{guideVersion}, #{fileName}, 'PENDING', #{requestedBy},
+       CURRENT_TIMESTAMP(3), CURRENT_TIMESTAMP(3))
+  </insert>
+
+  <select id="findById" resultType="com.xilitai.export.mapper.ExportMapper$ExportLogRow">
+    SELECT export_id, scope, task_id, doc_id, formats, guide_version, file_name, file_path, file_size,
+           sha256, status, failure_reason, requested_by, exported_at, expires_at, created_at
+    FROM res_export_log
+    WHERE export_id = #{exportId}
+  </select>
+
+  <update id="markDone">
+    UPDATE res_export_log
+    SET status = 'DONE', file_path = #{filePath}, file_size = #{fileSize}, sha256 = #{sha256},
+        exported_at = #{exportedAt}, expires_at = #{expiresAt}, failure_reason = NULL,
+        updated_at = CURRENT_TIMESTAMP(3)
+    WHERE export_id = #{exportId}
+      AND status IN ('PENDING','RUNNING')
+  </update>
+
+  <update id="markFailed">
+    UPDATE res_export_log
+    SET status = 'FAILED', failure_reason = #{failureReason}, updated_at = CURRENT_TIMESTAMP(3)
+    WHERE export_id = #{exportId}
+      AND status IN ('PENDING','RUNNING')
+  </update>
+
+  <select id="countByDocAndFileName" resultType="int">
+    SELECT COUNT(*)
+    FROM res_export_log
+    WHERE doc_id = #{docId}
+      AND file_name = #{fileName}
+  </select>
+
+  <select id="countFreeze" resultType="int">
+    SELECT COUNT(*)
+    FROM res_freeze_snapshot
+    WHERE doc_id = #{docId}
+  </select>
+
+  <select id="findFrozenDoc" resultType="com.xilitai.export.mapper.ExportMapper$FrozenDocRow">
+    SELECT f.doc_id, d.task_id, t.task_no, d.case_no, d.doc_version, f.guide_version, f.frozen_at
+    FROM res_freeze_snapshot f
+    JOIN res_document d ON d.doc_id = f.doc_id
+    LEFT JOIN res_task t ON t.task_id = d.task_id
+    WHERE f.doc_id = #{docId}
+  </select>
+
+  <select id="listFrozenDocs" resultType="com.xilitai.export.mapper.ExportMapper$FrozenDocRow">
+    SELECT f.doc_id, d.task_id, t.task_no, d.case_no, d.doc_version, f.guide_version, f.frozen_at
+    FROM res_freeze_snapshot f
+    JOIN res_document d ON d.doc_id = f.doc_id
+    LEFT JOIN res_task t ON t.task_id = d.task_id
+    WHERE 1 = 1
+    <if test="taskId != null">
+      AND d.task_id = #{taskId}
+    </if>
+    <if test="fromAt != null">
+      AND f.frozen_at &gt;= #{fromAt}
+    </if>
+    <if test="toAt != null">
+      AND f.frozen_at &lt; #{toAt}
+    </if>
+    <if test="adjudicatorId != null">
+      AND EXISTS (SELECT 1 FROM res_assignment a
+                  WHERE a.doc_id = f.doc_id
+                    AND a.assignee_id = #{adjudicatorId}
+                    AND a.assignment_role = 'ADJUDICATOR'
+                    AND a.status = 'ACTIVE')
+    </if>
+    ORDER BY f.frozen_at, d.doc_id
+  </select>
+
+  <insert id="insertQualityStat">
+    INSERT INTO res_quality_stat
+      (task_id, doc_id, ok_count, total_count, rel_ok_count, rel_total_count, sample_size)
+    VALUES
+      (#{taskId}, #{docId}, #{okCount}, #{totalCount}, #{relOkCount}, #{relTotalCount}, #{sampleSize})
+  </insert>
+
+  <select id="countQualityStat" resultType="int">
+    SELECT COUNT(*)
+    FROM res_quality_stat
+    WHERE doc_id = #{docId}
+  </select>
+</mapper>

@@ -52,3 +52,4 @@ xilitai:
     max-file-size: 20971520
   storage:
     raw-dir: ${RAW_STORAGE_DIR:./data/uploads}
+    export-dir: ${EXPORT_STORAGE_DIR:./data/exports}

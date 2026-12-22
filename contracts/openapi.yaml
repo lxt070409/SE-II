@@ -1408,6 +1408,38 @@ paths:
           $ref: "#/components/responses/Conflict"
         '500':
           $ref: "#/components/responses/ServerError"
+  /exports/{exportId}/file:
+    get:
+      tags: [Export]
+      summary: 下载导出文件
+      description: 返回导出产物字节流。仅 status=DONE 的导出可下载；需携带 Bearer 令牌，不提供匿名下载链接。文件名以 Content-Disposition 的 filename* 给出。
+      operationId: export.download
+      x-owner: C
+      x-uc: UC-17
+      parameters:
+      - $ref: "#/components/parameters/ExportId"
+      responses:
+        '200':
+          description: 导出文件字节流
+          headers:
+            Content-Disposition:
+              description: "attachment; filename*=UTF-8''<URL 编码后的文件名>"
+              schema: {type: string}
+          content:
+            application/octet-stream:
+              schema: {type: string, format: binary}
+        '400':
+          $ref: "#/components/responses/BadRequest"
+        '401':
+          $ref: "#/components/responses/Unauthorized"
+        '403':
+          $ref: "#/components/responses/Forbidden"
+        '404':
+          $ref: "#/components/responses/NotFound"
+        '409':
+          $ref: "#/components/responses/Conflict"
+        '500':
+          $ref: "#/components/responses/ServerError"
   /quality/stats:
     get:
       tags: [Quality]
