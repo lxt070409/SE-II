@@ -3,7 +3,7 @@
 Owner：C（数据负责人·裁定成果域）
 
 - 对应 DDL：`backend/src/main/resources/db/schema.sql`（schema v1，全库 37 张表：sys_ 4 张、res_ 20 张、tch_ 13 张，另含 1 个视图 `v_annotation_submission`）
-- 设计依据：《项目设计说明书》第 3 章（表 3-2 全清单、3.3 详表、3.4 不变式、3.5 索引）；当前文档版本 V1.9（文件 `项目设计说明书_v1.9.docx`，2026-12-22），本节口径自 v1.2 起对齐
+- 设计依据：《项目设计说明书》第 3 章（表 3-2 全清单、3.3 详表、3.4 不变式、3.5 索引）；当前文档版本 V2.0（文件 `项目设计说明书_v2.0.docx`，2026-12-22），本节口径自 v1.2 起对齐
 - 维护规则：新增/修改表必须先改 `schema.sql` 并重建本文件对应小节；服务层校验与数据库约束的分工见 §6
 
 ## 1. 总览
@@ -1149,7 +1149,7 @@ Owner：C（数据负责人·裁定成果域）
 
 ## 7. 与设计说明书的口径同步说明
 
-《项目设计说明书 v1.1》第 3 章曾写 CHAR(32) UUID 主键与 TINYINT 状态码；仓库既有表（A 的 M0/M1 已合入并被后端代码与契约依赖）是 BIGINT AUTO_INCREMENT 与 VARCHAR 大写代码。设计说明书 v1.2 已按本 schema 同步主键、状态代码、DATETIME(3)、表数（当时 34 张）、标签显示名、feedback_policy 正交语义、教学字段与 res_document.source_doc_id；本轮为合并 B 标注模型新增 4 张 `res_annotation_*` 表（另将 `res_segment_version` 收敛为统一切分、删除旧 `res_submission`，净增 3 张），仓库现为 37 张表，设计说明书 V1.2 起已同步为 37 张表 + 1 视图与最终表名（个人切分口径在 V1.3 补齐，当前文档版本 V1.9）。v1.1 与本 schema 的原始差异及处理记录如下（未逐列展开的扩展列仍以 schema 与本字典为准）：
+《项目设计说明书 v1.1》第 3 章曾写 CHAR(32) UUID 主键与 TINYINT 状态码；仓库既有表（A 的 M0/M1 已合入并被后端代码与契约依赖）是 BIGINT AUTO_INCREMENT 与 VARCHAR 大写代码。设计说明书 v1.2 已按本 schema 同步主键、状态代码、DATETIME(3)、表数（当时 34 张）、标签显示名、feedback_policy 正交语义、教学字段与 res_document.source_doc_id；本轮为合并 B 标注模型新增 4 张 `res_annotation_*` 表（另将 `res_segment_version` 收敛为统一切分、删除旧 `res_submission`，净增 3 张），仓库现为 37 张表，设计说明书 V1.2 起已同步为 37 张表 + 1 视图与最终表名（个人切分口径在 V1.3 补齐，当前文档版本 V2.0）。v1.1 与本 schema 的原始差异及处理记录如下（未逐列展开的扩展列仍以 schema 与本字典为准）：
 
 | 项 | 设计说明书 v1.1（v1.2 已修正） | 本 schema / 仓库现状 | 处理 |
 |---|---|---|---|
