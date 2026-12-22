@@ -23,8 +23,13 @@ import { http, HttpResponse } from 'msw';
 import { setupServer } from 'msw/node';
 import {
   createExport,
+  createExportBatch,
   getExport,
+  getExportScopeSummary,
+  getQualityReport,
   getQualityStats,
+  listQualityReports,
+  type ExportBatchPayload,
   type ExportCreatePayload,
   type ExportRecordVO,
 } from '@/api/admin';
@@ -33,9 +38,12 @@ import { exportHandlers, resetExportMockState } from '@/mocks/exportHandlers';
 import { useAdminExportStore } from '@/stores/adminExports';
 import {
   EXPORT_FORMATS,
+  EXPORT_SCOPE_LABELS,
+  STAT_EXPORT_FORMATS,
   ExportPollingCancelledError,
   ExportPollingTimeoutError,
   abortableSleep,
+  buildExportBatchPayload,
   buildExportPayload,
   exportStatusTone,
   formatFileSize,
@@ -43,12 +51,18 @@ import {
   isExportTerminal,
   mergeExportRecord,
   pollExportUntilTerminal,
+  validateExportBatchForm,
   validateExportForm,
 } from '@/utils/adminExports';
 import { saveBlobAsFile } from '@/utils/browserDownload';
 import {
+  formatAdoptionRate,
   formatAgreementPercent,
   formatAnnotatorIds,
+  formatCompletionRate,
+  formatConflictDistribution,
+  formatConsistency,
+  formatProcessingMinutes,
   formatStatTime,
   qualityRowLabel,
   validateQualityRange,
@@ -160,10 +174,22 @@ test('导出状态与展示辅助函数', () => {
   assert.deepEqual(merged, {
     exportId: 7,
     docId: 9201,
+    taskId: null,
+    scope: undefined,
     status: 'PENDING',
     formats: ['JSON'],
     fileName: undefined,
+    parts: [],
   });
+  const batchMerged = mergeExportRecord(
+    { exportId: 8, taskId: 9101, scope: 'TASK', status: 'DONE', formats: ['ZIP'] },
+    null,
+  );
+  assert.equal(batchMerged.docId, null);
+  assert.equal(batchMerged.taskId, 9101);
+  assert.equal(batchMerged.scope, 'TASK');
+  assert.deepEqual(EXPORT_SCOPE_LABELS, { DOCUMENT: '单文书', TASK: '任务批量', STAT: '统计报表' });
+  assert.deepEqual([...STAT_EXPORT_FORMATS], ['XLSX', 'JSON', 'ZIP']);
 });
 
 test('导出轮询：PENDING → RUNNING → DONE，回调收到每次状态，无多余等待', async () => {
@@ -376,15 +402,19 @@ test('导出 store：轮询期间 stop 取消并复位标志，不写入错误�
   assert.equal(store.error, '');
 });
 
-test('质量统计辅助：日期校验、样本不足不展示百分比、东八区统计时点与行标签', () => {
+test('质量统计辅助：日期校验、样本不足仍展示百分比、东八区统计时点与行标签', () => {
   assert.equal(validateQualityRange('2026-12-01', '2026-12-31'), null);
   assert.equal(validateQualityRange('', '2026-12-31'), null);
   assert.equal(validateQualityRange('2026-12-31', '2026-12-01'), '起始日期不能晚于截止日期');
-  assert.equal(formatAgreementPercent(0.875, true), '87.50%');
-  assert.equal(formatAgreementPercent(0.99, false), '样本不足');
-  assert.equal(formatAgreementPercent(0.5, undefined), '样本不足');
-  assert.equal(formatAgreementPercent(null, true), '—');
-  assert.equal(formatAgreementPercent(Number.NaN, true), '—');
+  assert.equal(formatAgreementPercent(0.875), '87.50%');
+  assert.equal(formatAgreementPercent(0.99), '99.00%');
+  assert.equal(formatAgreementPercent(0.5), '50.00%');
+  assert.equal(formatAgreementPercent(null), '—');
+  assert.equal(formatAgreementPercent(Number.NaN), '—');
+  assert.equal(formatCompletionRate(0.75), '75.00%');
+  assert.equal(formatCompletionRate(null), '—');
+  assert.equal(formatProcessingMinutes(12.5), '12.5 分钟');
+  assert.equal(formatProcessingMinutes(null), '—');
   assert.equal(formatStatTime('2026-12-22T12:30:45Z'), '2026-12-22 20:30:45');
   assert.equal(formatStatTime('2026-12-22T20:30:45+08:00'), '2026-12-22 20:30:45');
   assert.equal(formatStatTime('2026-12-22T20:30:45'), '2026-12-22 20:30:45');
@@ -393,7 +423,16 @@ test('质量统计辅助：日期校验、样本不足不展示百分比、东�
   assert.equal(formatAnnotatorIds([]), '—');
   assert.equal(qualityRowLabel({ docId: 9201 }, { dimension: 'DOC' }), '文书 #9201');
   assert.equal(qualityRowLabel({ docId: null }, { dimension: 'TASK', taskId: 9101 }), '任务 #9101');
+  assert.equal(qualityRowLabel({ annotatorIds: [2, 6] }, { dimension: 'ANNOTATOR' }), '标注员 #2、#6');
   assert.equal(qualityRowLabel({}, {}), '—');
+  assert.equal(formatConsistency(true), '是');
+  assert.equal(formatConsistency(false), '否');
+  assert.equal(formatConsistency(undefined), '—');
+  assert.equal(formatConflictDistribution({ SF: 2, GF: 1 }), 'SF 2、GF 1');
+  assert.equal(formatConflictDistribution({}), '—');
+  assert.equal(formatConflictDistribution(null), '—');
+  assert.equal(formatAdoptionRate(0.75), '75.00%');
+  assert.equal(formatAdoptionRate(null), '—');
 });
 
 test('质量统计 API：透传筛选条件，返回统计时点与可比性结果', async () => {
@@ -413,13 +452,32 @@ test('质量统计 API：透传筛选条件，返回统计时点与可比性结�
   assert.equal(stats.items?.[0]?.comparable, true);
   assert.equal(stats.items?.[0]?.propositionAgreement, 0.875);
   assert.equal(stats.items?.[1]?.comparable, false);
-  assert.equal(formatAgreementPercent(stats.items?.[1]?.propositionAgreement, stats.items?.[1]?.comparable), '样本不足');
+  assert.equal(stats.items?.[1]?.propositionAgreement, 0.9);
+  assert.equal(formatAgreementPercent(stats.items?.[1]?.propositionAgreement), '90.00%');
+  assert.equal(stats.reportId, 501);
+  assert.equal(stats.comparableThreshold, 5);
+  assert.equal(stats.annotatorId, null);
+  assert.equal(stats.items?.[0]?.adjudicationCompletionRate, 0.75);
+  assert.equal(stats.items?.[0]?.averageProcessingMinutes, 12.5);
   assert.equal(formatStatTime(stats.computedAt), '2026-12-22 20:30:45');
+  assert.equal(stats.frozenDocCount, 2);
+  assert.equal(stats.completelyConsistentDocCount, 1);
+  assert.equal(stats.items?.[0]?.submittedVersionCount, 4);
+  assert.equal(stats.items?.[0]?.completelyConsistent, false);
+  assert.equal(stats.items?.[0]?.adjudicationStatus, 'FROZEN');
+  assert.deepEqual(stats.items?.[0]?.conflictByLabel, { SF: 2 });
+  assert.deepEqual(stats.items?.[0]?.conflictByRelationType, { S: 1 });
+  assert.equal(formatConflictDistribution(stats.items?.[0]?.conflictByLabel), 'SF 2');
+  assert.equal(stats.items?.[1]?.completelyConsistent, true);
 
   const annotatorStats = await getQualityStats({ dimension: 'ANNOTATOR' });
   assert.equal(annotatorStats.dimension, 'ANNOTATOR');
   assert.equal(annotatorStats.taskId, null);
   assert.deepEqual(annotatorStats.items?.[0]?.annotatorIds, [2]);
+  assert.equal(annotatorStats.items?.[0]?.annotationCount, 8);
+  assert.equal(annotatorStats.items?.[0]?.adoptedCount, 6);
+  assert.equal(annotatorStats.items?.[0]?.adoptionRate, 0.75);
+  assert.equal(formatAdoptionRate(annotatorStats.items?.[0]?.adoptionRate), '75.00%');
 
   await assert.rejects(
     getQualityStats({ dimension: 'BAD' as never }),
@@ -428,6 +486,261 @@ test('质量统计 API：透传筛选条件，返回统计时点与可比性结�
   setSession('TEACHER', 'teacher', 4, 'T');
   await assert.rejects(
     getQualityStats({}),
+    (err: unknown) => err instanceof ApiError && err.status === 403 && err.code === 1002,
+  );
+});
+
+
+test('导出批量表单校验：任务批量、统计报表范围与请求体构建', () => {
+  assert.equal(validateExportBatchForm({ scope: 'TASK', taskId: null, formats: ['JSON'] }), '请先选择已冻结任务');
+  assert.equal(validateExportBatchForm({ scope: 'TASK', taskId: 9101, formats: [] }), '至少选择一种导出格式');
+  assert.equal(
+    validateExportBatchForm({ scope: 'STAT', taskId: null, formats: ['SVG'] }),
+    '统计报表仅支持 XLSX、JSON、ZIP 格式',
+  );
+  assert.equal(
+    validateExportBatchForm({ scope: 'STAT', taskId: null, formats: ['XLSX'], from: '2026-12-31', to: '2026-12-01' }),
+    '起始日期不能晚于截止日期',
+  );
+  assert.equal(
+    validateExportBatchForm({ scope: 'TASK', taskId: 9101, formats: ['JSON'], fileName: 'a/b.json' }),
+    '文件名不能包含路径分隔符或控制字符',
+  );
+  assert.equal(
+    validateExportBatchForm({ scope: 'TASK', taskId: 9101, formats: ['JSON'], guideVersion: 'v'.repeat(33) }),
+    '指南版本不能超过 32 个字符',
+  );
+  assert.equal(
+    validateExportBatchForm({
+      scope: 'STAT',
+      taskId: null,
+      formats: ['XLSX', 'JSON'],
+      from: '2026-12-01',
+      to: '2026-12-31',
+      dimension: 'DOC',
+      annotatorId: 6,
+    }),
+    null,
+  );
+  assert.deepEqual(
+    buildExportBatchPayload({
+      scope: 'TASK',
+      taskId: 9101,
+      formats: ['ZIP'],
+      fileName: '  批量  ',
+      guideVersion: ' GUIDE-2026.1 ',
+      includeRelationDiagram: false,
+    }),
+    {
+      formats: ['ZIP'],
+      scope: 'TASK',
+      taskId: 9101,
+      includeRelationDiagram: false,
+      fileName: '批量',
+      guideVersion: 'GUIDE-2026.1',
+    },
+  );
+  assert.deepEqual(
+    buildExportBatchPayload({
+      scope: 'STAT',
+      taskId: 9101,
+      formats: ['XLSX'],
+      reportId: 501,
+      from: '2026-12-01',
+      dimension: 'DOC',
+    }),
+    { formats: ['XLSX'], scope: 'STAT', reportId: 501 },
+  );
+  assert.deepEqual(
+    buildExportBatchPayload({
+      scope: 'STAT',
+      taskId: 9101,
+      formats: ['XLSX', 'JSON'],
+      from: '2026-12-01',
+      to: '2026-12-31',
+      dimension: 'ANNOTATOR',
+      annotatorId: 6,
+      fileName: '统计',
+      includeRelationDiagram: true,
+    }),
+    {
+      formats: ['XLSX', 'JSON'],
+      scope: 'STAT',
+      taskId: 9101,
+      from: '2026-12-01',
+      to: '2026-12-31',
+      dimension: 'ANNOTATOR',
+      annotatorId: 6,
+      fileName: '统计',
+    },
+  );
+});
+
+test('导出范围统计 API：单文书、任务批量与参数校验', async () => {
+  setAdminSession();
+  const doc = await getExportScopeSummary({ docId: 9201 });
+  assert.deepEqual(doc, {
+    docId: 9201,
+    taskId: 9101,
+    docCount: 1,
+    propositionCount: 2,
+    relationCount: 1,
+    totalCount: 3,
+    guideVersion: 'GUIDE-2026.1',
+  });
+  const task = await getExportScopeSummary({ taskId: 9101 });
+  assert.equal(task.docId, null);
+  assert.equal(task.docCount, 2);
+  assert.equal(task.propositionCount, 4);
+  assert.equal(task.relationCount, 2);
+  assert.equal(task.totalCount, 6);
+  await assert.rejects(
+    getExportScopeSummary({}),
+    (err: unknown) => err instanceof ApiError && err.status === 400 && err.code === 9002,
+  );
+  await assert.rejects(
+    getExportScopeSummary({ docId: 9201, taskId: 9101 }),
+    (err: unknown) => err instanceof ApiError && err.status === 400 && err.code === 9002,
+  );
+  await assert.rejects(
+    getExportScopeSummary({ docId: 9999 }),
+    (err: unknown) => err instanceof ApiError && err.status === 404 && err.code === 2004,
+  );
+  await assert.rejects(
+    getExportScopeSummary({ taskId: 9999 }),
+    (err: unknown) => err instanceof ApiError && err.status === 404 && err.code === 2001,
+  );
+});
+
+test('导出批量与统计报表 API/store：范围字段、历史报表编号、分片记录与分片下载', async () => {
+  setAdminSession();
+  const batch = await createExportBatch({ scope: 'TASK', taskId: 9101, formats: ['ZIP'] });
+  assert.equal(batch.exportId, 9301);
+  assert.equal(batch.taskId, 9101);
+  assert.equal(batch.scope, 'TASK');
+  assert.equal(batch.status, 'PENDING');
+  assert.equal(batch.docId, undefined);
+  await getExport(9301);
+  await getExport(9301);
+  const done = await getExport(9301);
+  assert.equal(done.status, 'DONE');
+  assert.equal(done.scope, 'TASK');
+  assert.equal(done.taskId, 9101);
+  assert.equal(done.docId, null);
+  assert.match(done.fileUrl ?? '', /\/api\/v1\/exports\/9301\/file$/);
+  await assert.rejects(
+    createExportBatch({ scope: 'TASK', taskId: 9102, formats: ['JSON'] }),
+    (err: unknown) => err instanceof ApiError && err.status === 400 && err.code === 4002,
+  );
+  await assert.rejects(
+    createExportBatch({ scope: 'STAT', formats: ['SVG'] }),
+    (err: unknown) => err instanceof ApiError && err.status === 400 && err.code === 9002,
+  );
+  const stats = await getQualityStats({ dimension: 'DOC' });
+  assert.equal(stats.reportId, 501);
+  const statExport = await createExportBatch({ scope: 'STAT', reportId: 501, formats: ['XLSX'] });
+  assert.equal(statExport.scope, 'STAT');
+  assert.equal(statExport.status, 'PENDING');
+  await getExport(9302);
+  await getExport(9302);
+  const statDone = await getExport(9302);
+  assert.equal(statDone.status, 'DONE');
+  assert.match(statDone.fileName ?? '', /\.xlsx$/);
+  await assert.rejects(
+    createExportBatch({ scope: 'STAT', reportId: 9999, formats: ['XLSX'] }),
+    (err: unknown) => err instanceof ApiError && err.status === 404 && err.code === 9003,
+  );
+
+  server.use(
+    http.post('/api/v1/exports/batch', () =>
+      HttpResponse.json({
+        code: 0,
+        message: '成功',
+        data: {
+          exportId: 9399,
+          taskId: 9101,
+          scope: 'TASK',
+          status: 'DONE',
+          formats: ['ZIP'],
+          fileName: 'big.zip',
+        },
+      }),
+    ),
+    http.get('/api/v1/exports/9399', () =>
+      HttpResponse.json({
+        code: 0,
+        message: '成功',
+        data: {
+          exportId: 9399,
+          taskId: 9101,
+          scope: 'TASK',
+          status: 'DONE',
+          formats: ['ZIP'],
+          fileName: 'big.zip',
+          fileUrl: null,
+          parts: [
+            { partNo: 1, fileName: 'big-01.zip', fileSize: 100, sha256: 'a'.repeat(64), fileUrl: '/api/v1/exports/9399/parts/1' },
+            { partNo: 2, fileName: 'big-02.zip', fileSize: 80, sha256: 'b'.repeat(64), fileUrl: '/api/v1/exports/9399/parts/2' },
+          ],
+        },
+      }),
+    ),
+  );
+  const store = useAdminExportStore();
+  const payload: ExportBatchPayload = { scope: 'TASK', taskId: 9101, formats: ['ZIP'] };
+  const record = await store.submitBatch(payload);
+  assert.equal(record?.status, 'DONE');
+  assert.equal(store.current?.parts?.length, 2);
+  assert.equal(store.current?.parts?.[1]?.fileUrl, '/api/v1/exports/9399/parts/2');
+  assert.equal(store.creating, false);
+  assert.equal(store.polling, false);
+  assert.equal(store.error, '');
+
+  storage.clear();
+  await assert.rejects(
+    downloadFile('/api/v1/exports/9399/parts/1'),
+    (err: unknown) => err instanceof ApiError && err.status === 401 && err.code === 1001,
+  );
+  setAdminSession();
+  await assert.rejects(
+    downloadFile('/api/v1/exports/9302/parts/1'),
+    (err: unknown) => err instanceof ApiError && err.status === 404 && err.code === 9003,
+  );
+});
+
+test('质量统计归档与历史报表：每次查询归档、标注员过滤、报表回读与权限', async () => {
+  setAdminSession();
+  const first = await getQualityStats({ dimension: 'ANNOTATOR', annotatorId: 6 });
+  assert.equal(first.reportId, 501);
+  assert.equal(first.annotatorId, 6);
+  assert.equal(first.comparableThreshold, 5);
+  assert.equal(first.items?.length, 1);
+  assert.deepEqual(first.items?.[0]?.annotatorIds, [6]);
+  assert.equal(first.items?.[0]?.adjudicationCompletionRate, 1);
+  assert.equal(first.items?.[0]?.averageProcessingMinutes, 10);
+  const second = await getQualityStats({ dimension: 'TASK', from: '2026-12-01', to: '2026-12-31' });
+  assert.equal(second.reportId, 502);
+  assert.equal(second.from, '2026-12-01');
+  const list = await listQualityReports({ page: 1, size: 10 });
+  assert.equal(list.total, 2);
+  assert.equal(list.items[0]?.reportId, 502);
+  assert.equal(list.items[1]?.reportId, 501);
+  assert.equal(list.items[1]?.annotatorId, 6);
+  const filtered = await listQualityReports({ dimension: 'ANNOTATOR', annotatorId: 6 });
+  assert.equal(filtered.total, 1);
+  assert.equal(filtered.items[0]?.reportId, 501);
+  const reread = await getQualityReport(501);
+  assert.equal(reread.reportId, 501);
+  assert.equal(reread.dimension, 'ANNOTATOR');
+  assert.equal(reread.annotatorId, 6);
+  assert.equal(reread.items?.length, 1);
+  await assert.rejects(
+    getQualityReport(999),
+    (err: unknown) => err instanceof ApiError && err.status === 404 && err.code === 9003,
+  );
+  setSession('TEACHER', 'teacher', 4, 'T');
+  await assert.rejects(
+    listQualityReports({}),
     (err: unknown) => err instanceof ApiError && err.status === 403 && err.code === 1002,
   );
 });
