@@ -3,10 +3,10 @@ info:
   title: 法律论证标注与教学支持系统 API
   version: 1.0.0
   description: |
-    v1.0.0 契约：A 任务/用户/班级域 25 个、B 标注域 10 个（含待裁定清单）、C 裁定与成果域 6 个（仅契约，M3／M4 实现）、
+    v1.0.0 契约：A 任务/用户/班级域 25 个、B 标注域 13 个（含待裁定清单）、C 裁定与成果域 7 个（导出与统计待 M4 实现）、
     D 认证 3 个与教学域 15 个。
     统一前缀 /api/v1；成功 code=0；错误码分段 10xx 认证、20xx 任务、30xx 标注、40xx 裁定、50xx 教学、90xx 通用。
-    端点总数 59（45 paths），由 tests/contract/check_openapi.py 校验；后端 `GET /health` 为运维探针，不计入业务契约。
+    端点总数 63（49 paths），由 tests/contract/check_openapi.py 校验；后端 `GET /health` 为运维探针，不计入业务契约。
     契约唯一事实源为本文件，generated 目录只由生成命令写入。
 servers:
   - url: /api/v1

@@ -1,6 +1,7 @@
 import { HttpResponse, delay, http } from 'msw';
 import { adjudicationHandlers } from './adjudicationHandlers';
 import { annotationHandlers } from './annotationHandlers';
+import { exportHandlers } from './exportHandlers';
 import type { Role, UserType } from '@/auth/session';
 import type { AuthUser, LoginResult } from '@/api/auth';
 
@@ -145,4 +146,5 @@ export const handlers = [
 
   ...annotationHandlers,
   ...adjudicationHandlers,
+  ...exportHandlers,
 ];
