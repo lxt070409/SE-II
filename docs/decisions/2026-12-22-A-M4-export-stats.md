@@ -63,3 +63,11 @@
 - **冻结联动缺口（M3 遗留）**：`FreezeService` 仍直接读任务状态而未调用 `TaskService#syncFrozenStatusByDocument`，任务不会在文书冻结后变为 `FROZEN`，将影响导出中心对“已冻结任务”的筛选。
 - **Mock 文件端点**：`GET /exports/{exportId}/file` 只存在于 MSW mock，不是契约；联调时需与 C 统一。
 - 未创建 PR：分支已具备复核条件后可按协作约定由 C 评审合入 develop。
++
+## 6. 合并后核对（2026-12-22）
+
+- PR #59 合入 develop（`5f36c7c`）后本地 pull 核对：`contracts/openapi.yaml` 实际为 **50 paths / 64 operations / 64 unique operationIds / 672 refs**（新增 `teach.createSampleFromFreeze`，D 域 auth 3 + teach 16 = 19；A 25 / B 13 / C 7 / D 19）；本文第 3 节记录的是提交当时的 49/63 口径。
+- PR #56（M3 修复）已落地：`FreezeService` 在冻结事务内调用 `TaskService#syncFrozenStatusByDocument(docId)`，第 5 节所列冻结联动缺口已关闭；`export.create` / `export.get` / `quality.stats` 仍待 C 实现（`backend/src/main/java/com/xilitai/export/` 仍仅 `.gitkeep`）。
+- 合并后验证：后端 `mvn -B clean test` → 39 个测试类 276 tests（本地执行 238 项，门控 6 类 38 项跳过），0 失败；前端 `npm test` → 74 项通过；契约检查 → 50 paths / 64 operations，错误码 52，mapper 19 个 / 159 语句，安全基线通过。
+- `README.md` 与 `contracts/openapi.yaml` 的契约规模、测试计数、教学端点数量、冻结核对状态已按合并后仓库现状同步。
+- Box 共享文档最新仍为《项目分工与对接说明 v2.1》与《项目设计说明书 v1.8》（2026-12-18），其中 48 paths / 62 端点、C 域 6 端点、35 类 229 tests、C freeze 占位等口径已落后于 develop，需要更新（本记录只登记差异，文档正文由团队在 Box 更新）。
