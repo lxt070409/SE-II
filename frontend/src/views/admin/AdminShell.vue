@@ -20,6 +20,8 @@ const navLinks = computed(() => {
       { to: '/admin/tasks', label: '任务管理' },
       { to: '/admin/users', label: '用户管理' },
       { to: '/admin/classes', label: '班级与成员' },
+      { to: '/admin/exports', label: '导出中心' },
+      { to: '/admin/statistics', label: '质量统计' },
     );
   }
   if (auth.activeRole === 'ADMIN' || auth.activeRole === 'ANNOTATOR') {

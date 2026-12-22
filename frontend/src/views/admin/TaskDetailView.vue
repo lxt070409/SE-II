@@ -451,6 +451,10 @@ onMounted(async () => {
   <AdminShell :title="task ? task.title : '任务详情'" :subtitle="task ? `任务号：${task.taskNo ?? '草稿（未占号）'} · 案由：${task.cause}` : '加载中…'">
     <template #actions>
       <span v-if="task" class="adm-badge" :class="taskStatusTone(task.status)">{{ TASK_STATUS_LABELS[task.status] }}</span>
+      <template v-if="task?.status === 'FROZEN'">
+        <RouterLink class="adm-btn" :to="{ path: '/admin/exports', query: { taskId } }">导出成果</RouterLink>
+        <RouterLink class="adm-btn" :to="{ path: '/admin/statistics', query: { taskId } }">查看统计</RouterLink>
+      </template>
       <RouterLink class="adm-btn" to="/admin/tasks">返回列表</RouterLink>
     </template>
 

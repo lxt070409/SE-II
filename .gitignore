@@ -16,6 +16,17 @@ backend/target/
 *.dump
 *.log
 
+# 本地环境与密钥（仅保留公开的示例文件）
+.env
+.env.*
+!.env.example
+*.pem
+*.key
+*.p12
+*.pfx
+*.jks
+*.keystore
+
 # IDE / OS
 .idea/
 *.iml

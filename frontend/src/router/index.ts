@@ -46,6 +46,18 @@ const routes: RouteRecordRaw[] = [
     meta: { title: '班级与成员', roles: ['ADMIN'] },
   },
   {
+    path: '/admin/exports',
+    name: 'admin-exports',
+    component: () => import('@/views/admin/ExportCenterView.vue'),
+    meta: { title: '导出中心', roles: ['ADMIN'] },
+  },
+  {
+    path: '/admin/statistics',
+    name: 'admin-statistics',
+    component: () => import('@/views/admin/QualityStatsView.vue'),
+    meta: { title: '质量统计', roles: ['ADMIN'] },
+  },
+  {
     path: '/my-tasks',
     name: 'my-tasks',
     component: () => import('@/views/MyTasksView.vue'),

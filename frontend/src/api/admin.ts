@@ -316,3 +316,76 @@ export function updateClassMemberStatus(classId: number, studentId: number, stat
     body: JSON.stringify({ status }),
   });
 }
+
+// ---------- 导出中心（UC-17，C 域契约，A 管理端消费） ----------
+export type ExportFormat = 'JSON' | 'XLSX' | 'SVG' | 'PNG' | 'JPG' | 'ZIP';
+export type ExportStatus = 'PENDING' | 'RUNNING' | 'DONE' | 'FAILED';
+export type ExportScope = 'DOCUMENT' | 'TASK' | 'STAT';
+
+export interface ExportCreatePayload {
+  formats: ExportFormat[];
+  scope?: ExportScope;
+  fileName?: string;
+  includeRelationDiagram?: boolean;
+  guideVersion?: string;
+}
+
+export interface ExportTaskVO {
+  exportId: number;
+  docId?: number;
+  status?: ExportStatus;
+  formats?: ExportFormat[];
+  fileName?: string | null;
+  requestedAt?: string | null;
+}
+
+export interface ExportRecordVO {
+  exportId?: number;
+  docId?: number | null;
+  status?: ExportStatus;
+  formats?: ExportFormat[];
+  fileName?: string | null;
+  fileUrl?: string | null;
+  fileSize?: number | null;
+  sha256?: string | null;
+  failureReason?: string | null;
+  exportedAt?: string | null;
+  expiresAt?: string | null;
+}
+
+export function createExport(docId: number, payload: ExportCreatePayload) {
+  return request<ExportTaskVO>('/documents/' + docId + '/exports', {
+    method: 'POST',
+    body: JSON.stringify(payload),
+  });
+}
+
+export function getExport(exportId: number) {
+  return request<ExportRecordVO>('/exports/' + exportId);
+}
+
+// ---------- 质量统计（UC-18，C 域契约，A 管理端消费） ----------
+export type QualityDimension = 'DOC' | 'TASK' | 'ANNOTATOR';
+
+export interface QualityStatItemVO {
+  docId?: number | null;
+  annotatorIds?: number[];
+  propositionAgreement?: number | null;
+  relationAgreement?: number | null;
+  itemAgreement?: number | null;
+  sampleSize?: number;
+  comparable?: boolean;
+}
+
+export interface QualityStatsVO {
+  dimension?: QualityDimension;
+  taskId?: number | null;
+  from?: string | null;
+  to?: string | null;
+  computedAt?: string;
+  items?: QualityStatItemVO[];
+}
+
+export function getQualityStats(params: { taskId?: number; from?: string; to?: string; dimension?: QualityDimension } = {}) {
+  return request<QualityStatsVO>(withQuery('/quality/stats', params));
+}

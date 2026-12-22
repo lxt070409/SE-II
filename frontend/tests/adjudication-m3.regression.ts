@@ -537,7 +537,7 @@ test('M3-二审3-正式PR46命题定稿与阶段只读：intervalCheck 门禁、
   assert.equal(store.round2RemainingConflicts, 0);
   assert.equal(store.canFinalFreeze, true);
 
-  assert.equal(await store.freezeCurrentDocument({ createStandardAnswer: true, comment: '终审' }), true);
+  assert.equal(await store.freezeCurrentDocument({ comment: '终审' }), true);
   assert.equal(store.isFrozen, true);
   assert.equal(store.freezeInfo?.taskStatus, 'FROZEN');
   assert.equal(store.freezeInfo?.snapshotHash.length, 64);
@@ -1736,4 +1736,318 @@ test('I 关系裁定校验：成员键至少两个、唯一、须为有效条目
   assert.deepEqual(sanitized.memberKeys, ['P1', 'P2']);
   assert.equal(sanitized.subjectKey, undefined);
   assert.equal(sanitized.objectKey, undefined);
+});
+
+test('M3-PR56-语义修正与验收行为保持：冻结省略 createStandardAnswer，保留三成员 I、缺交禁冻、零关系冻结与任务状态联动', async () => {
+  const store = useAdjudicationStore();
+
+  // 1) 冻结请求省略 createStandardAnswer（即便旧调用方误传 true 亦被清理），且保留任务状态联动（非末份 ACTIVE / 末份 FROZEN）
+  const capturedFreezeBodies: Array<Record<string, unknown>> = [];
+  server.use(
+    http.post('/api/v1/documents/104/freeze', async ({ request }) => {
+      const body = (await request.json().catch(() => ({}))) as Record<string, unknown>;
+      capturedFreezeBodies.push(body);
+      return HttpResponse.json({
+        code: 0,
+        message: '成功',
+        data: {
+          freezeId: 9104,
+          docId: 104,
+          round: 2,
+          snapshotHash: 'a'.repeat(64),
+          propositionCount: 5,
+          relationCount: 2,
+          frozenAt: '2026-12-22T10:00:00Z',
+          taskStatus: 'ACTIVE',
+        },
+      });
+    }, { once: true }),
+  );
+  await store.loadWorkspace(104, { round: 2 });
+  assert.equal(
+    await store.freezeCurrentDocument({ createStandardAnswer: true, comment: '科研定稿说明' }),
+    true,
+  );
+  assert.equal(capturedFreezeBodies.length, 1);
+  assert.equal('createStandardAnswer' in capturedFreezeBodies[0], false);
+  assert.equal(capturedFreezeBodies[0].comment, '科研定稿说明');
+  assert.equal(store.freezeInfo?.taskStatus, 'ACTIVE');
+
+  // 2) 三成员 I 关系（memberKeys=['P1','P2','P3']）完整识别、图示就绪且允许冻结
+  server.use(
+    http.get('/api/v1/documents/review', () =>
+      HttpResponse.json({
+        code: 0,
+        message: '成功',
+        data: { items: [{ taskId: 2, docId: 601, caseNo: '(2026)苏01民初601号', cause: '三成员I与零关系验收', annotatorCount: 2, segmentVersionId: 6601 }] },
+      }),
+    ),
+    http.get('/api/v1/adjudication/queue', () =>
+      HttpResponse.json({ code: 0, message: '成功', data: { items: [], total: 0, page: 1, size: 100 } }),
+    ),
+    http.get('/api/v1/documents/601/comparison', ({ request }) => {
+      const url = new URL(request.url);
+      const round = Number(url.searchParams.get('round') ?? '2');
+      if (round === 1) {
+        return HttpResponse.json({
+          code: 0,
+          message: '成功',
+          data: {
+            docId: 601,
+            docNo: '(2026)苏01民初601号',
+            round: 1,
+            stage: 'RELATION_ADJUDICATION',
+            adjudicable: false,
+            remainingCount: 0,
+            intervalCheck: null,
+            versions: [
+              { versionId: 1, annotatorId: 2, annotatorName: '甲', round: 1, submittedAt: '2026-12-22T09:00:00Z' },
+              { versionId: 2, annotatorId: 6, annotatorName: '乙', round: 1, submittedAt: '2026-12-22T09:01:00Z' },
+            ],
+            items: [
+              { itemKey: 'P1', itemType: 'PROPOSITION', conflict: false, forms: [{ versionId: 1, present: true, text: '事实1', labelCode: 'SF', relationType: null, subjectKey: null, objectKey: null }, { versionId: 2, present: true, text: '事实1', labelCode: 'SF', relationType: null, subjectKey: null, objectKey: null }] },
+              { itemKey: 'P2', itemType: 'PROPOSITION', conflict: false, forms: [{ versionId: 1, present: true, text: '事实2', labelCode: 'SF', relationType: null, subjectKey: null, objectKey: null }, { versionId: 2, present: true, text: '事实2', labelCode: 'SF', relationType: null, subjectKey: null, objectKey: null }] },
+              { itemKey: 'P3', itemType: 'PROPOSITION', conflict: false, forms: [{ versionId: 1, present: true, text: '结论3', labelCode: 'SM', relationType: null, subjectKey: null, objectKey: null }, { versionId: 2, present: true, text: '结论3', labelCode: 'SM', relationType: null, subjectKey: null, objectKey: null }] },
+            ],
+            summary: { totalItems: 3, conflictItems: 0, propositionConflicts: 0, relationConflicts: 0 },
+            computedAt: '2026-12-22T09:05:00Z',
+          },
+        });
+      }
+      return HttpResponse.json({
+        code: 0,
+        message: '成功',
+        data: {
+          docId: 601,
+          docNo: '(2026)苏01民初601号',
+          round: 2,
+          stage: 'RELATION_ADJUDICATION',
+          adjudicable: true,
+          remainingCount: 0,
+          intervalCheck: null,
+          versions: [
+            { versionId: 11, annotatorId: 2, annotatorName: '甲', round: 2, submittedAt: '2026-12-22T09:10:00Z' },
+            { versionId: 12, annotatorId: 6, annotatorName: '乙', round: 2, submittedAt: '2026-12-22T09:11:00Z' },
+          ],
+          items: [
+            {
+              itemKey: 'R1',
+              itemType: 'RELATION',
+              conflict: false,
+              forms: [
+                { versionId: 11, present: true, text: null, labelCode: null, relationType: 'I', subjectKey: null, objectKey: null, memberKeys: ['P1', 'P2', 'P3'] },
+                { versionId: 12, present: true, text: null, labelCode: null, relationType: 'I', subjectKey: null, objectKey: null, memberKeys: ['P1', 'P2', 'P3'] },
+              ],
+            },
+          ],
+          summary: { totalItems: 1, conflictItems: 0, propositionConflicts: 0, relationConflicts: 0 },
+          computedAt: '2026-12-22T09:12:00Z',
+        },
+      });
+    }),
+    http.post('/api/v1/documents/601/freeze', async ({ request }) => {
+      const body = (await request.json().catch(() => ({}))) as Record<string, unknown>;
+      assert.equal('createStandardAnswer' in body, false);
+      return HttpResponse.json({
+        code: 0,
+        message: '成功',
+        data: {
+          freezeId: 9601,
+          docId: 601,
+          round: 2,
+          snapshotHash: 'b'.repeat(64),
+          propositionCount: 3,
+          relationCount: 1,
+          frozenAt: '2026-12-22T09:15:00Z',
+          taskStatus: 'ACTIVE',
+        },
+      });
+    }),
+  );
+
+  await store.loadWorkspace(601, { round: 2 });
+  assert.deepEqual(store.incompleteIdentityRelations, []);
+  assert.equal(store.diagramState.status, 'ready');
+  assert.equal(store.diagramState.canRenderDiagram, true);
+  const relI = store.diagramState.relations[0];
+  assert.ok(relI && 'memberRefs' in relI);
+  assert.deepEqual(
+    relI.memberRefs.map((m) => m.id),
+    ['P1', 'P2', 'P3'],
+  );
+  assert.equal(store.canFinalFreeze, true);
+  assert.equal(await store.freezeCurrentDocument(), true);
+  assert.equal(store.freezeInfo?.relationCount, 1);
+  assert.equal(store.freezeInfo?.taskStatus, 'ACTIVE');
+
+  // 3) 缺交关系轮（1/2）禁止冻结，且直调后端 409/4002 保留缺交者提示
+  let missingFreezePostCount = 0;
+  server.use(
+    http.get('/api/v1/documents/review', () =>
+      HttpResponse.json({
+        code: 0,
+        message: '成功',
+        data: { items: [{ taskId: 2, docId: 602, caseNo: '(2026)苏01民初602号', cause: '缺交禁冻与零关系末份冻结', annotatorCount: 2, segmentVersionId: 6602 }] },
+      }),
+    ),
+    http.get('/api/v1/adjudication/queue', () =>
+      HttpResponse.json({
+        code: 0,
+        message: '成功',
+        data: {
+          items: [
+            { taskId: 2, docId: 602, caseNo: '(2026)苏01民初602号', cause: '缺交禁冻', round: 'RELATION', uniformTextVersion: 'ut-602', submittedCount: 1, assignedCount: 2, latestSubmittedAt: '2026-12-22T09:20:00Z' },
+          ],
+          total: 1,
+          page: 1,
+          size: 100,
+        },
+      }),
+    ),
+    http.get('/api/v1/documents/602/comparison', () =>
+      HttpResponse.json({
+        code: 0,
+        message: '成功',
+        data: {
+          docId: 602,
+          docNo: '(2026)苏01民初602号',
+          round: 2,
+          stage: 'RELATION_ADJUDICATION',
+          adjudicable: true,
+          remainingCount: 0,
+          intervalCheck: null,
+          versions: [{ versionId: 21, annotatorId: 2, annotatorName: '甲', round: 2, submittedAt: '2026-12-22T09:20:00Z' }],
+          items: [],
+          summary: { totalItems: 0, conflictItems: 0, propositionConflicts: 0, relationConflicts: 0 },
+          computedAt: '2026-12-22T09:21:00Z',
+        },
+      }),
+    ),
+    http.post('/api/v1/documents/602/freeze', () => {
+      missingFreezePostCount += 1;
+      return HttpResponse.json(
+        { code: 4002, message: '尚有标注员未提交关系轮：annotator2', data: null },
+        { status: 409 },
+      );
+    }),
+  );
+
+  await store.loadWorkspace(602, { round: 2 });
+  assert.equal(store.round2Completeness.isComplete, false);
+  assert.equal(store.canFinalFreeze, false);
+  assert.equal(await store.freezeCurrentDocument(), false);
+  assert.equal(missingFreezePostCount, 0);
+  await assert.rejects(
+    () => freezeDocument(602, {}),
+    (err: unknown) => err instanceof ApiError && err.status === 409 && err.code === 4002 && /annotator2/.test(err.message),
+  );
+
+  // 4) 零关系冻结（所有关系均 EXCLUDE 后 remainingCount=0）且作为任务末份文书冻结后 taskStatus 联动转为 FROZEN
+  let r603Remaining = 1;
+  server.use(
+    http.get('/api/v1/documents/review', () =>
+      HttpResponse.json({
+        code: 0,
+        message: '成功',
+        data: { items: [{ taskId: 2, docId: 603, caseNo: '(2026)苏01民初603号', cause: '零关系末份冻结', annotatorCount: 2, segmentVersionId: 6603 }] },
+      }),
+    ),
+    http.get('/api/v1/adjudication/queue', () =>
+      HttpResponse.json({ code: 0, message: '成功', data: { items: [], total: 0, page: 1, size: 100 } }),
+    ),
+    http.get('/api/v1/documents/603/comparison', ({ request }) => {
+      const url = new URL(request.url);
+      const round = Number(url.searchParams.get('round') ?? '2');
+      if (round === 1) {
+        return HttpResponse.json({
+          code: 0,
+          message: '成功',
+          data: {
+            docId: 603,
+            docNo: '(2026)苏01民初603号',
+            round: 1,
+            stage: 'RELATION_ADJUDICATION',
+            adjudicable: false,
+            remainingCount: 0,
+            intervalCheck: null,
+            versions: [
+              { versionId: 1, annotatorId: 2, annotatorName: '甲', round: 1, submittedAt: '2026-12-22T09:00:00Z' },
+              { versionId: 2, annotatorId: 6, annotatorName: '乙', round: 1, submittedAt: '2026-12-22T09:01:00Z' },
+            ],
+            items: [
+              { itemKey: 'P1', itemType: 'PROPOSITION', conflict: false, forms: [{ versionId: 1, present: true, text: '事实1', labelCode: 'SF', relationType: null, subjectKey: null, objectKey: null }, { versionId: 2, present: true, text: '事实1', labelCode: 'SF', relationType: null, subjectKey: null, objectKey: null }] },
+              { itemKey: 'P2', itemType: 'PROPOSITION', conflict: false, forms: [{ versionId: 1, present: true, text: '结论2', labelCode: 'SM', relationType: null, subjectKey: null, objectKey: null }, { versionId: 2, present: true, text: '结论2', labelCode: 'SM', relationType: null, subjectKey: null, objectKey: null }] },
+            ],
+            summary: { totalItems: 2, conflictItems: 0, propositionConflicts: 0, relationConflicts: 0 },
+            computedAt: '2026-12-22T09:05:00Z',
+          },
+        });
+      }
+      return HttpResponse.json({
+        code: 0,
+        message: '成功',
+        data: {
+          docId: 603,
+          docNo: '(2026)苏01民初603号',
+          round: 2,
+          stage: 'RELATION_ADJUDICATION',
+          adjudicable: true,
+          remainingCount: r603Remaining,
+          intervalCheck: null,
+          versions: [
+            { versionId: 31, annotatorId: 2, annotatorName: '甲', round: 2, submittedAt: '2026-12-22T09:30:00Z' },
+            { versionId: 32, annotatorId: 6, annotatorName: '乙', round: 2, submittedAt: '2026-12-22T09:31:00Z' },
+          ],
+          items: [
+            {
+              itemKey: 'R1',
+              itemType: 'RELATION',
+              conflict: true,
+              forms: [
+                { versionId: 31, present: true, text: null, labelCode: null, relationType: 'S', subjectKey: 'P1', objectKey: 'P2' },
+                { versionId: 32, present: true, text: null, labelCode: null, relationType: 'A', subjectKey: 'P1', objectKey: 'P2' },
+              ],
+            },
+          ],
+          summary: { totalItems: 1, conflictItems: 1, propositionConflicts: 0, relationConflicts: 1 },
+          computedAt: '2026-12-22T09:32:00Z',
+        },
+      });
+    }),
+    http.post('/api/v1/documents/603/adjudications', () => {
+      r603Remaining = 0;
+      return HttpResponse.json({
+        code: 0,
+        message: '成功',
+        data: { docId: 603, round: 2, itemType: 'RELATION', decidedCount: 1, remainingCount: 0, allDecided: true, updatedAt: '2026-12-22T09:33:00Z' },
+      });
+    }),
+    http.post('/api/v1/documents/603/freeze', async ({ request }) => {
+      const body = (await request.json().catch(() => ({}))) as Record<string, unknown>;
+      assert.equal('createStandardAnswer' in body, false);
+      return HttpResponse.json({
+        code: 0,
+        message: '成功',
+        data: {
+          freezeId: 9603,
+          docId: 603,
+          round: 2,
+          snapshotHash: 'c'.repeat(64),
+          propositionCount: 2,
+          relationCount: 0,
+          frozenAt: '2026-12-22T09:35:00Z',
+          taskStatus: 'FROZEN',
+        },
+      });
+    }),
+  );
+
+  await store.loadWorkspace(603, { round: 2 });
+  store.updateDraftDecision('R1', { decision: AdjudicationDecisionItem.decision.EXCLUDE, comment: '经复核无实质论证支持关系' });
+  assert.equal(await store.submitActiveRoundDecisions(), true);
+  assert.equal(store.round2RemainingConflicts, 0);
+  assert.equal(store.canFinalFreeze, true);
+  assert.equal(await store.freezeCurrentDocument(), true);
+  assert.equal(store.freezeInfo?.relationCount, 0);
+  assert.equal(store.freezeInfo?.taskStatus, 'FROZEN');
 });
