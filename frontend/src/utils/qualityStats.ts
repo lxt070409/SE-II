@@ -15,9 +15,8 @@ export function validateQualityRange(from?: string | null, to?: string | null): 
   return null;
 }
 
-/** 样本量不足（comparable=false）时不展示百分比，即使后端仍返回数值。 */
-export function formatAgreementPercent(value: number | null | undefined, comparable: boolean | undefined): string {
-  if (comparable !== true) return '样本不足';
+/** 一致率展示：低于样本阈值（comparable=false）仍展示数值，由界面另行标注「样本不足」。 */
+export function formatAgreementPercent(value: number | null | undefined): string {
   if (value === null || value === undefined || !Number.isFinite(value)) return '—';
   return (value * 100).toFixed(2) + '%';
 }
@@ -50,6 +49,10 @@ export function formatAnnotatorIds(ids: number[] | undefined): string {
 }
 
 export function qualityRowLabel(item: QualityStatItemVO, stats: QualityStatsVO): string {
+  if (stats.dimension === 'ANNOTATOR') {
+    if (item.annotatorIds && item.annotatorIds.length > 0) return '标注员 ' + formatAnnotatorIds(item.annotatorIds);
+    return '—';
+  }
   if (item.docId !== null && item.docId !== undefined) return '文书 #' + item.docId;
   if (stats.taskId !== null && stats.taskId !== undefined) return '任务 #' + stats.taskId;
   return '—';
@@ -74,4 +77,15 @@ export function formatConflictDistribution(distribution: Record<string, number> 
 export function formatAdoptionRate(rate: number | null | undefined): string {
   if (rate === null || rate === undefined || !Number.isFinite(rate)) return '—';
   return (rate * 100).toFixed(2) + '%';
+}
+
+/** 裁定完成率：0~1 转百分比；无数据时显示「—」。 */
+export function formatCompletionRate(rate: number | null | undefined): string {
+  return formatAdoptionRate(rate);
+}
+
+/** 平均处理耗时（分钟）：保留一位小数，无数据时显示「—」。 */
+export function formatProcessingMinutes(minutes: number | null | undefined): string {
+  if (minutes === null || minutes === undefined || !Number.isFinite(minutes)) return '—';
+  return minutes.toFixed(1) + ' 分钟';
 }

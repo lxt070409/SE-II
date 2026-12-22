@@ -2,13 +2,13 @@
 
 Owner：C（数据负责人·裁定成果域）
 
-- 对应 DDL：`backend/src/main/resources/db/schema.sql`（schema v1，全库 37 张表：sys_ 4 张、res_ 20 张、tch_ 13 张，另含 1 个视图 `v_annotation_submission`）
+- 对应 DDL：`backend/src/main/resources/db/schema.sql`（schema v1，全库 39 张表：sys_ 4 张、res_ 22 张、tch_ 13 张，另含 1 个视图 `v_annotation_submission`）
 - 设计依据：《项目设计说明书》第 3 章（表 3-2 全清单、3.3 详表、3.4 不变式、3.5 索引）；当前文档版本 V2.0（文件 `项目设计说明书_v2.0.docx`，2026-12-22），本节口径自 v1.2 起对齐
 - 维护规则：新增/修改表必须先改 `schema.sql` 并重建本文件对应小节；服务层校验与数据库约束的分工见 §6
 
 ## 1. 总览
 
-### 1.1 表清单（37 张）
+### 1.1 表清单（39 张）
 
 | # | 表 | 域 | 职责 | 主键 |
 |---|---|---|---|---|
@@ -49,6 +49,8 @@ Owner：C（数据负责人·裁定成果域）
 | 35 | `tch_followup` | 教学域 | 跟进练习与薄弱点 | followup_id |
 | 36 | `tch_report` | 教学域 | 学情报表快照 | report_id |
 | 37 | `sys_user_credential` | 用户与权限 | 用户凭证与登录锁定 | user_id |
+| 38 | `res_export_part` | 裁定与成果 | 批量导出分片 | part_id |
+| 39 | `res_quality_report` | 裁定与成果 | 质量统计历史报表快照 | report_id |
 
 ### 1.2 域与 Owner
 
@@ -58,7 +60,7 @@ Owner：C（数据负责人·裁定成果域）
 | 任务与文书 | A | `res_task`、`res_label_config`、`res_document`、`res_assignment`、`res_guide` |
 | 班级与成员 | A | `tch_class`、`tch_class_member`（属用户/班级域，供教学域只读引用） |
 | 标注域 | B | `res_segment_version`、`res_segment`、`res_annotation_draft`、`res_annotation_proposition`、`res_annotation_relation`、`res_annotation_submission`、`res_prop_set_version`、`res_proposition`、`res_relation`、`res_relation_layout` |
-| 裁定与成果 | C | `res_adjudication`、`res_freeze_snapshot`、`res_export_log`、`res_quality_stat`、`res_audit_log` |
+| 裁定与成果 | C | `res_adjudication`、`res_freeze_snapshot`、`res_export_log`、`res_quality_stat`、`res_export_part`、`res_quality_report`、`res_audit_log` |
 | 教学域 | D | `tch_sample`、`tch_sample_version`、`tch_sample_item`、`tch_exercise`、`tch_exercise_target`、`tch_answer`、`tch_answer_item`、`tch_comparison`、`tch_comparison_item`、`tch_followup`、`tch_report` |
 
 域划分对齐 SRS 附录 B 表 72 与分工文档：A 负责需求与用例、总体设计、接口契约、任务/文书域以及用户与班级（`tch_class`、`tch_class_member`，REQ-ADM-005）；B 负责标注核心（第 5/6 章）；C 负责裁定与成果域（第 7.1—7.8 节，含比对引擎、定稿冻结、导出与统计后端）；D 负责认证凭证（`sys_user_credential`）、教学业务表（第 8 章）与测试部署。
@@ -75,7 +77,7 @@ Owner：C（数据负责人·裁定成果域）
 - **字符区间**：`char_start`/`char_end` 以 `res_document.text_snapshot` 为基准，0 基、左闭右开；单位是 Java `char`（UTF-16 码元）。
 - **外键**：不建跨 owner 外键（`SET FOREIGN_KEY_CHECKS = 0` 包裹建表）；引用完整性由服务层校验。
 - **删除**：不物理删除业务数据，用 `status`/`revoked_at`/`left_at`/`is_published` 等表达生命周期。
-- **只追加表**：`sys_login_log`、`res_audit_log`、`res_freeze_snapshot`、`res_quality_stat`、`tch_report` 仅插入，无更新路径。
+- **只追加表**：`sys_login_log`、`res_audit_log`、`res_freeze_snapshot`、`res_quality_stat`、`res_export_part`、`res_quality_report`、`tch_report` 仅插入，无更新路径。
 - **JSON 列**：只用于快照/汇总（`segments_json`、`snapshot_json`、`member_refs`、`metric_snapshot`、`prop_counts`、`rel_counts`、`payload`、`detail`），不作为查询条件。
 
 ## 3. 逐表字段
@@ -1020,6 +1022,52 @@ Owner：C（数据负责人·裁定成果域）
 - `CONSTRAINT ck_sys_user_credential_attempts CHECK (failed_login_attempts >= 0)`
 - `CONSTRAINT ck_sys_user_credential_change CHECK (must_change_password IN (0,1))`
 
+### 3.38 `res_export_part`（批量导出分片）
+
+所属域：裁定与成果（Owner：C）；职责：批量 ZIP 超过 500MB 时按分片落盘，只追加。
+
+| 字段 | 类型 | 非空 | 默认 | 说明 |
+|---|---|---|---|---|
+| `part_id` | BIGINT | 是 | AUTO_INCREMENT | 主键 |
+| `export_id` | BIGINT | 是 | — | 导出记录 res_export_log.export_id |
+| `part_no` | INT | 是 | — | 分片序号，从 1 开始 |
+| `file_name` | VARCHAR(255) | 是 | — | 分片文件名 |
+| `file_path` | VARCHAR(500) | 是 | — | 分片存储路径 |
+| `file_size` | BIGINT | 是 | `0` | 分片字节数 |
+| `sha256` | CHAR(64) | 否 | — | 分片 SHA-256 |
+| `created_at` | DATETIME(3) | 是 | `CURRENT_TIMESTAMP(3)` | 创建时间，插入时自动写入 |
+
+索引与约束：
+
+- `PRIMARY KEY (part_id)`
+- `UNIQUE KEY uk_res_export_part_no (export_id, part_no)`
+
+### 3.39 `res_quality_report`（质量统计历史报表）
+
+所属域：裁定与成果（Owner：C）；职责：每次 quality.stats 查询计算的时点快照，历史报表只读、不被后续数据覆盖。
+
+| 字段 | 类型 | 非空 | 默认 | 说明 |
+|---|---|---|---|---|
+| `report_id` | BIGINT | 是 | AUTO_INCREMENT | 主键 |
+| `dimension` | VARCHAR(16) | 是 | — | DOC / TASK / ANNOTATOR |
+| `task_id` | BIGINT | 否 | — | 任务筛选/taskId |
+| `from_date` | DATE | 否 | — | 统计起始日期 |
+| `to_date` | DATE | 否 | — | 统计截止日期 |
+| `annotator_id` | BIGINT | 否 | — | 标注员筛选 |
+| `stat_time` | DATETIME(3) | 是 | — | 统计时点 |
+| `frozen_doc_count` | INT | 是 | `0` | 参与统计冻结文书数 |
+| `completely_consistent_doc_count` | INT | 是 | `0` | 完全一致文书数 |
+| `metric_snapshot` | LONGTEXT | 是 | — | QualityStatsVO 结果 JSON 快照 |
+| `generated_by` | BIGINT | 是 | — | 触发查询的用户 user_id |
+| `created_at` | DATETIME(3) | 是 | `CURRENT_TIMESTAMP(3)` | 创建时间，插入时自动写入 |
+
+索引与约束：
+
+- `PRIMARY KEY (report_id)`
+- `KEY idx_res_qreport_scope (task_id, stat_time)`
+- `KEY idx_res_qreport_generator (generated_by, stat_time)`
+- `CONSTRAINT ck_res_qreport_dim CHECK (dimension IN ('DOC','TASK','ANNOTATOR'))`
+
 ## 4. 代码表
 
 | 代码表 | 取值 | 约束 / 说明 |
@@ -1039,6 +1087,7 @@ Owner：C（数据负责人·裁定成果域）
 | `res_adjudication.decision` | SELECT_VERSION / MERGE / CREATE_NEW / EXCLUDE | 与契约 `AdjudicationDecisionItem.decision` 一致 |
 | `res_export_log.scope` | DOCUMENT / TASK / STAT | 单文书 / 任务批量 / 统计报表，默认 DOCUMENT；导出格式集合 JSON/XLSX/SVG/PNG/JPG/ZIP |
 | `res_export_log.status` | PENDING / RUNNING / DONE / FAILED | 异步导出状态机 |
+| `res_quality_report.dimension` | DOC / TASK / ANNOTATOR | 质量统计维度（文书/任务/标注员） |
 | `tch_sample.source_type` | F 复制、A 自编 | 复制自 `res_document` 或教师自编 |
 | `tch_sample.status` | DRAFT / PENDING_SOLIDIFY / SOLIDIFIED / ARCHIVED | 对应设计表的 0/1/2/3 |
 | `tch_sample_item.item_type` | P 命题、R 关系 | — |
@@ -1104,6 +1153,9 @@ Owner：C（数据负责人·裁定成果域）
 | `res_export_log` | `idx_res_export_doc` | 文书导出记录 |
 | `res_quality_stat` | `idx_task_time` | 统计报表按时间倒序 |
 | `res_quality_stat` | `idx_res_qstat_doc` | 按文书查统计 |
+| `res_export_part` | `UNIQUE uk_res_export_part_no` | 同一导出记录分片序号唯一 |
+| `res_quality_report` | `idx_res_qreport_scope` | 历史报表按任务与统计时点查询 |
+| `res_quality_report` | `idx_res_qreport_generator` | 按生成人查历史报表 |
 | `res_audit_log` | `idx_res_audit_target` | 按对象查操作留痕 |
 | `res_audit_log` | `idx_res_audit_actor` | 按操作人查留痕 |
 | `tch_class` | `idx_tch_class_teacher` | 教师名下班级 |
@@ -1149,11 +1201,11 @@ Owner：C（数据负责人·裁定成果域）
 
 ## 7. 与设计说明书的口径同步说明
 
-《项目设计说明书 v1.1》第 3 章曾写 CHAR(32) UUID 主键与 TINYINT 状态码；仓库既有表（A 的 M0/M1 已合入并被后端代码与契约依赖）是 BIGINT AUTO_INCREMENT 与 VARCHAR 大写代码。设计说明书 v1.2 已按本 schema 同步主键、状态代码、DATETIME(3)、表数（当时 34 张）、标签显示名、feedback_policy 正交语义、教学字段与 res_document.source_doc_id；本轮为合并 B 标注模型新增 4 张 `res_annotation_*` 表（另将 `res_segment_version` 收敛为统一切分、删除旧 `res_submission`，净增 3 张），仓库现为 37 张表，设计说明书 V1.2 起已同步为 37 张表 + 1 视图与最终表名（个人切分口径在 V1.3 补齐，当前文档版本 V2.0）。v1.1 与本 schema 的原始差异及处理记录如下（未逐列展开的扩展列仍以 schema 与本字典为准）：
+《项目设计说明书 v1.1》第 3 章曾写 CHAR(32) UUID 主键与 TINYINT 状态码；仓库既有表（A 的 M0/M1 已合入并被后端代码与契约依赖）是 BIGINT AUTO_INCREMENT 与 VARCHAR 大写代码。设计说明书 v1.2 已按本 schema 同步主键、状态代码、DATETIME(3)、表数（当时 34 张）、标签显示名、feedback_policy 正交语义、教学字段与 res_document.source_doc_id；本轮为合并 B 标注模型新增 4 张 `res_annotation_*` 表（另将 `res_segment_version` 收敛为统一切分、删除旧 `res_submission`，净增 3 张），仓库现为 39 张表（M4 缺口修复新增 `res_export_part`、`res_quality_report` 两张成果域表），设计说明书 V1.2 起已同步为 37 张表 + 1 视图与最终表名，后续版本需同步为 39 张表（个人切分口径在 V1.3 补齐，当前文档版本 V2.0）。v1.1 与本 schema 的原始差异及处理记录如下（未逐列展开的扩展列仍以 schema 与本字典为准）：
 
 | 项 | 设计说明书 v1.1（v1.2 已修正） | 本 schema / 仓库现状 | 处理 |
 |---|---|---|---|
-| 主键类型 | CHAR(32) UUID 去连字符 | BIGINT AUTO_INCREMENT（A 的 M0/M1 表已如此） | 沿用仓库约定；全部 37 张表统一 BIGINT（`tch_class_member` 主键为 (class_id, student_id)，`sys_user_credential` 为 user_id）；设计 v1.2 已同步，annotation 4 张新表同批并入 |
+| 主键类型 | CHAR(32) UUID 去连字符 | BIGINT AUTO_INCREMENT（A 的 M0/M1 表已如此） | 沿用仓库约定；全部 39 张表统一 BIGINT（`tch_class_member` 主键为 (class_id, student_id)，`sys_user_credential` 为 user_id）；设计 v1.2 已同步，annotation 4 张新表同批并入 |
 | 状态/枚举 | TINYINT 数字码（extract_status 0-3、submission.status 0-3 等） | VARCHAR 大写代码 + CHECK（res_task.status 等已是字符串） | 沿用仓库约定，映射见 §4 代码表；设计 v1.2 已同步为大写状态代码 |
 | 指南版本长度 | VARCHAR(16) | `res_task.guide_version` 为 VARCHAR(32) | 新增表统一 VARCHAR(32)；设计 v1.2 已同步 |
 | 字段命名 | `task_name`、`real_name`、`file_hash`、`cause` 等 | `res_task.title`、`sys_user.display_name`、`res_document.text_fingerprint`、`res_document.cause` | 保持已合入代码不动；设计 v1.2 已同步为 title/display_name/text_fingerprint/cause |
@@ -1164,6 +1216,7 @@ Owner：C（数据负责人·裁定成果域）
 | res_freeze_snapshot 扩展列 | 表 3-4 未列 payload | 增补 payload（冻结快照 JSON） | 冻结内容必须可复现导出与统计 |
 | res_export_log 扩展列 | 表 3-2 仅列 export_id、scope、formats、guide_version、file_name、exported_at | 增补 task_id/doc_id/file_path/file_size/sha256/status/failure_reason/requested_by/expires_at | 支撑异步导出与审计 |
 | res_quality_stat 列 | 表 3-2 列 ok_count/total_count 等 | 按设计列实现，另加 rel_* 与 sample_size 以支撑关系一致率与样本下界提示 | 扩展 |
+| res_export_part / res_quality_report | 设计 v2.0 未列两表 | M4 缺口修复新增：批量导出分片与质量统计历史报表快照（每次 stats 查询归档，支持按 reportId 导出与回读） | 新增两表，计入 39 张 |
 | res_audit_log 列 | 表 3-2 列 audit_id、actor_id、action、target_type、target_id、detail | 同设计，另加 created_at/索引 | 一致 |
 | tch_followup 列 | 表 3-2 仅列 followup_id、source_exercise_id、weak_point_code | 按 SRS 表 88 补齐 new_exercise_id、weak_point_type、weak_point_code VARCHAR(16)、target_scope、created_by | 支撑“依据学情再练”派生练习与薄弱点类型 |
 | 教学表字段 | SRS 附录 B 表 85/87/88/91 | tch_exercise 补齐 title/published_by/published_at/source_exercise_id 与时间/次数约束；tch_answer 补 view_count/last_viewed_at；tch_answer_item 补 item_type 并把 item_seq 改名 seq_no；from_seq/to_seq 全部 VARCHAR(32) 支持集合/嵌套表达式 | 逐项对齐 SRS 与契约；设计 v1.2 已同步 tch_exercise/tch_answer/tch_answer_item/tch_followup 摘要 |
@@ -1173,6 +1226,6 @@ Owner：C（数据负责人·裁定成果域）
 | 标签显示名 | SRS 表 93 + 用例 BR-B06 | seed、TaskService、前端指南、本字典统一为：SF 个别事实判断 / GF 一般事实判断 / SM 实质理由 / SM-C 合同及合同解释 / GM 形式理由 / GM-L 法律条文 / GM-I 法律解释 / GM-U 习惯与行业惯例 / GM-M 道德与价值观念 / GM-O 其他 / IS 争议焦点 / AS 主张 / SS 支持性陈述 / JG 裁判结论 / JD 裁判理由说明 / Non-O 其他非论证单元 | seed、TaskService、前端指南、字典与设计 v1.2 统一，消除多套命名 |
 | 班级与凭证归属 | SRS 表 72：tch_class/tch_class_member 属 SYS（REQ-ADM-005 班级归 A）；认证凭证属 D | tch_class/tch_class_member 归 A，联合主键保留 member_id UNIQUE；新增 sys_user_credential 归 D | 与分工文档和 SRS 一致 |
 | 个人切分 | UC-07/BR-B01～B04 要求各标注员独立切分并可提交 | 个人切分草稿存 `res_annotation_draft.segments_json`（共享 CAS）；`res_segment_version` 仅保留统一切分；提交快照存 `res_annotation_submission` | 采用 B 草案的工作草稿 + 不可变提交快照模型，已合入 schema；设计 v1.2 仍写个人切分在 res_segment_version，V1.3 已改为存 res_annotation_draft.segments_json |
-| 流水表 | 设计 v1.1 为 33 张 = 业务 31 + 流水 2 | `sys_login_log` 与 `res_audit_log` 作为流水表，均只追加；设计 v1.2 为 34 张（业务 32 + 流水 2），本轮新增 `res_annotation_draft`、`res_annotation_proposition`、`res_annotation_relation`、`res_annotation_submission` 并删除 `res_submission` 后为 37 张 | 设计说明书 V1.2 起已写为 37 张表 + 1 视图 |
+| 流水表/成果扩展 | 设计 v1.1 为 33 张 = 业务 31 + 流水 2 | `sys_login_log` 与 `res_audit_log` 作为流水表，均只追加；设计 v1.2 为 34 张（业务 32 + 流水 2），本轮新增 `res_annotation_draft`、`res_annotation_proposition`、`res_annotation_relation`、`res_annotation_submission` 并删除 `res_submission` 后为 37 张；M4 缺口修复新增 `res_export_part`（分片）与 `res_quality_report`（历史报表快照）后为 39 张 | 设计说明书 V1.2 起已写为 37 张表 + 1 视图；M4 新增两表已在设计口径中同步为 39 张 |
 
 以下与设计说明书一致、无需改动：表前缀（sys_/res_/tch_）、无跨 owner 外键、不物理删除、CHAR 索引基准 `char_start/char_end` 0 基左闭右开、JSON 仅快照不查询、比例用 DECIMAL(5,2)、`res_freeze_snapshot` 一文书一条、`res_annotation_submission` 同轮可多次提交并保留全部历史（唯一键 `uk_res_ann_submission_version`），当前有效提交由唯一键 `uk_res_ann_submission_current` 与视图 `v_annotation_submission` 限定。

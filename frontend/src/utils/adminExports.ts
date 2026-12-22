@@ -1,6 +1,21 @@
-import type { ExportCreatePayload, ExportFormat, ExportRecordVO, ExportTaskVO } from '@/api/admin';
+import type {
+  ExportBatchPayload,
+  ExportCreatePayload,
+  ExportFormat,
+  ExportRecordVO,
+  ExportTaskVO,
+} from '@/api/admin';
 
 export const EXPORT_FORMATS: readonly ExportFormat[] = ['JSON', 'XLSX', 'SVG', 'PNG', 'JPG', 'ZIP'];
+
+/** 统计报表仅支持数据类格式，不支持图示与纯打包。 */
+export const STAT_EXPORT_FORMATS: readonly ExportFormat[] = ['XLSX', 'JSON', 'ZIP'];
+
+export const EXPORT_SCOPE_LABELS: Record<string, string> = {
+  DOCUMENT: '单文书',
+  TASK: '任务批量',
+  STAT: '统计报表',
+};
 
 export const EXPORT_FORMAT_LABELS: Record<ExportFormat, string> = {
   JSON: 'JSON 结构化数据',
@@ -80,14 +95,78 @@ export function buildExportPayload(input: ExportFormInput): ExportCreatePayload 
   return payload;
 }
 
+export interface ExportBatchFormInput {
+  scope: 'TASK' | 'STAT';
+  taskId: number | null;
+  formats: ExportFormat[];
+  fileName?: string;
+  guideVersion?: string;
+  includeRelationDiagram?: boolean;
+  dimension?: 'DOC' | 'TASK' | 'ANNOTATOR';
+  annotatorId?: number | null;
+  from?: string;
+  to?: string;
+  reportId?: number | null;
+}
+
+export function validateExportBatchForm(input: ExportBatchFormInput): string | null {
+  if (input.scope === 'TASK' && (input.taskId === null || input.taskId === undefined || input.taskId <= 0)) {
+    return '请先选择已冻结任务';
+  }
+  if (!Array.isArray(input.formats) || input.formats.length === 0) return '至少选择一种导出格式';
+  if (new Set(input.formats).size !== input.formats.length) return '导出格式不能重复';
+  if (input.formats.some((format) => !EXPORT_FORMATS.includes(format))) return '包含不支持的导出格式';
+  if (input.scope === 'STAT' && input.formats.some((format) => !STAT_EXPORT_FORMATS.includes(format))) {
+    return '统计报表仅支持 XLSX、JSON、ZIP 格式';
+  }
+  if (input.scope === 'STAT' && input.from && input.to && input.from > input.to) {
+    return '起始日期不能晚于截止日期';
+  }
+  const fileName = (input.fileName ?? '').trim();
+  if (fileName.length > 200) return '文件名不能超过 200 个字符';
+  if (/[\\/\u0000-\u001f\u007f]/.test(fileName)) return '文件名不能包含路径分隔符或控制字符';
+  const guideVersion = (input.guideVersion ?? '').trim();
+  if (guideVersion.length > 32) return '指南版本不能超过 32 个字符';
+  return null;
+}
+
+export function buildExportBatchPayload(input: ExportBatchFormInput): ExportBatchPayload {
+  const fileName = (input.fileName ?? '').trim();
+  const guideVersion = (input.guideVersion ?? '').trim();
+  const payload: ExportBatchPayload = {
+    formats: [...input.formats],
+    scope: input.scope,
+  };
+  if (input.scope === 'TASK') {
+    payload.taskId = input.taskId as number;
+    payload.includeRelationDiagram = input.includeRelationDiagram ?? true;
+  } else {
+    if (input.reportId !== null && input.reportId !== undefined && input.reportId > 0) {
+      payload.reportId = input.reportId;
+    } else {
+      if (input.taskId) payload.taskId = input.taskId;
+      if (input.from) payload.from = input.from;
+      if (input.to) payload.to = input.to;
+      if (input.dimension) payload.dimension = input.dimension;
+      if (input.annotatorId) payload.annotatorId = input.annotatorId;
+    }
+  }
+  if (fileName) payload.fileName = fileName;
+  if (guideVersion) payload.guideVersion = guideVersion;
+  return payload;
+}
+
 /** 把导出创建响应与后续轮询到的导出记录合并为页面统一展示的记录。 */
-export function mergeExportRecord(task: ExportTaskVO, fallbackDocId: number): ExportRecordVO {
+export function mergeExportRecord(task: ExportTaskVO, fallbackDocId?: number | null): ExportRecordVO {
   return {
     exportId: task.exportId,
-    docId: task.docId ?? fallbackDocId,
+    docId: task.docId ?? fallbackDocId ?? null,
+    taskId: task.taskId ?? null,
+    scope: task.scope,
     status: task.status ?? 'PENDING',
     formats: task.formats,
     fileName: task.fileName,
+    parts: [],
   };
 }
 

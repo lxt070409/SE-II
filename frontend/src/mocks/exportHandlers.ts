@@ -2,12 +2,21 @@ import { HttpResponse, delay, http } from 'msw';
 
 /**
  * 管理端 M4 导出中心 / 质量统计 mock（仅浏览器开发与前端回归测试使用）。
- * 契约见 contracts/openapi.yaml 的 export.create / export.get / quality.stats。
+ * 契约见 contracts/openapi.yaml 的 export.* 与 quality.* 端点。
  */
+
+export interface MockExportPart {
+  partNo: number;
+  fileName: string;
+  fileSize: number;
+  sha256: string;
+  fileUrl: string;
+}
 
 export interface MockExportRecord {
   exportId: number;
-  docId: number;
+  docId: number | null;
+  taskId: number | null;
   status: 'PENDING' | 'RUNNING' | 'DONE' | 'FAILED';
   formats: string[];
   fileName: string;
@@ -20,6 +29,7 @@ export interface MockExportRecord {
   requestedAt: string;
   exportedAt: string | null;
   expiresAt: string | null;
+  parts: MockExportPart[];
   pollCount: number;
   fileContent: string;
 }
@@ -58,7 +68,22 @@ interface MockDocument {
   createdAt: string | null;
 }
 
+interface MockQualityReport {
+  reportId: number;
+  dimension: string;
+  taskId: number | null;
+  from: string | null;
+  to: string | null;
+  annotatorId: number | null;
+  statTime: string;
+  frozenDocCount: number;
+  completelyConsistentDocCount: number;
+  generatedBy: number | null;
+  snapshot: Record<string, unknown>;
+}
+
 const ALLOWED_FORMATS = ['JSON', 'XLSX', 'SVG', 'PNG', 'JPG', 'ZIP'];
+const STAT_FORMATS = ['XLSX', 'JSON', 'ZIP'];
 
 const MOCK_TASKS: MockTask[] = [
   {
@@ -147,11 +172,15 @@ const MOCK_DOCUMENTS: MockDocument[] = [
 ];
 
 const exportsById = new Map<number, MockExportRecord>();
+const reportsById = new Map<number, MockQualityReport>();
 let nextExportId = 9301;
+let nextReportId = 501;
 
 export function resetExportMockState(): void {
   exportsById.clear();
+  reportsById.clear();
   nextExportId = 9301;
+  nextReportId = 501;
 }
 
 function ok<T>(data: T): { code: number; message: string; data: T } {
@@ -186,6 +215,8 @@ function publicRecord(record: MockExportRecord) {
   return {
     exportId: record.exportId,
     docId: record.docId,
+    taskId: record.taskId,
+    scope: record.scope,
     status: record.status,
     formats: record.formats,
     fileName: record.fileName,
@@ -195,6 +226,7 @@ function publicRecord(record: MockExportRecord) {
     failureReason: record.failureReason,
     exportedAt: record.exportedAt,
     expiresAt: record.expiresAt,
+    parts: record.parts,
   };
 }
 
@@ -208,12 +240,77 @@ function fakeSha256(seed: string): string {
   return out;
 }
 
+function extOf(formats: string[]): string {
+  return formats.length === 1 ? formats[0].toLowerCase() : 'zip';
+}
+
+function validateFormats(formats: unknown, statOnly: boolean): string | null {
+  if (!Array.isArray(formats) || formats.length === 0) return '至少选择一种导出格式';
+  if (formats.some((format) => typeof format !== 'string' || !ALLOWED_FORMATS.includes(format))) {
+    return '包含不支持的导出格式';
+  }
+  if (new Set(formats).size !== formats.length) return '导出格式不能重复';
+  if (statOnly && (formats as string[]).some((format) => !STAT_FORMATS.includes(format))) {
+    return '统计报表仅支持 XLSX、JSON、ZIP 格式';
+  }
+  return null;
+}
+
+function markRecordDone(record: MockExportRecord): void {
+  const doneAt = new Date();
+  record.status = 'DONE';
+  record.exportedAt = doneAt.toISOString();
+  record.expiresAt = new Date(doneAt.getTime() + 7 * 24 * 3600 * 1000).toISOString();
+  record.fileUrl = '/api/v1/exports/' + record.exportId + '/file';
+  record.fileSize = record.fileContent.length;
+  record.sha256 = fakeSha256(String(record.exportId) + record.fileName);
+}
+
 function pageOf<T>(items: T[], request: Request) {
   const url = new URL(request.url);
   const page = Math.max(1, Number(url.searchParams.get('page') ?? '1') || 1);
   const size = Math.max(1, Number(url.searchParams.get('size') ?? '20') || 20);
   const start = (page - 1) * size;
   return { items: items.slice(start, start + size), total: items.length, page, size };
+}
+
+function createRecord(input: {
+  docId: number | null;
+  taskId: number | null;
+  scope: string;
+  formats: string[];
+  fileName?: string;
+  guideVersion: string;
+  fileContent: string;
+}): MockExportRecord {
+  const exportId = nextExportId;
+  nextExportId += 1;
+  const fileName =
+    input.fileName && input.fileName.trim()
+      ? input.fileName.trim() + '.' + extOf(input.formats)
+      : 'export-' + exportId + '.' + extOf(input.formats);
+  const record: MockExportRecord = {
+    exportId,
+    docId: input.docId,
+    taskId: input.taskId,
+    status: 'PENDING',
+    formats: input.formats,
+    fileName,
+    scope: input.scope,
+    guideVersion: input.guideVersion,
+    fileUrl: null,
+    fileSize: null,
+    sha256: null,
+    failureReason: null,
+    requestedAt: new Date().toISOString(),
+    exportedAt: null,
+    expiresAt: null,
+    parts: [],
+    pollCount: 0,
+    fileContent: input.fileContent,
+  };
+  exportsById.set(exportId, record);
+  return record;
 }
 
 export const exportHandlers = [
@@ -246,6 +343,52 @@ export const exportHandlers = [
     return HttpResponse.json(ok(pageOf(items, request)));
   }),
 
+  // 导出范围统计（需在 /exports/:exportId 之前注册）
+  http.get('/api/v1/exports/scope-summary', ({ request }) => {
+    const guard = requireAdmin(request);
+    if (guard) return guard;
+    const url = new URL(request.url);
+    const docIdRaw = url.searchParams.get('docId');
+    const taskIdRaw = url.searchParams.get('taskId');
+    const docId = docIdRaw && /^\d+$/.test(docIdRaw) ? Number(docIdRaw) : null;
+    const taskId = taskIdRaw && /^\d+$/.test(taskIdRaw) ? Number(taskIdRaw) : null;
+    if ((docId === null && taskId === null) || (docId !== null && taskId !== null)) {
+      return fail(9002, 'docId 与 taskId 必须且只能提供一个', 400);
+    }
+    if (docId !== null) {
+      const doc = MOCK_DOCUMENTS.find((item) => item.docId === docId);
+      if (!doc) return fail(2004, '文书不存在', 404);
+      const task = MOCK_TASKS.find((item) => item.taskId === doc.taskId);
+      return HttpResponse.json(
+        ok({
+          docId,
+          taskId: doc.taskId,
+          docCount: 1,
+          propositionCount: 2,
+          relationCount: 1,
+          totalCount: 3,
+          guideVersion: task?.guideVersion ?? 'GUIDE-2026.1',
+        }),
+      );
+    }
+    const task = MOCK_TASKS.find((item) => item.taskId === taskId);
+    if (!task) return fail(2001, '任务不存在', 404);
+    const docs = MOCK_DOCUMENTS.filter((doc) => doc.taskId === taskId);
+    const propositionCount = docs.length * 2;
+    const relationCount = docs.length * 1;
+    return HttpResponse.json(
+      ok({
+        docId: null,
+        taskId,
+        docCount: docs.length,
+        propositionCount,
+        relationCount,
+        totalCount: propositionCount + relationCount,
+        guideVersion: task.guideVersion,
+      }),
+    );
+  }),
+
   http.post('/api/v1/documents/:docId/exports', async ({ request, params }) => {
     const guard = requireAdmin(request);
     if (guard) return guard;
@@ -263,50 +406,150 @@ export const exportHandlers = [
       scope?: unknown;
       guideVersion?: unknown;
     };
-    if (!Array.isArray(body.formats) || body.formats.length === 0) {
-      return fail(9002, '至少选择一种导出格式', 400);
-    }
-    if (body.formats.some((format) => typeof format !== 'string' || !ALLOWED_FORMATS.includes(format))) {
-      return fail(9002, '包含不支持的导出格式', 400);
-    }
-    if (new Set(body.formats).size !== body.formats.length) {
-      return fail(9002, '导出格式不能重复', 400);
-    }
+    const formatError = validateFormats(body.formats, false);
+    if (formatError) return fail(9002, formatError, 400);
     if (typeof body.fileName === 'string' && body.fileName.trim().length > 200) {
       return fail(9002, '文件名不能超过 200 个字符', 400);
     }
-    const exportId = nextExportId;
-    nextExportId += 1;
-    const fileName =
-      typeof body.fileName === 'string' && body.fileName.trim()
-        ? body.fileName.trim() + '.' + (body.formats.length === 1 ? String(body.formats[0]).toLowerCase() : 'zip')
-        : 'export-' + docId + '.' + (body.formats.length === 1 ? String(body.formats[0]).toLowerCase() : 'zip');
-    const record: MockExportRecord = {
-      exportId,
+    const record = createRecord({
       docId,
-      status: 'PENDING',
-      formats: body.formats as string[],
-      fileName,
+      taskId: doc.taskId,
       scope: typeof body.scope === 'string' ? body.scope : 'DOCUMENT',
+      formats: body.formats as string[],
+      fileName: typeof body.fileName === 'string' ? body.fileName : undefined,
       guideVersion: typeof body.guideVersion === 'string' && body.guideVersion ? body.guideVersion : task.guideVersion,
-      fileUrl: null,
-      fileSize: null,
-      sha256: null,
-      failureReason: null,
-      requestedAt: new Date().toISOString(),
-      exportedAt: null,
-      expiresAt: null,
-      pollCount: 0,
-      fileContent: 'mock export content for export #' + exportId + ' doc #' + docId,
-    };
-    exportsById.set(exportId, record);
+      fileContent: '',
+    });
+    record.fileContent = 'mock export content for export #' + record.exportId + ' doc #' + docId;
     return HttpResponse.json(
       ok({
-        exportId,
+        exportId: record.exportId,
         docId,
+        taskId: record.taskId,
+        scope: record.scope,
         status: record.status,
         formats: record.formats,
-        fileName,
+        fileName: record.fileName,
+        requestedAt: record.requestedAt,
+      }),
+    );
+  }),
+
+  http.post('/api/v1/exports/batch', async ({ request }) => {
+    const guard = requireAdmin(request);
+    if (guard) return guard;
+    await delay(10);
+    const body = (await request.json()) as {
+      scope?: unknown;
+      formats?: unknown;
+      taskId?: unknown;
+      from?: unknown;
+      to?: unknown;
+      dimension?: unknown;
+      annotatorId?: unknown;
+      reportId?: unknown;
+      fileName?: unknown;
+      guideVersion?: unknown;
+    };
+    if (body.scope !== 'TASK' && body.scope !== 'STAT') {
+      return fail(9002, '批量导出范围仅支持 TASK 或 STAT', 400);
+    }
+    const isStat = body.scope === 'STAT';
+    const formatError = validateFormats(body.formats, isStat);
+    if (formatError) return fail(9002, formatError, 400);
+    if (typeof body.fileName === 'string' && body.fileName.trim().length > 200) {
+      return fail(9002, '文件名不能超过 200 个字符', 400);
+    }
+    if (isStat) {
+      if (typeof body.from === 'string' && typeof body.to === 'string' && body.from && body.to && body.from > body.to) {
+        return fail(9002, '起始日期不能晚于截止日期', 400);
+      }
+      let report: MockQualityReport | undefined;
+      if (typeof body.reportId === 'number' && body.reportId > 0) {
+        report = reportsById.get(body.reportId);
+        if (!report) return fail(9003, '请求的资源不存在', 404);
+      } else {
+        const dimension = typeof body.dimension === 'string' ? body.dimension : 'TASK';
+        if (!['DOC', 'TASK', 'ANNOTATOR'].includes(dimension)) {
+          return fail(9002, '请求参数校验失败', 400);
+        }
+        const statTime = '2026-12-22T12:30:45Z';
+        const reportId = nextReportId;
+        nextReportId += 1;
+        report = {
+          reportId,
+          dimension,
+          taskId: typeof body.taskId === 'number' ? body.taskId : null,
+          from: typeof body.from === 'string' && body.from ? body.from : null,
+          to: typeof body.to === 'string' && body.to ? body.to : null,
+          annotatorId: typeof body.annotatorId === 'number' ? body.annotatorId : null,
+          statTime,
+          frozenDocCount: 2,
+          completelyConsistentDocCount: 1,
+          generatedBy: 1,
+          snapshot: {
+            dimension,
+            taskId: typeof body.taskId === 'number' ? body.taskId : null,
+            from: typeof body.from === 'string' && body.from ? body.from : null,
+            to: typeof body.to === 'string' && body.to ? body.to : null,
+            annotatorId: typeof body.annotatorId === 'number' ? body.annotatorId : null,
+            computedAt: statTime,
+            items: [],
+            frozenDocCount: 2,
+            completelyConsistentDocCount: 1,
+            reportId,
+            comparableThreshold: 5,
+          },
+        };
+        reportsById.set(reportId, report);
+      }
+      const record = createRecord({
+        docId: null,
+        taskId: report.taskId,
+        scope: 'STAT',
+        formats: body.formats as string[],
+        fileName: typeof body.fileName === 'string' ? body.fileName : undefined,
+        guideVersion: report.snapshot.dimension === 'DOC' ? 'GUIDE-2026.1' : '',
+        fileContent: '',
+      });
+      record.fileContent = 'mock quality stat export report #' + report.reportId + ' export #' + record.exportId;
+      return HttpResponse.json(
+        ok({
+          exportId: record.exportId,
+          taskId: record.taskId,
+          scope: record.scope,
+          status: record.status,
+          formats: record.formats,
+          fileName: record.fileName,
+          requestedAt: record.requestedAt,
+        }),
+      );
+    }
+    const taskId = typeof body.taskId === 'number' ? body.taskId : null;
+    const task = MOCK_TASKS.find((item) => item.taskId === taskId);
+    if (!task) return fail(2001, '任务不存在', 404);
+    const docs = MOCK_DOCUMENTS.filter((doc) => doc.taskId === taskId);
+    if (task.status !== 'FROZEN' || docs.length === 0) {
+      return fail(4002, '没有已定稿冻结的文书', 400);
+    }
+    const record = createRecord({
+      docId: null,
+      taskId,
+      scope: 'TASK',
+      formats: body.formats as string[],
+      fileName: typeof body.fileName === 'string' ? body.fileName : undefined,
+      guideVersion: task.guideVersion,
+      fileContent: '',
+    });
+    record.fileContent = 'mock task batch export task #' + taskId + ' export #' + record.exportId;
+    return HttpResponse.json(
+      ok({
+        exportId: record.exportId,
+        taskId,
+        scope: record.scope,
+        status: record.status,
+        formats: record.formats,
+        fileName: record.fileName,
         requestedAt: record.requestedAt,
       }),
     );
@@ -322,13 +565,7 @@ export const exportHandlers = [
       if (record.pollCount === 1) {
         record.status = 'RUNNING';
       } else if (record.pollCount >= 2) {
-        record.status = 'DONE';
-        const doneAt = new Date();
-        record.exportedAt = doneAt.toISOString();
-        record.expiresAt = new Date(doneAt.getTime() + 7 * 24 * 3600 * 1000).toISOString();
-        record.fileUrl = '/api/v1/exports/' + record.exportId + '/file';
-        record.fileSize = record.fileContent.length;
-        record.sha256 = fakeSha256(String(record.exportId) + record.fileName);
+        markRecordDone(record);
       }
     }
     return HttpResponse.json(ok(publicRecord(record)));
@@ -341,8 +578,28 @@ export const exportHandlers = [
     const record = exportsById.get(Number(params.exportId));
     if (!record) return fail(9003, '请求的资源不存在', 404);
     if (record.status !== 'DONE') return fail(4002, '导出文件尚未生成', 400);
+    if (record.parts.length > 1) return fail(4002, '多分片导出请下载具体分片', 400);
     const encoded = encodeURIComponent(record.fileName);
     return new HttpResponse(record.fileContent, {
+      status: 200,
+      headers: {
+        'Content-Type': 'application/octet-stream',
+        'Content-Disposition': "attachment; filename*=UTF-8''" + encoded,
+      },
+    });
+  }),
+
+  http.get('/api/v1/exports/:exportId/parts/:partNo', ({ request, params }) => {
+    const info = parseToken(request);
+    if (!info) return fail(1001, '未认证或会话已过期', 401);
+    if (info.role !== 'ADMIN') return fail(1002, '无权限执行该操作', 403);
+    const record = exportsById.get(Number(params.exportId));
+    if (!record) return fail(9003, '请求的资源不存在', 404);
+    if (record.status !== 'DONE') return fail(4002, '导出文件尚未生成', 400);
+    const part = record.parts.find((item) => item.partNo === Number(params.partNo));
+    if (!part) return fail(9003, '请求的资源不存在', 404);
+    const encoded = encodeURIComponent(part.fileName);
+    return new HttpResponse('mock export part content for export #' + record.exportId + ' part #' + part.partNo, {
       status: 200,
       headers: {
         'Content-Type': 'application/octet-stream',
@@ -361,6 +618,8 @@ export const exportHandlers = [
     }
     const taskIdRaw = url.searchParams.get('taskId');
     const taskId = taskIdRaw && /^\d+$/.test(taskIdRaw) ? Number(taskIdRaw) : null;
+    const annotatorIdRaw = url.searchParams.get('annotatorId');
+    const annotatorId = annotatorIdRaw && /^\d+$/.test(annotatorIdRaw) ? Number(annotatorIdRaw) : null;
     const from = url.searchParams.get('from');
     const to = url.searchParams.get('to');
     let items: Array<Record<string, unknown>>;
@@ -382,13 +641,15 @@ export const exportHandlers = [
           annotationCount: null,
           adoptedCount: null,
           adoptionRate: null,
+          adjudicationCompletionRate: 0.75,
+          averageProcessingMinutes: 12.5,
         },
         {
           docId: 9202,
           annotatorIds: [2, 6],
           propositionAgreement: 0.9,
-          relationAgreement: null,
-          itemAgreement: null,
+          relationAgreement: 0.8,
+          itemAgreement: 0.88,
           sampleSize: 6,
           comparable: false,
           submittedVersionCount: 4,
@@ -399,6 +660,8 @@ export const exportHandlers = [
           annotationCount: null,
           adoptedCount: null,
           adoptionRate: null,
+          adjudicationCompletionRate: 1.0,
+          averageProcessingMinutes: 6.0,
         },
       ];
     } else if (dimension === 'ANNOTATOR') {
@@ -419,6 +682,8 @@ export const exportHandlers = [
           annotationCount: 8,
           adoptedCount: 6,
           adoptionRate: 0.75,
+          adjudicationCompletionRate: 0.5,
+          averageProcessingMinutes: 15.0,
         },
         {
           docId: 9201,
@@ -436,6 +701,8 @@ export const exportHandlers = [
           annotationCount: 12,
           adoptedCount: 11,
           adoptionRate: 0.92,
+          adjudicationCompletionRate: 1.0,
+          averageProcessingMinutes: 10.0,
         },
       ];
     } else {
@@ -456,20 +723,86 @@ export const exportHandlers = [
           annotationCount: null,
           adoptedCount: null,
           adoptionRate: null,
+          adjudicationCompletionRate: 0.75,
+          averageProcessingMinutes: 12.5,
         },
       ];
     }
+    if (annotatorId !== null) {
+      items = items.filter((item) => Array.isArray(item.annotatorIds) && (item.annotatorIds as number[]).includes(annotatorId));
+    }
+    const reportId = nextReportId;
+    nextReportId += 1;
+    const computedAt = '2026-12-22T12:30:45Z';
+    const payload = {
+      dimension,
+      taskId,
+      from: from || null,
+      to: to || null,
+      annotatorId,
+      computedAt,
+      items,
+      frozenDocCount: 2,
+      completelyConsistentDocCount: 1,
+      reportId,
+      comparableThreshold: 5,
+    };
+    reportsById.set(reportId, {
+      reportId,
+      dimension,
+      taskId,
+      from: from || null,
+      to: to || null,
+      annotatorId,
+      statTime: computedAt,
+      frozenDocCount: 2,
+      completelyConsistentDocCount: 1,
+      generatedBy: 1,
+      snapshot: payload,
+    });
+    return HttpResponse.json(ok(payload));
+  }),
+
+  http.get('/api/v1/quality/reports', ({ request }) => {
+    const guard = requireAdmin(request);
+    if (guard) return guard;
+    const url = new URL(request.url);
+    const dimension = url.searchParams.get('dimension');
+    const taskIdRaw = url.searchParams.get('taskId');
+    const taskId = taskIdRaw && /^\d+$/.test(taskIdRaw) ? Number(taskIdRaw) : null;
+    const annotatorIdRaw = url.searchParams.get('annotatorId');
+    const annotatorId = annotatorIdRaw && /^\d+$/.test(annotatorIdRaw) ? Number(annotatorIdRaw) : null;
+    let items = [...reportsById.values()].sort((a, b) => b.reportId - a.reportId);
+    if (dimension) items = items.filter((item) => item.dimension === dimension);
+    if (taskId !== null) items = items.filter((item) => item.taskId === taskId);
+    if (annotatorId !== null) items = items.filter((item) => item.annotatorId === annotatorId);
+    const page = pageOf(items, request);
     return HttpResponse.json(
       ok({
-        dimension,
-        taskId,
-        from: from || null,
-        to: to || null,
-        computedAt: '2026-12-22T12:30:45Z',
-        items,
-        frozenDocCount: 2,
-        completelyConsistentDocCount: 1,
+        items: page.items.map((item) => ({
+          reportId: item.reportId,
+          dimension: item.dimension,
+          taskId: item.taskId,
+          from: item.from,
+          to: item.to,
+          annotatorId: item.annotatorId,
+          statTime: item.statTime,
+          frozenDocCount: item.frozenDocCount,
+          completelyConsistentDocCount: item.completelyConsistentDocCount,
+          generatedBy: item.generatedBy,
+        })),
+        total: page.total,
+        page: page.page,
+        size: page.size,
       }),
     );
+  }),
+
+  http.get('/api/v1/quality/reports/:reportId', ({ request, params }) => {
+    const guard = requireAdmin(request);
+    if (guard) return guard;
+    const report = reportsById.get(Number(params.reportId));
+    if (!report) return fail(9003, '请求的资源不存在', 404);
+    return HttpResponse.json(ok(report.snapshot));
   }),
 ];

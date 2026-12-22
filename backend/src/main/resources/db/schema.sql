@@ -510,6 +510,42 @@ CREATE TABLE IF NOT EXISTS res_quality_stat (
 ) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4 COLLATE=utf8mb4_0900_ai_ci COMMENT='一致率与统计时点';
 
 
+-- 22.1 批量导出分片（单个 ZIP 超过 500MB 时按分片落盘，只追加）
+CREATE TABLE IF NOT EXISTS res_export_part (
+  part_id BIGINT NOT NULL AUTO_INCREMENT,
+  export_id BIGINT NOT NULL,
+  part_no INT NOT NULL,
+  file_name VARCHAR(255) NOT NULL,
+  file_path VARCHAR(500) NOT NULL,
+  file_size BIGINT NOT NULL DEFAULT 0,
+  sha256 CHAR(64) NULL,
+  created_at DATETIME(3) NOT NULL DEFAULT CURRENT_TIMESTAMP(3),
+  PRIMARY KEY (part_id),
+  UNIQUE KEY uk_res_export_part_no (export_id, part_no)
+) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4 COLLATE=utf8mb4_0900_ai_ci COMMENT='导出分片';
+
+
+-- 22.2 质量统计历史报表（生成时点快照，不被后续数据覆盖；只追加）
+CREATE TABLE IF NOT EXISTS res_quality_report (
+  report_id BIGINT NOT NULL AUTO_INCREMENT,
+  dimension VARCHAR(16) NOT NULL,
+  task_id BIGINT NULL,
+  from_date DATE NULL,
+  to_date DATE NULL,
+  annotator_id BIGINT NULL,
+  stat_time DATETIME(3) NOT NULL,
+  frozen_doc_count INT NOT NULL DEFAULT 0,
+  completely_consistent_doc_count INT NOT NULL DEFAULT 0,
+  metric_snapshot LONGTEXT NOT NULL,
+  generated_by BIGINT NOT NULL,
+  created_at DATETIME(3) NOT NULL DEFAULT CURRENT_TIMESTAMP(3),
+  PRIMARY KEY (report_id),
+  KEY idx_res_qreport_scope (task_id, stat_time),
+  KEY idx_res_qreport_generator (generated_by, stat_time),
+  CONSTRAINT ck_res_qreport_dim CHECK (dimension IN ('DOC','TASK','ANNOTATOR'))
+) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4 COLLATE=utf8mb4_0900_ai_ci COMMENT='质量统计历史报表';
+
+
 -- 23. 跨域操作留痕（流水表，只追加）
 CREATE TABLE IF NOT EXISTS res_audit_log (
   audit_id BIGINT NOT NULL AUTO_INCREMENT,
