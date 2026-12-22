@@ -7,6 +7,7 @@ import com.xilitai.common.web.BusinessException;
 import com.xilitai.common.web.ErrorCode;
 import org.springframework.stereotype.Service;
 
+import java.time.OffsetDateTime;
 import java.util.ArrayList;
 import java.util.List;
 
@@ -20,6 +21,14 @@ public class FrozenSnapshotQueryService {
 
     public FrozenSnapshotQueryService(FrozenSnapshotMapper frozenSnapshotMapper) {
         this.frozenSnapshotMapper = frozenSnapshotMapper;
+    }
+
+    /** 列出全部已冻结文书摘要（供教学域「定稿复制」选择来源文书）。 */
+    public List<FrozenDocumentSummary> listDocuments() {
+        return frozenSnapshotMapper.listFrozenDocuments().stream()
+                .map(r -> new FrozenDocumentSummary(r.docId(), r.caseNo(), r.cause(), r.court(),
+                        r.guideVersion(), r.frozenAt()))
+                .toList();
     }
 
     public FrozenSampleContent load(long docId) {
@@ -84,6 +93,16 @@ public class FrozenSnapshotQueryService {
                 List.copyOf(propositions), List.copyOf(relations));
     }
 
+    /** 查单条已冻结文书摘要（含元信息）。 */
+    public FrozenDocumentSummary findSummary(long docId) {
+        FrozenSnapshotMapper.FrozenDocumentRow row = frozenSnapshotMapper.findFrozenDocument(docId);
+        if (row == null) {
+            throw new BusinessException(ErrorCode.DOCUMENT_NOT_FOUND, "已冻结文书不存在");
+        }
+        return new FrozenDocumentSummary(row.docId(), row.caseNo(), row.cause(), row.court(),
+                row.guideVersion(), row.frozenAt());
+    }
+
     private static int requiredInt(JsonNode node, String field) {
         JsonNode value = node.get(field);
         if (value == null || !value.canConvertToInt()) {
@@ -120,5 +139,10 @@ public class FrozenSnapshotQueryService {
 
     public record FrozenSampleContent(long docId, String textSnapshot, String guideVersion,
                                        List<FrozenProposition> propositions, List<FrozenRelation> relations) {
+    }
+
+    /** 一条已冻结文书摘要。 */
+    public record FrozenDocumentSummary(long docId, String caseNo, String cause, String court,
+                                        String guideVersion, OffsetDateTime frozenAt) {
     }
 }
