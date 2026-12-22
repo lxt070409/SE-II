@@ -191,7 +191,7 @@ class AdjudicationFreezeDatabaseTest extends AnnotationDatabaseFixture {
         assertThat(freeze.get("propositionCount").asInt()).isEqualTo(2);
         assertThat(freeze.get("relationCount").asInt()).isEqualTo(1);
         assertThat(freeze.get("snapshotHash").asText()).hasSize(64);
-        assertThat(freeze.get("taskStatus").asText()).isEqualTo("ACTIVE");
+        assertThat(freeze.get("taskStatus").asText()).isEqualTo("FROZEN");
 
         Long round2 = db.queryForObject("""
                 SELECT prop_set_version_id FROM res_prop_set_version

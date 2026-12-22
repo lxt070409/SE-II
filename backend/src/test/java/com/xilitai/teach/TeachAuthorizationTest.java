@@ -1,5 +1,6 @@
 package com.xilitai.teach;
 
+import com.xilitai.adjudication.service.FrozenSnapshotQueryService;
 import com.xilitai.common.security.AuthUserContext;
 import com.xilitai.common.security.SecurityService;
 import com.xilitai.common.web.BusinessException;
@@ -87,6 +88,7 @@ class TeachAuthorizationTest {
 
         assertForbidden(() -> sampleController.list(student, 1, 20));
         assertForbidden(() -> sampleController.create(student, null));
+        assertForbidden(() -> sampleController.createFromFreeze(student, null));
         assertForbidden(() -> sampleController.detail(student, 1L));
         assertForbidden(() -> sampleController.freeze(student, 1L, null));
         assertForbidden(() -> exerciseController.publish(student, null));
@@ -140,6 +142,7 @@ class TeachAuthorizationTest {
     @DisplayName("Controller 角色断言：未认证（上下文为 null）返回 1001")
     void anonymousRequestIsUnauthorized() {
         assertUnauthorized(() -> sampleController.list(null, 1, 20));
+        assertUnauthorized(() -> sampleController.createFromFreeze(null, null));
         assertUnauthorized(() -> exerciseController.list(null, 1, 20));
         assertUnauthorized(() -> answerController.comparison(null, 1L));
         verifyNoInteractions(sampleService, exerciseService, answerService);
@@ -151,7 +154,8 @@ class TeachAuthorizationTest {
     @DisplayName("Service 范围断言：非 owner 教师访问他人样例详情/固化返回 1002")
     void sampleOwnerScope() {
         SampleMapper sampleMapper = mock(SampleMapper.class);
-        SampleService svc = new SampleService(sampleMapper);
+        FrozenSnapshotQueryService frozenSnapshotQueryService = mock(FrozenSnapshotQueryService.class);
+        SampleService svc = new SampleService(sampleMapper, frozenSnapshotQueryService);
 
         // sampleId=1 归属教师 4；教师 9 访问应被拒
         when(sampleMapper.findSample(1L)).thenReturn(

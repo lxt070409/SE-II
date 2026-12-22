@@ -16,7 +16,7 @@
 
   <select id="listDecisions" resultType="com.xilitai.adjudication.mapper.AdjudicationMapper$DecisionRow">
     SELECT item_key, decision, source_ref, merged_text, label_code,
-           relation_type, subject_key, object_key, comment
+           relation_type, subject_key, object_key, comment, member_keys
     FROM res_adjudication
     WHERE doc_id = #{docId}
       AND round = #{round}
@@ -26,10 +26,10 @@
   <insert id="upsertDecision">
     INSERT INTO res_adjudication
       (doc_id, round, item_type, item_key, decision, source_ref, merged_text, label_code,
-       relation_type, subject_key, object_key, comment, decided_by)
+       relation_type, subject_key, object_key, member_keys, comment, decided_by)
     VALUES
       (#{docId}, #{round}, #{itemType}, #{itemKey}, #{decision}, #{sourceRef}, #{mergedText}, #{labelCode},
-       #{relationType}, #{subjectKey}, #{objectKey}, #{comment}, #{decidedBy})
+       #{relationType}, #{subjectKey}, #{objectKey}, #{memberKeys}, #{comment}, #{decidedBy})
     ON DUPLICATE KEY UPDATE
       decision = VALUES(decision),
       source_ref = VALUES(source_ref),
@@ -38,6 +38,7 @@
       relation_type = VALUES(relation_type),
       subject_key = VALUES(subject_key),
       object_key = VALUES(object_key),
+      member_keys = VALUES(member_keys),
       comment = VALUES(comment),
       decided_by = VALUES(decided_by),
       decided_at = CURRENT_TIMESTAMP(3),

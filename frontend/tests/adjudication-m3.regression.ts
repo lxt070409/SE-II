@@ -539,7 +539,7 @@ test('M3-二审3-正式PR46命题定稿与阶段只读：intervalCheck 门禁、
 
   assert.equal(await store.freezeCurrentDocument({ createStandardAnswer: true, comment: '终审' }), true);
   assert.equal(store.isFrozen, true);
-  assert.equal(store.freezeInfo?.taskStatus, 'ACTIVE');
+  assert.equal(store.freezeInfo?.taskStatus, 'FROZEN');
   assert.equal(store.freezeInfo?.snapshotHash.length, 64);
 
   // 重载已冻结文书 ?round=2（服务端返回 stage=FROZEN, adjudicable=false, remainingCount=0）：立刻只读，禁止一切写操作
@@ -1155,7 +1155,7 @@ test('M3-校验对齐C域与404区分：EXCLUDE/GM/轮次锁/嵌套环拦截，�
   store.clearDraftDecision('P1#2');
   store.updateDraftDecision('P3', { decision: AdjudicationDecisionItem.decision.CREATE_NEW, labelCode: 'GM' });
   assert.equal(await store.submitActiveRoundDecisions(), false);
-  assert.equal(store.lastErrorCode, 3004);
+  assert.equal(store.lastErrorCode, 9002);
 
   await assert.rejects(
     () =>
@@ -1617,4 +1617,123 @@ test('M3-终审2-缺权威字段默认禁冻：两轮缺失 stage / adjudicable 
   r1Omit = [];
   await store.loadWorkspace(508, { round: 1 });
   assert.equal(store.canFreezePropositions, true);
+});
+
+test('I 关系裁定校验：成员键至少两个、唯一、须为有效条目，且不得填写端点', () => {
+  const roundItems: NormalizedComparisonItem[] = [
+    {
+      itemKey: 'R1',
+      itemType: ComparisonItemVO.itemType.RELATION,
+      conflict: true,
+      forms: [
+        {
+          versionId: 1,
+          present: true,
+          text: null,
+          labelCode: null,
+          relationType: ComparisonFormVO.relationType.I,
+          subjectKey: null,
+          objectKey: null,
+          memberKeys: ['P2', 'P1'],
+        },
+        {
+          versionId: 2,
+          present: true,
+          text: null,
+          labelCode: null,
+          relationType: ComparisonFormVO.relationType.I,
+          subjectKey: null,
+          objectKey: null,
+          memberKeys: ['P1', 'P2'],
+        },
+      ],
+    },
+  ];
+  const validProps = new Set(['P1', 'P2']);
+  const validate = (raw: Parameters<typeof validateAdjudicationDecisions>[1][number]) =>
+    validateAdjudicationDecisions(
+      AdjudicationRequest.itemType.RELATION,
+      [raw],
+      roundItems,
+      {},
+      validProps,
+    );
+
+  assert.equal(
+    validate({
+      itemKey: 'R1',
+      decision: AdjudicationDecisionItem.decision.SELECT_VERSION,
+      sourceVersionId: 1,
+    }),
+    null,
+  );
+  assert.equal(
+    validate({
+      itemKey: 'R1',
+      decision: AdjudicationDecisionItem.decision.CREATE_NEW,
+      relationType: AdjudicationDecisionItem.relationType.I,
+      memberKeys: ['P2', 'P1'],
+    }),
+    null,
+  );
+  assert.equal(
+    validate({
+      itemKey: 'R1',
+      decision: AdjudicationDecisionItem.decision.MERGE,
+      mergedText: '合并 I',
+      relationType: AdjudicationDecisionItem.relationType.I,
+      memberKeys: ['P1'],
+    })?.code,
+    9002,
+  );
+  assert.equal(
+    validate({
+      itemKey: 'R1',
+      decision: AdjudicationDecisionItem.decision.CREATE_NEW,
+      relationType: AdjudicationDecisionItem.relationType.I,
+      memberKeys: ['P1', 'P1'],
+    })?.code,
+    9002,
+  );
+  assert.equal(
+    validate({
+      itemKey: 'R1',
+      decision: AdjudicationDecisionItem.decision.CREATE_NEW,
+      relationType: AdjudicationDecisionItem.relationType.I,
+      memberKeys: ['P1', 'P9'],
+    })?.code,
+    3004,
+  );
+  assert.equal(
+    validate({
+      itemKey: 'R1',
+      decision: AdjudicationDecisionItem.decision.CREATE_NEW,
+      relationType: AdjudicationDecisionItem.relationType.I,
+      subjectKey: 'P1',
+      objectKey: 'P2',
+      memberKeys: ['P1', 'P2'],
+    })?.code,
+    9002,
+  );
+  assert.equal(
+    validate({
+      itemKey: 'R1',
+      decision: AdjudicationDecisionItem.decision.CREATE_NEW,
+      relationType: AdjudicationDecisionItem.relationType.S,
+      subjectKey: 'P1',
+      objectKey: 'P2',
+      memberKeys: ['P1', 'P2'],
+    })?.code,
+    9002,
+  );
+
+  const sanitized = sanitizeDecisionForRequest(AdjudicationRequest.itemType.RELATION, {
+    itemKey: 'R1',
+    decision: AdjudicationDecisionItem.decision.CREATE_NEW,
+    relationType: AdjudicationDecisionItem.relationType.I,
+    memberKeys: [' P2 ', 'P1'],
+  });
+  assert.deepEqual(sanitized.memberKeys, ['P1', 'P2']);
+  assert.equal(sanitized.subjectKey, undefined);
+  assert.equal(sanitized.objectKey, undefined);
 });

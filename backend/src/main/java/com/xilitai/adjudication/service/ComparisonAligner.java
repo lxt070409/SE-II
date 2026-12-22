@@ -30,7 +30,14 @@ public final class ComparisonAligner {
      */
     public record Form(long versionId, boolean present, String text, String labelCode,
                        String relationType, String subjectKey, String objectKey,
-                       Integer charStart, Integer charEnd) {
+                       Integer charStart, Integer charEnd, List<String> memberKeys) {
+
+        public Form(long versionId, boolean present, String text, String labelCode,
+                    String relationType, String subjectKey, String objectKey,
+                    Integer charStart, Integer charEnd) {
+            this(versionId, present, text, labelCode, relationType, subjectKey, objectKey,
+                    charStart, charEnd, null);
+        }
     }
 
     /** 对齐后的条目。 */
@@ -75,7 +82,7 @@ public final class ComparisonAligner {
         private int order = Integer.MAX_VALUE;
     }
 
-    private record RelValue(String type, String subject, String object, String members) {
+    private record RelValue(String type, String subject, String object, List<String> members) {
     }
 
     /**
@@ -329,7 +336,7 @@ public final class ComparisonAligner {
                 }
                 RelValue v = relValue(e, in.versionId(), propKeyByVersion, relKeys);
                 forms.add(new Form(in.versionId(), true, null, null, v.type(), v.subject(), v.object(),
-                        null, null));
+                        null, null, v.members()));
                 if (firstValue == null) {
                     firstValue = v;
                 } else if (!firstValue.equals(v)) {
@@ -351,7 +358,7 @@ public final class ComparisonAligner {
                 tokens.add(token(r, vid, propKeyByVersion, relKeys));
             }
             Collections.sort(tokens);
-            return new RelValue(e.type(), null, null, String.join("|", tokens));
+            return new RelValue(e.type(), null, null, List.copyOf(tokens));
         }
         return new RelValue(
                 e.type(),

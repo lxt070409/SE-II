@@ -1598,6 +1598,39 @@ paths:
           $ref: "#/components/responses/Conflict"
         '500':
           $ref: "#/components/responses/ServerError"
+  /teach/samples/from-freeze:
+    post:
+      tags: [Teach]
+      summary: 从已冻结文书派生标准答案草稿
+      description: 只读复制冻结快照的命题、关系、原文与指南版本，连同教师逐条填写的解释说明生成教师名下 DRAFT 样例；不改科研表，教师随后调用 teach.freezeSample 固化。
+      operationId: teach.createSampleFromFreeze
+      x-owner: D
+      x-uc: UC-19
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: "#/components/schemas/SampleFromFreezeRequest"
+      responses:
+        '200':
+          description: 成功
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/SampleCreateResponse"
+        '400':
+          $ref: "#/components/responses/BadRequest"
+        '401':
+          $ref: "#/components/responses/Unauthorized"
+        '403':
+          $ref: "#/components/responses/Forbidden"
+        '404':
+          $ref: "#/components/responses/NotFound"
+        '409':
+          $ref: "#/components/responses/Conflict"
+        '500':
+          $ref: "#/components/responses/ServerError"
   /teach/exercises:
     post:
       tags: [Teach]
@@ -3165,8 +3198,13 @@ components:
         text: {type: string, nullable: true, description: 命题文本，仅命题轮}
         labelCode: {type: string, nullable: true, maxLength: 8, description: 要素类型编码，仅命题轮}
         relationType: {type: string, enum: [S, A, J, M, I], nullable: true, description: 关系类型，仅关系轮}
-        subjectKey: {type: string, nullable: true, maxLength: 32, description: 起点命题键，仅关系轮}
-        objectKey: {type: string, nullable: true, maxLength: 32, description: 终点命题键，仅关系轮}
+        subjectKey: {type: string, nullable: true, maxLength: 32, description: 起点命题键，仅关系轮有向关系}
+        objectKey: {type: string, nullable: true, maxLength: 32, description: 终点命题键，仅关系轮有向关系}
+        memberKeys:
+          type: array
+          nullable: true
+          description: I 类关系成员键（规范排序）；仅关系轮 I 类关系
+          items: {type: string, maxLength: 32}
     ComparisonSummaryVO:
       type: object
       properties:
@@ -3195,8 +3233,13 @@ components:
         mergedText: {type: string, maxLength: 500, nullable: true, description: MERGE 时必填，合并后的命题文本}
         labelCode: {type: string, maxLength: 8, nullable: true, description: 命题的要素类型编码，含 GM 子类型}
         relationType: {type: string, enum: [S, A, J, M, I], nullable: true, description: 关系轮必填}
-        subjectKey: {type: string, maxLength: 32, nullable: true, description: 关系轮必填}
-        objectKey: {type: string, maxLength: 32, nullable: true, description: 关系轮必填}
+        subjectKey: {type: string, maxLength: 32, nullable: true, description: 关系轮有向关系必填；I 类关系不得填写}
+        objectKey: {type: string, maxLength: 32, nullable: true, description: 关系轮有向关系必填；I 类关系不得填写}
+        memberKeys:
+          type: array
+          nullable: true
+          description: I 类关系成员键（至少两个、互不重复）；非 I 类关系不得填写
+          items: {type: string, maxLength: 32}
         comment: {type: string, maxLength: 500, nullable: true}
     AdjudicationResponse:
       type: object
@@ -3218,7 +3261,7 @@ components:
     FreezeRequest:
       type: object
       properties:
-        createStandardAnswer: {type: boolean, default: false, description: 冻结时一并生成标准答案版本}
+        createStandardAnswer: {type: boolean, default: false, description: 兼容保留字段；冻结本身不生成教学样例，标准答案通过 teach.createSampleFromFreeze 派生}
         comment: {type: string, maxLength: 500, nullable: true}
     FreezeResponse:
       type: object
@@ -3356,6 +3399,23 @@ components:
         fromSeq: {type: string, nullable: true}
         toSeq: {type: string, nullable: true}
         explanation: {type: string, nullable: true}
+    SampleFromFreezeRequest:
+      type: object
+      required: [sampleName, docId, explanations]
+      properties:
+        sampleName: {type: string, maxLength: 200}
+        docId: {type: integer, format: int64}
+        explanations:
+          type: array
+          description: 必须覆盖冻结快照的全部命题与关系，且不得包含未知条目
+          items: {$ref: "#/components/schemas/SampleExplanationInput"}
+    SampleExplanationInput:
+      type: object
+      required: [itemType, seqNo, explanation]
+      properties:
+        itemType: {type: string, enum: [P, R]}
+        seqNo: {type: integer, minimum: 1}
+        explanation: {type: string}
     SampleItemVO:
       type: object
       properties:

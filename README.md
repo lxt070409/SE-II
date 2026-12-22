@@ -27,8 +27,8 @@
 | 后端 | Spring Boot 3.5.6（Java 17）+ MyBatis 3 + MySQL 8 | Controller / Service / Mapper 三层；统一响应、全局异常、参数校验、事务与权限拦截 |
 | 文件解析 | 独立 `parse` 模块：TXT / DOCX / PDF / 粘贴文本 | PDF 尽力提取，不完整时返回可读原文供管理员人工修正，不阻塞任务创建 |
 | 认证 | JWT Bearer（HS256，claims：`sub` / `roles` / `activeRole` / `iat` / `exp`）+ 可配置 mock token | 角色 `ADMIN` / `ANNOTATOR` / `ADJUDICATOR` / `TEACHER` / `STUDENT`；同一账号可兼任，授权按激活角色与任务/班级范围判断；`xilitai.auth.mock-token-enabled` 默认 `true`，接受 `Bearer mock.<loginName>.<activeRole>.<ts>`（M2 起携带本次进入角色；兼容旧两段式 `mock.<loginName>.<ts>`，此时按 `sys_user.user_type` 的主角色解析），生产部署应关闭 |
-| 契约 | `contracts/openapi.yaml` | 契约先行，唯一事实源（49 paths / 63 operations / 52 error codes，info.version 1.0.0）；前端客户端由 `npm run api:generate` 生成到 `frontend/src/api/generated/`（gitignored） |
-| 测试 | 当前：JUnit 5 后端测试（39 类 260 tests；未设 `XILITAI_DB_IT=1` 时本地执行 222 项，跳过 6 个门控真库测试类共 38 项；含上下文装配自检、鉴权双通道一致性与 mock 令牌激活角色链路用例）+ 门控 DB 侧集成测试 6 类 38 项（`SchemaConsistencyIT`、`AdjudicationPersistenceIT`、`AdjudicationFreezeDatabaseTest`、`AnnotationSubmissionDatabaseTest`、`AnnotationWorkspaceDatabaseTest`、`TaskFreezeLinkageIT`，覆盖 `@EnabledIfEnvironmentVariable` 与 `@EnabledIf` 两种门控），需 `XILITAI_DB_IT=1`，CI 已开启并断言其确实执行 + 契约与安全静态校验脚本（5 个）+ 前端类型检查与构建 + 前端域回归（`npm test`，73 项） | 回归跑器为 `frontend/scripts/run-tests.mjs`（esbuild 打包 + `node:test`）；Vitest、CDP 回归、黑盒 24 用例、单测 ≥70% 与原型 188 项交互基线为后续里程碑目标，当前尚未落地 |
+| 契约 | `contracts/openapi.yaml` | 契约先行，唯一事实源（50 paths / 64 operations / 52 error codes，info.version 1.0.0）；前端客户端由 `npm run api:generate` 生成到 `frontend/src/api/generated/`（gitignored） |
+| 测试 | 当前：JUnit 5 后端测试（39 类 276 tests；未设 `XILITAI_DB_IT=1` 时本地执行 238 项，跳过 6 个门控真库测试类共 38 项；含上下文装配自检、鉴权双通道一致性与 mock 令牌激活角色链路用例）+ 门控 DB 侧集成测试 6 类 38 项（`SchemaConsistencyIT`、`AdjudicationPersistenceIT`、`AdjudicationFreezeDatabaseTest`、`AnnotationSubmissionDatabaseTest`、`AnnotationWorkspaceDatabaseTest`、`TaskFreezeLinkageIT`，覆盖 `@EnabledIfEnvironmentVariable` 与 `@EnabledIf` 两种门控），需 `XILITAI_DB_IT=1`，CI 已开启并断言其确实执行 + 契约与 SQL 静态校验脚本（4 个）+ 前端类型检查与构建 + 前端域回归（`npm test`，61 项） | 回归跑器为 `frontend/scripts/run-tests.mjs`（esbuild 打包 + `node:test`）；Vitest、CDP 回归、黑盒 24 用例、单测 ≥70% 与原型 188 项交互基线为后续里程碑目标，当前尚未落地 |
 
 ## 仓库结构
 
@@ -76,7 +76,7 @@ SE-II/
 │  └─ generated/                  预留空目录（当前仅 .gitkeep；生成物位于 frontend/src/api/generated/）
 ├─ docs/                          [A 汇总] 设计说明 / 数据字典 / 决策记录
 │  ├─ DESIGN.md                   [B] 视觉规范
-│  ├─ data-dictionary.md          [C] 数据字典
+│  ├─ data-dictionary.md          [C] 数据字典（含 res_adjudication.member_keys 等 M3 扩展列）
 │  ├─ decisions/                  [A] 决策记录（角色码、schema/契约对齐等）
 │  └─ placeholder-m0-d/           [D] M0 占位存档（不参与构建）
 ├─ tests/

@@ -18,6 +18,7 @@ import com.xilitai.common.web.ErrorCode;
 import com.xilitai.task.mapper.TaskMapper;
 import com.xilitai.task.model.Task;
 import com.xilitai.task.service.AssignmentService;
+import com.xilitai.task.service.TaskService;
 import com.xilitai.task.vo.AssignmentVO;
 import org.springframework.stereotype.Service;
 import org.springframework.transaction.annotation.Transactional;
@@ -54,16 +55,19 @@ public class FreezeService {
     private final ComparisonService comparisonService;
     private final AnnotationRoundService annotationRoundService;
     private final TaskMapper taskMapper;
+    private final TaskService taskService;
 
     public FreezeService(AdjudicationMapper adjudicationMapper, AssignmentService assignmentService,
                          SecurityService securityService, ComparisonService comparisonService,
-                         AnnotationRoundService annotationRoundService, TaskMapper taskMapper) {
+                         AnnotationRoundService annotationRoundService, TaskMapper taskMapper,
+                         TaskService taskService) {
         this.adjudicationMapper = adjudicationMapper;
         this.assignmentService = assignmentService;
         this.securityService = securityService;
         this.comparisonService = comparisonService;
         this.annotationRoundService = annotationRoundService;
         this.taskMapper = taskMapper;
+        this.taskService = taskService;
     }
 
     /** 一条待落库的定稿关系。 */
@@ -73,7 +77,7 @@ public class FreezeService {
 
     /** 一条待结算的关系（来源：无分歧的第一版，或审判者已落库的裁定）。 */
     private record RelationDraft(String itemKey, String relType, String subject, String object,
-                                 boolean excluded) {
+                                 List<String> members, boolean excluded) {
         boolean identity() {
             return "I".equalsIgnoreCase(relType);
         }
@@ -97,6 +101,7 @@ public class FreezeService {
         if (doc.guideVersion() == null || doc.guideVersion().isBlank()) {
             throw invalid("指南版本为空，不可定稿");
         }
+        TaskLabelPolicy labelPolicy = TaskLabelPolicy.fromSnapshot(doc.labelSnapshot());
 
         List<SubmissionRow> submissions = adjudicationMapper.listSubmissions(docId);
         ComparisonService.AlignedRound round = comparisonService.buildRound(1, submissions);
@@ -137,7 +142,7 @@ public class FreezeService {
         int seq = 0;
         for (ComparisonService.ResolvedProposition proposition : finals) {
             seq++;
-            String[] label = splitLabel(proposition.labelCode());
+            String[] label = labelPolicy.resolveFinalLabel(proposition.labelCode());
             Long segmentId = segmentIdByRange.get(rangeKey(proposition.charStart(), proposition.charEnd()));
             adjudicationMapper.insertFinalProposition(versionId, segmentId, seq,
                     proposition.charStart(), proposition.charEnd(), label[0], label[1],
@@ -178,12 +183,14 @@ public class FreezeService {
         if (doc.guideVersion() == null || doc.guideVersion().isBlank()) {
             throw invalid("指南版本为空，不可定稿");
         }
+        TaskLabelPolicy labelPolicy = TaskLabelPolicy.fromSnapshot(doc.labelSnapshot());
 
         List<SubmissionRow> submissions = adjudicationMapper.listSubmissions(docId);
         ComparisonService.AlignedRound relationRound = comparisonService.buildRound(2, submissions);
         if (relationRound.submissions().isEmpty()) {
             throw invalid("关系轮尚无有效提交快照");
         }
+        requireAllAnnotatorsSubmitted(doc.taskId(), docId, relationRound.submissions());
         List<ComparisonAligner.Item> relationItems = relationRound.aligned().relations();
         Map<String, DecisionRow> relationDecisions = decisionMap(
                 adjudicationMapper.listDecisions(docId, 2, "RELATION"));
@@ -197,6 +204,9 @@ public class FreezeService {
                 adjudicationMapper.listDecisions(docId, 1, "PROPOSITION"));
         List<ComparisonService.ResolvedProposition> finals =
                 comparisonService.resolvePropositions(round1Items, round1Decisions);
+        for (ComparisonService.ResolvedProposition proposition : finals) {
+            labelPolicy.resolveFinalLabel(proposition.labelCode());
+        }
 
         Map<String, Integer> seqByToken = tokenSeq(relationRound.aligned().propositions());
 
@@ -243,10 +253,33 @@ public class FreezeService {
         adjudicationMapper.insertAudit(context.userId(), "ADJUDICATION_FREEZE", "FREEZE_SNAPSHOT",
                 String.valueOf(freezeId), json(detail));
 
+        taskService.syncFrozenStatusByDocument(docId);
         Task task = taskMapper.findById(doc.taskId());
         String taskStatus = task == null ? null : task.getStatus();
         return new FreezeVO(freezeId, docId, 2, snapshotHash, finals.size(), finalRelations.size(),
                 LocalDateTime.now(), taskStatus);
+    }
+
+    /** 关系轮冻结前要求该文书全部生效分配标注员均已提交关系轮快照。 */
+    private void requireAllAnnotatorsSubmitted(long taskId, long docId, List<SubmissionRow> submissions) {
+        Set<String> submitted = new HashSet<>();
+        for (SubmissionRow row : submissions) {
+            if ("RELATION".equalsIgnoreCase(row.roundType())) {
+                submitted.add(String.valueOf(row.annotatorId()));
+            }
+        }
+        List<String> missing = new ArrayList<>();
+        for (AssignmentVO.Annotator annotator : assignmentService.listAnnotatorsForShare(taskId, docId)) {
+            if (!submitted.contains(String.valueOf(annotator.assigneeId()))) {
+                String name = annotator.assigneeName() == null || annotator.assigneeName().isBlank()
+                        ? String.valueOf(annotator.assigneeId())
+                        : annotator.assigneeName() + "(" + annotator.assigneeId() + ")";
+                missing.add(name);
+            }
+        }
+        if (!missing.isEmpty()) {
+            throw invalid("关系轮尚有标注员未提交，不能冻结：" + String.join("、", missing));
+        }
     }
 
     // ------------------------------------------------------------------ 关系结算
@@ -260,7 +293,8 @@ public class FreezeService {
                 ComparisonAligner.Form form = firstPresent(item);
                 if (form != null) {
                     drafts.add(new RelationDraft(item.itemKey(), form.relationType(), form.subjectKey(),
-                            form.objectKey(), false));
+                            form.objectKey(), form.memberKeys() == null ? null : List.copyOf(form.memberKeys()),
+                            false));
                 }
                 continue;
             }
@@ -268,11 +302,11 @@ public class FreezeService {
                 continue;
             }
             if ("EXCLUDE".equals(decision.decision())) {
-                drafts.add(new RelationDraft(item.itemKey(), null, null, null, true));
+                drafts.add(new RelationDraft(item.itemKey(), null, null, null, null, true));
                 continue;
             }
             drafts.add(new RelationDraft(item.itemKey(), decision.relationType(), decision.subjectKey(),
-                    decision.objectKey(), false));
+                    decision.objectKey(), RelationMembers.fromJson(decision.memberKeys()), false));
         }
         return drafts;
     }
@@ -310,7 +344,8 @@ public class FreezeService {
                                        Map<String, String> exprByItem) {
         if (draft.identity()) {
             List<String> parts = new ArrayList<>();
-            for (String member : membersOf(draft)) {
+            List<String> members = draft.members() == null ? List.of() : draft.members();
+            for (String member : members) {
                 String part = resolveToken(member, seqByToken, exprByItem);
                 if (part == null) {
                     return null;
@@ -347,7 +382,11 @@ public class FreezeService {
             boolean nested;
             if (draft.identity()) {
                 List<String> parts = new ArrayList<>();
-                for (String member : membersOf(draft)) {
+                List<String> members = draft.members() == null ? List.of() : draft.members();
+                if (members.size() < 2) {
+                    throw invalid("同一关系至少需要两个成员：" + draft.itemKey());
+                }
+                for (String member : members) {
                     String part = resolveToken(member, seqByToken, exprByItem);
                     if (part == null) {
                         throw invalid("关系端点无法解析为定稿命题：" + draft.itemKey());
@@ -375,29 +414,7 @@ public class FreezeService {
             finals.add(new FinalRelation(draft.itemKey(), draft.relType(), fromRef, toRef, formalExpr,
                     nested, DIRECTED_RELATION_TYPES.contains(draft.relType())));
         }
-        if (finals.isEmpty()) {
-            throw invalid("关系轮尚无有效关系可比对");
-        }
         return finals;
-    }
-
-    private static List<String> membersOf(RelationDraft draft) {
-        List<String> members = new ArrayList<>();
-        addTokens(members, draft.subject());
-        addTokens(members, draft.object());
-        return members;
-    }
-
-    private static void addTokens(List<String> members, String raw) {
-        if (raw == null || raw.isBlank()) {
-            return;
-        }
-        for (String token : raw.split("\\|")) {
-            String trimmed = token.trim();
-            if (!trimmed.isEmpty() && !members.contains(trimmed)) {
-                members.add(trimmed);
-            }
-        }
     }
 
     private static String resolveToken(String token, Map<String, Integer> seqByToken, Map<String, String> exprByItem) {
@@ -500,18 +517,6 @@ public class FreezeService {
             }
         }
         return null;
-    }
-
-    /** 二级标签（GM-L 这类）拆成 label_l1 + label_l2；一级标签只填 label_l1。 */
-    private static String[] splitLabel(String code) {
-        if (code == null || code.isBlank()) {
-            throw invalid("定稿命题缺少标签");
-        }
-        String label = code.trim();
-        if (label.length() > 2 && (label.startsWith("GM") || label.startsWith("SM"))) {
-            return new String[]{label.substring(0, 2), label};
-        }
-        return new String[]{label, null};
     }
 
     private static String rangeKey(int charStart, int charEnd) {

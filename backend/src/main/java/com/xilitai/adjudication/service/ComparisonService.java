@@ -110,7 +110,7 @@ public class ComparisonService {
             List<ComparisonFormVO> forms = new ArrayList<>();
             for (ComparisonAligner.Form form : item.forms()) {
                 forms.add(new ComparisonFormVO(form.versionId(), form.present(), form.text(), form.labelCode(),
-                        form.relationType(), form.subjectKey(), form.objectKey()));
+                        form.relationType(), form.subjectKey(), form.objectKey(), form.memberKeys()));
             }
             itemVOs.add(new ComparisonItemVO(item.itemKey(), item.itemType(), item.conflict(), forms));
         }
