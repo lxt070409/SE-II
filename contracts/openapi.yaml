@@ -1631,6 +1631,55 @@ paths:
           $ref: "#/components/responses/Conflict"
         '500':
           $ref: "#/components/responses/ServerError"
+  /teach/frozen-documents:
+    get:
+      tags: [Teach]
+      summary: 列出可派生标准答案的已冻结科研文书
+      description: 只读列出全部已冻结科研文书摘要（案号/案由/法院/指南版本/冻结时间），供教师「定稿复制」选择来源文书；随后调用 teach.getFrozenDocument 预览命题与关系。
+      operationId: teach.listFrozenDocuments
+      x-owner: D
+      x-uc: UC-19
+      responses:
+        '200':
+          description: 成功；data 为已冻结文书摘要列表
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/FrozenDocumentListResponse"
+        '401':
+          $ref: "#/components/responses/Unauthorized"
+        '403':
+          $ref: "#/components/responses/Forbidden"
+        '500':
+          $ref: "#/components/responses/ServerError"
+  /teach/frozen-documents/{docId}:
+    get:
+      tags: [Teach]
+      summary: 预览已冻结科研文书的命题与关系
+      description: 只读返回已冻结文书的原文快照、指南版本及冻结快照中的命题（seqNo/charStart/charEnd/text/labelCode）与关系（relType/fromRef/toRef/formalExpr），供教师逐条填写解释说明后调用 teach.createSampleFromFreeze。
+      operationId: teach.getFrozenDocument
+      x-owner: D
+      x-uc: UC-19
+      parameters:
+      - name: docId
+        in: path
+        required: true
+        schema: {type: integer, format: int64}
+      responses:
+        '200':
+          description: 成功
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/FrozenDocumentDetailResponse"
+        '401':
+          $ref: "#/components/responses/Unauthorized"
+        '403':
+          $ref: "#/components/responses/Forbidden"
+        '404':
+          $ref: "#/components/responses/NotFound"
+        '500':
+          $ref: "#/components/responses/ServerError"
   /teach/exercises:
     post:
       tags: [Teach]
@@ -3757,3 +3806,49 @@ components:
         code: {type: integer, format: int32, example: 0}
         message: {type: string, example: 成功}
         data: {$ref: "#/components/schemas/FollowupResultVO"}
+    FrozenDocumentSummaryVO:
+      type: object
+      properties:
+        docId: {type: integer, format: int64}
+        caseNo: {type: string, nullable: true}
+        cause: {type: string, nullable: true}
+        court: {type: string, nullable: true}
+        guideVersion: {type: string}
+        frozenAt: {type: string, format: date-time}
+    FrozenDocumentListResponse:
+      type: object
+      required: [code, message]
+      properties:
+        code: {type: integer, format: int32, example: 0}
+        message: {type: string, example: 成功}
+        data: {type: array, items: {$ref: "#/components/schemas/FrozenDocumentSummaryVO"}}
+    FrozenDocumentItemVO:
+      type: object
+      properties:
+        seqNo: {type: integer, minimum: 1}
+        charStart: {type: integer, nullable: true}
+        charEnd: {type: integer, nullable: true}
+        text: {type: string, nullable: true}
+        labelCode: {type: string, nullable: true}
+        relType: {type: string, enum: [S, A, J, M, I], nullable: true, description: 关系码，与 schema.sql 的 ck_res_relation_type 及指南一致}
+        fromRef: {type: string, nullable: true}
+        toRef: {type: string, nullable: true}
+        formalExpr: {type: string, nullable: true}
+    FrozenDocumentDetailVO:
+      type: object
+      properties:
+        docId: {type: integer, format: int64}
+        caseNo: {type: string, nullable: true}
+        cause: {type: string, nullable: true}
+        court: {type: string, nullable: true}
+        guideVersion: {type: string}
+        textSnapshot: {type: string}
+        propositions: {type: array, items: {$ref: "#/components/schemas/FrozenDocumentItemVO"}}
+        relations: {type: array, items: {$ref: "#/components/schemas/FrozenDocumentItemVO"}}
+    FrozenDocumentDetailResponse:
+      type: object
+      required: [code, message]
+      properties:
+        code: {type: integer, format: int32, example: 0}
+        message: {type: string, example: 成功}
+        data: {$ref: "#/components/schemas/FrozenDocumentDetailVO"}

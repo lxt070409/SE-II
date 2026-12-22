@@ -132,6 +132,51 @@ export function freezeSample(sampleId: number, payload: FreezeRequest): Promise<
   });
 }
 
+/** 已冻结科研文书摘要（定稿复制来源选择）。 */
+export interface FrozenDocumentSummary {
+  docId: number;
+  caseNo: string | null;
+  cause: string | null;
+  court: string | null;
+  guideVersion: string;
+  frozenAt: string | null;
+}
+
+/** 已冻结科研文书的命题/关系条目（预览用）。 */
+export interface FrozenDocumentItem {
+  seqNo: number;
+  charStart: number | null;
+  charEnd: number | null;
+  text: string | null;
+  labelCode: string | null;
+  relType: string | null;
+  fromRef: string | null;
+  toRef: string | null;
+  formalExpr: string | null;
+}
+
+/** 已冻结科研文书详情（预览命题与关系，供教师逐条填解释）。 */
+export interface FrozenDocumentDetail {
+  docId: number;
+  caseNo: string | null;
+  cause: string | null;
+  court: string | null;
+  guideVersion: string;
+  textSnapshot: string;
+  propositions: FrozenDocumentItem[];
+  relations: FrozenDocumentItem[];
+}
+
+/** 列出可派生标准答案的已冻结科研文书。 */
+export function listFrozenDocuments(): Promise<FrozenDocumentSummary[]> {
+  return request<FrozenDocumentSummary[]>('/teach/frozen-documents');
+}
+
+/** 预览已冻结科研文书的命题与关系。 */
+export function getFrozenDocument(docId: number): Promise<FrozenDocumentDetail> {
+  return request<FrozenDocumentDetail>(`/teach/frozen-documents/${docId}`);
+}
+
 /* ------------------------------ UC-20 练习 ------------------------------ */
 
 export type ExerciseStatus = 'DRAFT' | 'PUBLISHED' | 'WITHDRAWN' | 'CLOSED';
