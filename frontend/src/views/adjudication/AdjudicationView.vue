@@ -32,7 +32,6 @@ const guideOpen = ref(false);
 const propFreezeModalOpen = ref(false);
 const freezeModalOpen = ref(false);
 const refreshConfirmOpen = ref(false);
-const createStandardAnswer = ref(false);
 const freezeComment = ref('');
 const selectedDiagramPropId = ref<string | null>(null);
 const selectedDiagramRelId = ref<string | null>(null);
@@ -326,11 +325,10 @@ function openFreezeModal(): void {
 
 async function confirmFreeze(): Promise<void> {
   freezeModalOpen.value = false;
-  const ok = await store.freezeCurrentDocument({
-    createStandardAnswer: createStandardAnswer.value,
-    comment: freezeComment.value.trim() || null,
-  });
+  const comment = freezeComment.value.trim();
+  const ok = await store.freezeCurrentDocument(comment ? { comment } : {});
   if (ok) {
+    freezeComment.value = '';
     toast.success('文书已最终冻结定稿，不可变快照已生成并切换为只读视图');
   } else {
     toast.error(store.lastError || '冻结定稿失败');
@@ -1041,16 +1039,15 @@ async function confirmFreeze(): Promise<void> {
     <Modal
       v-model="freezeModalOpen"
       title="确认最终冻结并定稿？"
-      description="最终冻结操作不可逆：系统将生成不可变定稿快照用于科研导出与教学样例引用，冻结后全部标注与裁定将转为只读不可修改。"
+      description="最终冻结操作不可逆：系统将生成不可变定稿快照用于科研导出，冻结后全部标注与裁定将转为只读不可修改。"
       tone="danger"
       confirm-text="确认不可逆最终冻结"
       @confirm="confirmFreeze"
     >
       <div class="freeze-form">
-        <label class="freeze-check">
-          <input v-model="createStandardAnswer" type="checkbox" />
-          <span>冻结时同步生成教学标准答案版本</span>
-        </label>
+        <p class="freeze-teach-note" role="note">
+          科研冻结仅保存不可变定稿快照，不会同步创建教学标准答案版本；如需用于教学练习，请由教师在教学模块从已冻结文书另行派生教学样例草稿。
+        </p>
         <label class="dec-field">
           <span>定稿说明（可选，最多 {{ MAX_COMMENT_LENGTH }} 字）</span>
           <textarea
@@ -1481,16 +1478,15 @@ async function confirmFreeze(): Promise<void> {
   gap: var(--space-3);
 }
 
-.freeze-check {
-  display: flex;
-  align-items: center;
-  gap: 8px;
+.freeze-teach-note {
+  margin: 0;
+  padding: var(--space-3);
+  border-radius: var(--radius-md);
+  border: 1px solid var(--border-glass-strong);
+  background: var(--surface-glass-subtle);
   font-size: var(--text-xs);
-  color: var(--text-primary);
-}
-
-.freeze-check input {
-  accent-color: var(--brand-600);
+  color: var(--text-secondary);
+  line-height: 1.65;
 }
 
 .dec-field {

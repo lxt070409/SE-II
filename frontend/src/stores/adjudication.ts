@@ -1377,7 +1377,15 @@ export const useAdjudicationStore = defineStore('adjudication', () => {
     lastErrorCode.value = null;
     freezeUnavailableNotice.value = '';
     try {
-      const res = await freezeDocument(capturedDocId, body);
+      // #56 语义收敛：科研冻结仅生成不可变科研快照，绝不发送 createStandardAnswer=true；教学样例由教师另行派生
+      const payload: FreezeRequest = {};
+      if (typeof body.comment === 'string') {
+        const trimmed = body.comment.trim();
+        payload.comment = trimmed || null;
+      } else if (body.comment === null) {
+        payload.comment = null;
+      }
+      const res = await freezeDocument(capturedDocId, payload);
       if (!isCurrent(epoch, capturedDocId)) return false;
       freezeInfo.value = res;
       frozenLocked.value = true;
