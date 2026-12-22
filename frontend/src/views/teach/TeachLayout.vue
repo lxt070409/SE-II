@@ -1,6 +1,6 @@
 <script setup lang="ts">
 import { computed } from 'vue';
-import { useRouter } from 'vue-router';
+import { RouterView, useRouter } from 'vue-router';
 import { useAuthStore } from '@/stores/auth';
 import { ROLE_LABELS } from '@/auth/session';
 
@@ -48,7 +48,7 @@ function logout(): void {
       </nav>
 
       <main class="content">
-        <slot />
+        <RouterView />
       </main>
     </div>
   </div>
