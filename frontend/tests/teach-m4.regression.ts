@@ -15,7 +15,6 @@ import {
   listExercises,
   publishExercise,
   publishDraft,
-  getExercise,
   withdrawExercise,
   saveAnswer,
   submitAnswer,
