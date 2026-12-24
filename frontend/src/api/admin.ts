@@ -397,8 +397,8 @@ export function createExport(docId: number, payload: ExportCreatePayload) {
   });
 }
 
-export function getExport(exportId: number) {
-  return request<ExportRecordVO>('/exports/' + exportId);
+export function getExport(exportId: number, signal?: AbortSignal) {
+  return request<ExportRecordVO>('/exports/' + exportId, { signal });
 }
 
 export function createExportBatch(payload: ExportBatchPayload) {

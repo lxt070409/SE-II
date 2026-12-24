@@ -72,7 +72,8 @@ export function validateExportForm(input: ExportFormInput): string | null {
   if (fileName.length > 200) {
     return '文件名不能超过 200 个字符';
   }
-  if (/[\\/\u0000-\u001f\u007f]/.test(fileName)) {
+  if (fileName.includes('..')) return '文件名不能包含 ..';
+  if (/[\\/\u0000-\u001f\u007f]/.test(input.fileName ?? '')) {
     return '文件名不能包含路径分隔符或控制字符';
   }
   const guideVersion = (input.guideVersion ?? '').trim();
