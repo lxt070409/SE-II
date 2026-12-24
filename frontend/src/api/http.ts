@@ -62,6 +62,29 @@ export async function request<T>(path: string, init: RequestInit = {}): Promise<
   return payload.data;
 }
 
+/** 仅将凭证发给配置的 API 来源，根路径按服务端返回值直接下载。 */
+export function resolveTrustedExportDownloadUrl(fileUrl: string): string {
+  const raw = fileUrl.trim();
+  if (!/^(?:https?:\/\/|\/(?!\/))/i.test(raw)) {
+    throw new ApiError(9002, '下载地址无效，无法发起下载', 400);
+  }
+  const base = new URL(API_BASE_URL, typeof location === 'undefined' ? 'http://localhost' : location.origin);
+  let target: URL;
+  try {
+    target = new URL(raw, base.origin);
+  } catch {
+    throw new ApiError(9002, '下载地址格式非法，已阻止下载', 400);
+  }
+  if (target.origin !== base.origin || target.username || target.password || !/^https?:$/.test(target.protocol)) {
+    throw new ApiError(4002, '下载地址不在可信 API 来源范围内，已阻止携带凭证下载', 400);
+  }
+  const prefix = base.pathname.replace(/\/+$/, '');
+  if (prefix && target.pathname.startsWith(prefix + prefix + '/')) {
+    throw new ApiError(9002, '下载地址包含重复 API 前缀，已阻止下载', 400);
+  }
+  return target.href;
+}
+
 function fileNameFromDisposition(disposition: string | null): string | null {
   if (!disposition) return null;
   const encoded = /filename\*=UTF-8''([^;]+)/i.exec(disposition);
@@ -91,7 +114,7 @@ export async function downloadFile(fileUrl: string, fallbackFileName = 'download
   if (import.meta.env.DEV) {
     await waitForMockWorkerReady();
   }
-  const response = await fetch(resolveApiUrl(fileUrl), { headers });
+  const response = await fetch(resolveTrustedExportDownloadUrl(fileUrl), { headers, redirect: 'error' });
   if (!response.ok) {
     let payload: Partial<ApiEnvelope<unknown>> | null = null;
     try {

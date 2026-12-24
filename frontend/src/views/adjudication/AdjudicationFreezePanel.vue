@@ -4,6 +4,7 @@ import ArgumentDiagram from '@/components/diagram/ArgumentDiagram.vue';
 import { useAdjudicationStore } from '@/stores/adjudication';
 import { NON_PROPOSITION_CODES } from '@/utils/adjudicationRules';
 import { formatServerStageLabel } from '@/utils/adjudicationState';
+import DocumentExportPanel from './DocumentExportPanel.vue';
 
 defineProps<{
   docId: number;
@@ -35,7 +36,11 @@ const store = useAdjudicationStore();
           {{ store.isFrozen || store.round2Comparison?.stage === 'RELATION_ADJUDICATION' ? '✓' : '○' }}
           服务端阶段：{{
             formatServerStageLabel(
-              store.round2Comparison ? store.round2Comparison.stage : store.serverStage,
+              store.isFrozen
+                ? store.serverStage
+                : store.round2Comparison
+                  ? store.round2Comparison.stage
+                  : store.serverStage,
             )
           }}
         </span>
@@ -158,6 +163,13 @@ const store = useAdjudicationStore();
         </div>
       </div>
     </GlassCard>
+
+    <!-- UC-17：单文书定稿导出（仅已最终冻结文书开放） -->
+    <DocumentExportPanel
+      v-if="store.isFrozen"
+      :doc-id="docId"
+      :doc-no="store.comparison?.docNo ?? null"
+    />
 
     <GlassCard
       v-if="store.diagramState.canRenderDiagram"

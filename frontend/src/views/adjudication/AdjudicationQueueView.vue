@@ -73,6 +73,7 @@ onMounted(() => {
         <h1>待裁定文书队列</h1>
       </div>
       <div class="queue-actions">
+        <RouterLink to="/adjudication/statistics" class="xl-btn xl-btn--sm">本人裁定质量统计</RouterLink>
         <button type="button" class="xl-btn xl-btn--sm" @click="guideOpen = true">指南速查</button>
         <component :is="DevToggle" v-if="DevToggle" @toggled="queryQueue(1)" />
         <RouterLink to="/" class="xl-btn xl-btn--ghost xl-btn--sm">返回首页</RouterLink>

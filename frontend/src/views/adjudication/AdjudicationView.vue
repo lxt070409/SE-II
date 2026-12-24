@@ -368,6 +368,7 @@ async function confirmFreeze(): Promise<void> {
           v-if="DevBar"
           :doc-id="parsedDocId"
           :can-simulate-relation-submit="store.isAwaitingRelationSubmission"
+          :is-frozen="store.isFrozen"
           @relation-submitted="handleRelationOpenedFromDev"
           @reset="initWorkspace"
         />
@@ -468,7 +469,7 @@ async function confirmFreeze(): Promise<void> {
         <span class="step-num">04</span>
         <span class="step-info">
           <strong>最终冻结与只读视图</strong>
-          <small>{{ store.isFrozen ? '不可变快照已锁定' : '第二轮完成后开放' }}</small>
+          <small>{{ store.isFrozen ? '不可变快照已锁定 · 可导出' : '第二轮完成后开放' }}</small>
         </span>
       </button>
     </nav>
@@ -510,6 +511,22 @@ async function confirmFreeze(): Promise<void> {
       <p v-else class="adj-desc">
         服务端当前状态为「{{ formatServerStageLabel(store.serverStage) }}」，页面已自动锁定为只读查阅模式。
       </p>
+      <div class="frozen-banner-actions">
+        <button
+          v-if="store.activeStage !== 'FREEZE'"
+          type="button"
+          class="xl-btn xl-btn--primary xl-btn--sm"
+          @click="selectStage('FREEZE')"
+        >
+          导出定稿数据与图示
+        </button>
+        <RouterLink
+          :to="`/adjudication/${parsedDocId}/export`"
+          class="xl-btn xl-btn--sm"
+        >
+          打开单文书导出页
+        </RouterLink>
+      </div>
     </GlassCard>
 
     <!-- 通用异常告警横幅 -->
@@ -1487,6 +1504,13 @@ async function confirmFreeze(): Promise<void> {
   font-size: var(--text-xs);
   color: var(--text-secondary);
   line-height: 1.65;
+}
+
+.frozen-banner-actions {
+  margin-top: var(--space-3);
+  display: flex;
+  flex-wrap: wrap;
+  gap: var(--space-2);
 }
 
 .dec-field {
