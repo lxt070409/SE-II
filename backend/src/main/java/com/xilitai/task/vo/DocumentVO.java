@@ -18,6 +18,8 @@ public record DocumentVO(
         Integer charEnd,
         Double extractConfidence,
         String extractMessage,
+        boolean frozen,
+        LocalDateTime frozenAt,
         LocalDateTime createdAt) {
 
     public static DocumentVO from(DocumentRecord doc) {
@@ -25,6 +27,7 @@ public record DocumentVO(
                 doc.getCourt(), doc.getDocVersion(), doc.getSourceFormat(), doc.getRawFileName(),
                 doc.getExtractStatus(), doc.getCharStart(), doc.getCharEnd(),
                 doc.getExtractConfidence() == null ? null : doc.getExtractConfidence().doubleValue(),
-                doc.getExtractMessage(), doc.getCreatedAt());
+                doc.getExtractMessage(), Boolean.TRUE.equals(doc.getFrozen()), doc.getFrozenAt(),
+                doc.getCreatedAt());
     }
 }

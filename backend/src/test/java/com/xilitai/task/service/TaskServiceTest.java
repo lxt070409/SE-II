@@ -12,9 +12,11 @@ import com.xilitai.task.mapper.LabelConfigMapper;
 import com.xilitai.task.mapper.TaskMapper;
 import com.xilitai.task.model.DocumentRecord;
 import com.xilitai.task.model.Task;
+import com.xilitai.task.vo.DocumentVO;
 import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.Test;
 
+import java.time.LocalDateTime;
 import java.util.List;
 
 import static org.junit.jupiter.api.Assertions.assertEquals;
@@ -223,5 +225,24 @@ class TaskServiceTest {
 
         verify(documentMapper, never()).listDocIdsForUpdate(1L);
         verify(taskMapper, never()).updateFrozenIfActive(1L);
+    }
+
+    @Test
+    void documentVoExposesSingleDocumentFreezeState() {
+        DocumentRecord doc = document(10L, 1L);
+        LocalDateTime frozenAt = LocalDateTime.of(2026, 12, 21, 10, 0);
+        doc.setFrozen(true);
+        doc.setFrozenAt(frozenAt);
+
+        DocumentVO vo = DocumentVO.from(doc);
+
+        assertTrue(vo.frozen());
+        assertEquals(frozenAt, vo.frozenAt());
+
+        doc.setFrozen(null);
+        doc.setFrozenAt(null);
+        DocumentVO unfrozen = DocumentVO.from(doc);
+        assertFalse(unfrozen.frozen());
+        assertEquals(null, unfrozen.frozenAt());
     }
 }

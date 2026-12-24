@@ -69,6 +69,8 @@ interface MockDocument {
   charEnd: number | null;
   extractConfidence: number | null;
   extractMessage: string | null;
+  frozen: boolean;
+  frozenAt: string | null;
   createdAt: string | null;
 }
 
@@ -122,6 +124,22 @@ const MOCK_TASKS: MockTask[] = [
     createdAt: '2026-12-17T10:00:00',
     publishedAt: '2026-12-18T09:00:00',
   },
+  {
+    taskId: 9103,
+    taskNo: 'TASK-20261220-03',
+    title: '买卖合同纠纷标注任务（单篇已冻结示例）',
+    cause: '买卖合同纠纷',
+    description: '任务尚未全部冻结，但其中一篇文书已定稿冻结，可单篇导出或批量导出已冻结文书',
+    status: 'ACTIVE',
+    guideVersion: 'GUIDE-2026.1',
+    documentCount: 1,
+    confirmedDocumentCount: 1,
+    annotatorCount: 2,
+    startAt: '2026-12-19T09:00:00',
+    endAt: '2027-01-15T18:00:00',
+    createdAt: '2026-12-18T10:00:00',
+    publishedAt: '2026-12-19T09:00:00',
+  },
 ];
 
 const MOCK_DOCUMENTS: MockDocument[] = [
@@ -139,6 +157,8 @@ const MOCK_DOCUMENTS: MockDocument[] = [
     charEnd: 120,
     extractConfidence: 0.95,
     extractMessage: null,
+    frozen: true,
+    frozenAt: '2026-12-21T09:00:00',
     createdAt: '2026-12-15T10:30:00',
   },
   {
@@ -155,6 +175,8 @@ const MOCK_DOCUMENTS: MockDocument[] = [
     charEnd: 100,
     extractConfidence: 0.92,
     extractMessage: null,
+    frozen: true,
+    frozenAt: '2026-12-21T09:05:00',
     createdAt: '2026-12-15T10:40:00',
   },
   {
@@ -171,7 +193,27 @@ const MOCK_DOCUMENTS: MockDocument[] = [
     charEnd: 90,
     extractConfidence: 0.9,
     extractMessage: null,
+    frozen: false,
+    frozenAt: null,
     createdAt: '2026-12-17T10:40:00',
+  },
+  {
+    docId: 9204,
+    taskId: 9103,
+    caseNo: '(2026)苏01民终3001号',
+    cause: '买卖合同纠纷',
+    court: '江苏省南京市中级人民法院',
+    docVersion: 'V1',
+    sourceFormat: 'TXT',
+    rawFileName: '买卖合同纠纷判决书3.txt',
+    extractStatus: 'CONFIRMED',
+    charStart: 0,
+    charEnd: 110,
+    extractConfidence: 0.93,
+    extractMessage: null,
+    frozen: true,
+    frozenAt: '2026-12-21T10:00:00',
+    createdAt: '2026-12-19T09:30:00',
   },
 ];
 
@@ -389,6 +431,7 @@ export const exportHandlers = [
     if (docId !== null) {
       const doc = MOCK_DOCUMENTS.find((item) => item.docId === docId);
       if (!doc) return fail(2004, '文书不存在', 404);
+      if (!doc.frozen) return fail(4002, '文书尚未定稿冻结，不能导出', 400);
       const task = MOCK_TASKS.find((item) => item.taskId === doc.taskId);
       return HttpResponse.json(
         ok({
@@ -404,7 +447,7 @@ export const exportHandlers = [
     }
     const task = MOCK_TASKS.find((item) => item.taskId === taskId);
     if (!task) return fail(2001, '任务不存在', 404);
-    const docs = MOCK_DOCUMENTS.filter((doc) => doc.taskId === taskId);
+    const docs = MOCK_DOCUMENTS.filter((doc) => doc.taskId === taskId && doc.frozen);
     const propositionCount = docs.length * 2;
     const relationCount = docs.length * 1;
     return HttpResponse.json(
@@ -428,8 +471,9 @@ export const exportHandlers = [
     const doc = MOCK_DOCUMENTS.find((item) => item.docId === docId);
     const task = MOCK_TASKS.find((item) => item.taskId === doc?.taskId);
     if (!doc && !assignedTo('adjudicator', docId)) return fail(2004, '文书不存在', 404);
-    if (![9201, 9202].includes(docId) && !isMockDocFrozen(docId)) {
-      return fail(4002, '该文书尚未定稿，不能导出', doc ? 400 : 409);
+    const docFrozen = doc ? doc.frozen : isMockDocFrozen(docId);
+    if (!docFrozen) {
+      return fail(4002, '文书尚未定稿冻结，不能导出', doc ? 400 : 409);
     }
     const body = (await request.json()) as {
       formats?: unknown;
@@ -566,9 +610,9 @@ export const exportHandlers = [
     const taskId = typeof body.taskId === 'number' ? body.taskId : null;
     const task = MOCK_TASKS.find((item) => item.taskId === taskId);
     if (!task) return fail(2001, '任务不存在', 404);
-    const docs = MOCK_DOCUMENTS.filter((doc) => doc.taskId === taskId);
-    if (task.status !== 'FROZEN' || docs.length === 0) {
-      return fail(4002, '没有已定稿冻结的文书', 400);
+    const docs = MOCK_DOCUMENTS.filter((doc) => doc.taskId === taskId && doc.frozen);
+    if (docs.length === 0) {
+      return fail(4002, '该范围内没有已定稿冻结的文书，不能导出', 400);
     }
     const record = createRecord({
       docId: null,
