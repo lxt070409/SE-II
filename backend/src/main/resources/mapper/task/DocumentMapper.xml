@@ -5,7 +5,10 @@
   <sql id="DocColumns">
     d.doc_id, d.task_id, d.case_no, d.cause, d.court, d.doc_version, d.text_fingerprint, d.source_format,
     d.raw_file_name, d.raw_file_path, d.file_size, d.text_snapshot, d.extract_status, d.char_start, d.char_end,
-    d.extract_confidence, d.extract_message, d.finalized_at, d.created_by, d.created_at, d.updated_at
+    d.extract_confidence, d.extract_message, d.finalized_at,
+    EXISTS(SELECT 1 FROM res_freeze_snapshot fs WHERE fs.doc_id = d.doc_id) AS frozen,
+    (SELECT fs.frozen_at FROM res_freeze_snapshot fs WHERE fs.doc_id = d.doc_id) AS frozen_at,
+    d.created_by, d.created_at, d.updated_at
   </sql>
 
   <insert id="insert" parameterType="com.xilitai.task.model.DocumentRecord" useGeneratedKeys="true" keyProperty="docId">

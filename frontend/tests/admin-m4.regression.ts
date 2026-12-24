@@ -28,7 +28,9 @@ import {
   getExportScopeSummary,
   getQualityReport,
   getQualityStats,
+  listDocuments,
   listQualityReports,
+  listTasks,
   type ExportBatchPayload,
   type ExportCreatePayload,
   type ExportRecordVO,
@@ -43,12 +45,14 @@ import {
   ExportPollingCancelledError,
   ExportPollingTimeoutError,
   abortableSleep,
+  canExportTaskBatch,
   buildExportBatchPayload,
   buildExportPayload,
   exportStatusTone,
   formatFileSize,
   isExportActive,
   isExportTerminal,
+  isDocumentFrozen,
   mergeExportRecord,
   pollExportUntilTerminal,
   validateExportBatchForm,
@@ -102,8 +106,8 @@ test.beforeEach(() => {
 });
 
 test('导出表单校验：未选文书、格式为空/重复/不支持、非法文件名与过长指南版本', () => {
-  assert.equal(validateExportForm({ docId: null, formats: ['JSON'] }), '请先选择已冻结任务下的文书');
-  assert.equal(validateExportForm({ docId: 0, formats: ['JSON'] }), '请先选择已冻结任务下的文书');
+  assert.equal(validateExportForm({ docId: null, formats: ['JSON'] }), '请先选择已冻结的文书');
+  assert.equal(validateExportForm({ docId: 0, formats: ['JSON'] }), '请先选择已冻结的文书');
   assert.equal(validateExportForm({ docId: 9201, formats: [] }), '至少选择一种导出格式');
   assert.equal(validateExportForm({ docId: 9201, formats: ['JSON', 'JSON'] }), '导出格式不能重复');
   assert.equal(
@@ -297,7 +301,7 @@ test('导出 API：未登录 401、非管理员 403、未定稿文书 4002、超
   setAdminSession();
   await assert.rejects(
     createExport(9203, { formats: ['JSON'] }),
-    (err: unknown) => err instanceof ApiError && err.status === 400 && err.code === 4002 && err.message === '该文书尚未定稿，不能导出',
+    (err: unknown) => err instanceof ApiError && err.status === 400 && err.code === 4002 && err.message === '文书尚未定稿冻结，不能导出',
   );
   await assert.rejects(
     createExport(9201, { formats: [] }),
@@ -492,7 +496,7 @@ test('质量统计 API：透传筛选条件，返回统计时点与可比性结�
 
 
 test('导出批量表单校验：任务批量、统计报表范围与请求体构建', () => {
-  assert.equal(validateExportBatchForm({ scope: 'TASK', taskId: null, formats: ['JSON'] }), '请先选择已冻结任务');
+  assert.equal(validateExportBatchForm({ scope: 'TASK', taskId: null, formats: ['JSON'] }), '请先选择任务');
   assert.equal(validateExportBatchForm({ scope: 'TASK', taskId: 9101, formats: [] }), '至少选择一种导出格式');
   assert.equal(
     validateExportBatchForm({ scope: 'STAT', taskId: null, formats: ['SVG'] }),
@@ -742,5 +746,53 @@ test('质量统计归档与历史报表：每次查询归档、标注员过滤�
   await assert.rejects(
     listQualityReports({}),
     (err: unknown) => err instanceof ApiError && err.status === 403 && err.code === 1002,
+  );
+});
+
+test('单篇文书冻结即可导出：ACTIVE 任务下已冻结文书可导出，任务批量仅含已冻结文书', async () => {
+  setAdminSession();
+  const allTasks = await listTasks({ page: 1, size: 100 });
+  assert.ok(allTasks.items.some((task) => task.taskId === 9103 && task.status === 'ACTIVE'));
+
+  const frozenDocs = await listDocuments(9103, { page: 1, size: 10 });
+  assert.equal(frozenDocs.items.length, 1);
+  const frozenDoc = frozenDocs.items[0];
+  assert.equal(frozenDoc.docId, 9204);
+  assert.equal(frozenDoc.frozen, true);
+  assert.equal(frozenDoc.frozenAt, '2026-12-21T10:00:00');
+  assert.equal(isDocumentFrozen(frozenDoc), true);
+  assert.equal(canExportTaskBatch(frozenDocs.items), true);
+
+  const activeDocs = await listDocuments(9102, { page: 1, size: 10 });
+  assert.equal(activeDocs.items[0]?.docId, 9203);
+  assert.equal(activeDocs.items[0]?.frozen, false);
+  assert.equal(activeDocs.items[0]?.frozenAt, null);
+  assert.equal(isDocumentFrozen(activeDocs.items[0]), false);
+  assert.equal(canExportTaskBatch(activeDocs.items), false);
+  assert.equal(canExportTaskBatch([]), false);
+
+  await assert.rejects(
+    getExportScopeSummary({ docId: 9203 }),
+    (err: unknown) => err instanceof ApiError && err.status === 400 && err.code === 4002,
+  );
+
+  const created = await createExport(9204, { formats: ['JSON'] });
+  assert.equal(created.status, 'PENDING');
+  await getExport(created.exportId);
+  const done = await getExport(created.exportId);
+  assert.equal(done.status, 'DONE');
+  assert.equal(done.docId, 9204);
+  assert.equal(done.taskId, 9103);
+
+  const batch = await createExportBatch({ scope: 'TASK', taskId: 9103, formats: ['ZIP'] });
+  assert.equal(batch.scope, 'TASK');
+  assert.equal(batch.taskId, 9103);
+  await getExport(batch.exportId);
+  const batchDone = await getExport(batch.exportId);
+  assert.equal(batchDone.status, 'DONE');
+
+  await assert.rejects(
+    createExportBatch({ scope: 'TASK', taskId: 9102, formats: ['JSON'] }),
+    (err: unknown) => err instanceof ApiError && err.status === 400 && err.code === 4002,
   );
 });

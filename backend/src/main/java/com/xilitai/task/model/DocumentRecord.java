@@ -22,6 +22,10 @@ public class DocumentRecord {
     private BigDecimal extractConfidence;
     private String extractMessage;
     private LocalDateTime finalizedAt;
+    /** 是否已定稿冻结（只读，来自 res_freeze_snapshot 是否存在）。 */
+    private Boolean frozen;
+    /** 定稿冻结时间（只读，来自 res_freeze_snapshot.frozen_at）。 */
+    private LocalDateTime frozenAt;
     private Long createdBy;
     private LocalDateTime createdAt;
     private LocalDateTime updatedAt;
@@ -62,6 +66,10 @@ public class DocumentRecord {
     public void setExtractMessage(String extractMessage) { this.extractMessage = extractMessage; }
     public LocalDateTime getFinalizedAt() { return finalizedAt; }
     public void setFinalizedAt(LocalDateTime finalizedAt) { this.finalizedAt = finalizedAt; }
+    public Boolean getFrozen() { return frozen; }
+    public void setFrozen(Boolean frozen) { this.frozen = frozen; }
+    public LocalDateTime getFrozenAt() { return frozenAt; }
+    public void setFrozenAt(LocalDateTime frozenAt) { this.frozenAt = frozenAt; }
     public Long getCreatedBy() { return createdBy; }
     public void setCreatedBy(Long createdBy) { this.createdBy = createdBy; }
     public LocalDateTime getCreatedAt() { return createdAt; }

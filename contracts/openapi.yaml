@@ -3084,6 +3084,14 @@ components:
         charEnd: {type: integer, nullable: true}
         extractConfidence: {type: number, format: float, nullable: true}
         extractMessage: {type: string, nullable: true}
+        frozen:
+          type: boolean
+          description: 文书是否已定稿冻结（以 res_freeze_snapshot 是否存在为准）；单篇冻结后即可导出，不要求所属任务整体 FROZEN
+        frozenAt:
+          type: string
+          format: date-time
+          nullable: true
+          description: 定稿冻结时间；未冻结为 null
         createdAt: {type: string, format: date-time}
     DocumentPage:
       type: object

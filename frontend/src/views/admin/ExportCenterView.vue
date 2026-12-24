@@ -22,10 +22,12 @@ import {
   EXPORT_SCOPE_LABELS,
   EXPORT_STATUS_LABELS,
   STAT_EXPORT_FORMATS,
+  canExportTaskBatch,
   buildExportBatchPayload,
   buildExportPayload,
   exportStatusTone,
   formatFileSize,
+  isDocumentFrozen,
   validateExportBatchForm,
   validateExportForm,
 } from '@/utils/adminExports';
@@ -74,6 +76,9 @@ const downloadError = ref('');
 
 const selectedTask = computed(() => tasks.value.find((task) => task.taskId === selectedTaskId.value) ?? null);
 const selectedDocument = computed(() => documents.value.find((doc) => doc.docId === selectedDocId.value) ?? null);
+const frozenDocuments = computed(() => documents.value.filter((doc) => isDocumentFrozen(doc)));
+const selectedDocumentFrozen = computed(() => isDocumentFrozen(selectedDocument.value));
+const hasFrozenDocument = computed(() => canExportTaskBatch(documents.value));
 const availableFormats = computed<readonly ExportFormat[]>(() =>
   scope.value === 'STAT' ? STAT_EXPORT_FORMATS : EXPORT_FORMATS,
 );
@@ -81,10 +86,10 @@ const canSubmit = computed(() => {
   if (store.creating || store.polling) return false;
   if (form.formats.length === 0) return false;
   if (scope.value === 'DOCUMENT') {
-    return selectedTask.value?.status === 'FROZEN' && selectedDocId.value !== null;
+    return selectedDocId.value !== null && selectedDocumentFrozen.value;
   }
   if (scope.value === 'TASK') {
-    return selectedTask.value?.status === 'FROZEN' && selectedTaskId.value !== null;
+    return selectedTaskId.value !== null && hasFrozenDocument.value;
   }
   return !validationError.value || form.formats.length > 0;
 });
@@ -139,11 +144,11 @@ async function loadTasks(): Promise<void> {
   tasksLoading.value = true;
   tasksError.value = '';
   try {
-    const data = await listTasks({ status: 'FROZEN', page: 1, size: 100 });
+    const data = await listTasks({ page: 1, size: 100 });
     tasks.value = data.items;
     const queryTaskId = queryNumber(route.query.taskId);
     if (queryTaskId !== null && !tasks.value.some((task) => task.taskId === queryTaskId)) {
-      // 兼容从任务详情/统计页直接跳转：即便任务尚未进入冻结队列也先展示，提交仍受状态校验约束。
+      // 兼容从任务详情/统计页直接跳转：任务不在当前页时单独补取。
       const { getTask } = await import('@/api/admin');
       try {
         const task = await getTask(queryTaskId);
@@ -153,10 +158,11 @@ async function loadTasks(): Promise<void> {
       }
     }
     if (selectedTaskId.value === null) {
-      selectedTaskId.value = queryTaskId ?? tasks.value[0]?.taskId ?? null;
+      const preferred = tasks.value.find((task) => task.status === 'FROZEN') ?? tasks.value[0] ?? null;
+      selectedTaskId.value = queryTaskId ?? preferred?.taskId ?? null;
     }
   } catch (err: unknown) {
-    tasksError.value = describeError(err, '加载已冻结任务失败');
+    tasksError.value = describeError(err, '加载任务列表失败');
   } finally {
     tasksLoading.value = false;
   }
@@ -179,7 +185,7 @@ async function onTaskChange(): Promise<void> {
     selectedDocId.value =
       queryDocId !== null && data.items.some((doc) => doc.docId === queryDocId)
         ? queryDocId
-        : data.items[0]?.docId ?? null;
+        : (data.items.find((doc) => isDocumentFrozen(doc)) ?? data.items[0])?.docId ?? null;
   } catch (err: unknown) {
     docsError.value = describeError(err, '加载文书列表失败');
   } finally {
@@ -199,7 +205,7 @@ function onScopeChange(next: ExportScope): void {
   downloadError.value = '';
   syncFormatsForScope();
   if (next === 'STAT') summary.value = null;
-  else void loadSummary();
+  else void onTaskChange();
 }
 
 async function submit(): Promise<void> {
@@ -215,8 +221,8 @@ async function submit(): Promise<void> {
         includeRelationDiagram: form.includeRelationDiagram,
       }) ?? '';
     if (validationError.value) return;
-    if (selectedTask.value?.status !== 'FROZEN') {
-      validationError.value = '仅已冻结任务下的文书可导出';
+    if (!selectedDocumentFrozen.value) {
+      validationError.value = '该文书尚未定稿冻结，不能导出';
       return;
     }
     await store.submit(
@@ -246,8 +252,8 @@ async function submit(): Promise<void> {
       reportId: reportId.value,
     }) ?? '';
   if (validationError.value) return;
-  if (scope.value === 'TASK' && selectedTask.value?.status !== 'FROZEN') {
-    validationError.value = '仅已冻结任务可批量导出';
+  if (scope.value === 'TASK' && !hasFrozenDocument.value) {
+    validationError.value = '该任务下暂无已冻结文书，不能批量导出';
     return;
   }
   await store.submitBatch(
@@ -357,14 +363,14 @@ onBeforeUnmount(() => {
       <template v-if="scope !== 'STAT'">
         <p v-if="tasksError" class="adm-error" role="alert">{{ tasksError }}</p>
         <div v-if="!tasksLoading && tasks.length === 0" class="adm-empty">
-          暂无已冻结任务；待任务下全部文书冻结后自动进入本列表。
+          暂无任务；请先在任务管理中创建任务。
           <RouterLink to="/admin/tasks">前往任务管理</RouterLink>
         </div>
         <div v-else class="adm-grid-2">
           <label class="adm-field">
-            <span>已冻结任务</span>
+            <span>任务</span>
             <select v-model.number="selectedTaskId" :disabled="tasksLoading || store.creating || store.polling" @change="onTaskChange">
-              <option :value="null" disabled>请选择已冻结任务</option>
+              <option :value="null" disabled>请选择任务</option>
               <option v-for="task in tasks" :key="task.taskId" :value="task.taskId">
                 {{ task.title }}（{{ task.taskNo ?? '未占号' }} · {{ TASK_STATUS_LABELS[task.status] }}）
               </option>
@@ -374,8 +380,8 @@ onBeforeUnmount(() => {
             <span>文书</span>
             <select v-model.number="selectedDocId" :disabled="docsLoading || documents.length === 0 || store.creating || store.polling" @change="loadSummary">
               <option :value="null" disabled>{{ docsLoading ? '加载中…' : documents.length === 0 ? '该任务暂无文书' : '请选择文书' }}</option>
-              <option v-for="doc in documents" :key="doc.docId" :value="doc.docId">
-                #{{ doc.docId }} · {{ doc.caseNo }} · {{ doc.docVersion }}
+              <option v-for="doc in documents" :key="doc.docId" :value="doc.docId" :disabled="!isDocumentFrozen(doc)">
+                #{{ doc.docId }} · {{ doc.caseNo }} · {{ doc.docVersion }} · {{ isDocumentFrozen(doc) ? '已冻结' : '未冻结' }}
               </option>
             </select>
           </label>
@@ -385,15 +391,38 @@ onBeforeUnmount(() => {
           <span class="adm-badge" :class="taskStatusTone(selectedTask.status)">{{ TASK_STATUS_LABELS[selectedTask.status] }}</span>
           <span class="adm-muted">指南版本：{{ selectedTask.guideVersion }}</span>
           <span class="adm-muted">已确认文书：{{ selectedTask.confirmedDocumentCount }} / {{ selectedTask.documentCount }}</span>
+          <span v-if="!docsLoading" class="adm-muted">已冻结文书：{{ frozenDocuments.length }} / {{ documents.length }}</span>
         </div>
-        <p v-if="selectedTask && selectedTask.status !== 'FROZEN'" class="adm-error" role="alert">
-          该任务当前为「{{ TASK_STATUS_LABELS[selectedTask.status] }}」，全部文书冻结前不可导出。
+        <p
+          v-if="scope === 'TASK' && selectedTask && !docsLoading && !hasFrozenDocument"
+          class="adm-error"
+          role="alert"
+        >
+          该任务下暂无已冻结文书，不能批量导出。
+        </p>
+        <p
+          v-else-if="scope === 'TASK' && selectedTask && selectedTask.status !== 'FROZEN' && hasFrozenDocument"
+          class="adm-muted"
+        >
+          任务尚未全部冻结；批量导出仅包含 {{ frozenDocuments.length }} 份已冻结文书。
+        </p>
+        <p
+          v-if="scope === 'DOCUMENT' && selectedDocument && !selectedDocumentFrozen"
+          class="adm-error"
+          role="alert"
+        >
+          该文书尚未定稿冻结，不能导出。
         </p>
         <div v-if="scope === 'DOCUMENT' && selectedDocument" class="adm-kv doc-meta">
           <dt>文书</dt><dd>#{{ selectedDocument.docId }} · {{ selectedDocument.caseNo }}</dd>
           <dt>法院 / 案由</dt><dd>{{ selectedDocument.court || '—' }} / {{ selectedDocument.cause || '—' }}</dd>
           <dt>版本 / 格式</dt><dd>{{ selectedDocument.docVersion }} · {{ selectedDocument.sourceFormat }}</dd>
           <dt>提取状态</dt><dd>{{ selectedDocument.extractStatus }}</dd>
+          <dt>冻结状态</dt>
+          <dd>
+            {{ selectedDocumentFrozen ? '已冻结' : '未冻结' }}
+            <template v-if="selectedDocumentFrozen && selectedDocument.frozenAt"> · {{ formatDateTime(selectedDocument.frozenAt) }}</template>
+          </dd>
         </div>
       </template>
 
