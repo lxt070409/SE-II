@@ -1,3 +1,4 @@
+import { frozenFixture } from './researchStats';
 import { HttpResponse, delay, http } from 'msw';
 import {
   AdjudicationDecisionItem,
@@ -544,6 +545,20 @@ function buildRound2ZeroConflict(v1: number, v2: number): MockRoundSnapshot {
 }
 
 function buildInitialAdjudicationDoc(docId: number): MockAdjudicationDoc {
+  if (frozenFixture(docId)) {
+    const doc = buildInitialAdjudicationDoc(104);
+    const freezeId = 5000 + docId;
+    return {
+      ...doc, docId, docNo: `(2026)苏01民初${docId}号`,
+      propositionFrozen: { ...doc.propositionFrozen!, docId },
+      frozen: {
+        freezeId, docId, round: 2, snapshotHash: makeDeterministicHash(docId, freezeId),
+        propositionCount: 5, relationCount: 0, frozenAt: '2026-12-21T09:00:00+08:00',
+        taskStatus: docId === 4201 ? FreezeVO.taskStatus.FROZEN : FreezeVO.taskStatus.ACTIVE,
+      },
+    };
+  }
+
   if (docId === 103) {
     return {
       docId,
@@ -1020,6 +1035,10 @@ export function simulateMockOpenRelationRound(docId: number): void {
   doc.rounds[2] = buildRound2WithConflict(800 + docId * 2, 801 + docId * 2);
 }
 
+export function isMockDocFrozen(docId: number): boolean {
+  return frozenFixture(docId) || docStore.get(docId)?.frozen != null;
+}
+
 export function resetAdjudicationMockState(): void {
   docStore.clear();
   nextPropSetVersionId = 6201;
@@ -1265,7 +1284,7 @@ export const adjudicationHandlers = [
       propositionCount,
       relationCount,
       frozenAt: new Date().toISOString(),
-      taskStatus: FreezeVO.taskStatus.FROZEN,
+      taskStatus: docId === 104 ? FreezeVO.taskStatus.ACTIVE : FreezeVO.taskStatus.FROZEN,
     };
     return ok(doc.frozen);
   }),

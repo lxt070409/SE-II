@@ -1,3 +1,6 @@
+import { isMockDocFrozen } from './adjudicationHandlers';
+import { assignedTo, adjudicatorStats } from './researchStats';
+import { registerExportMockController, type ExportMockScenario } from './exportMockBridge';
 import { HttpResponse, delay, http } from 'msw';
 
 /**
@@ -14,6 +17,7 @@ export interface MockExportPart {
 }
 
 export interface MockExportRecord {
+  scenario?: ExportMockScenario;
   exportId: number;
   docId: number | null;
   taskId: number | null;
@@ -175,12 +179,24 @@ const exportsById = new Map<number, MockExportRecord>();
 const reportsById = new Map<number, MockQualityReport>();
 let nextExportId = 9301;
 let nextReportId = 501;
+let scenario: ExportMockScenario = 'DONE';
+
+export function setExportMockScenario(value: ExportMockScenario): void {
+  scenario = value;
+}
+
+registerExportMockController({
+  getScenario: () => scenario,
+  setScenario: setExportMockScenario,
+  reset: resetExportMockState,
+});
 
 export function resetExportMockState(): void {
+  scenario = 'DONE';
   exportsById.clear();
   reportsById.clear();
-  nextExportId = 9301;
   nextReportId = 501;
+  nextExportId = 9301;
 }
 
 function ok<T>(data: T): { code: number; message: string; data: T } {
@@ -209,6 +225,14 @@ function requireAdmin(request: Request) {
   if (!info) return fail(1001, '未认证或会话已过期', 401);
   if (info.role !== 'ADMIN') return fail(1002, '无权限执行该操作', 403);
   return null;
+}
+
+function requireAccess(request: Request, docId?: number | null) {
+  const user = parseToken(request);
+  if (user?.role === 'ADJUDICATOR' && (docId === undefined || (docId !== null && assignedTo(user.loginName, docId)))) {
+    return null;
+  }
+  return requireAdmin(request);
 }
 
 function publicRecord(record: MockExportRecord) {
@@ -345,15 +369,22 @@ export const exportHandlers = [
 
   // 导出范围统计（需在 /exports/:exportId 之前注册）
   http.get('/api/v1/exports/scope-summary', ({ request }) => {
-    const guard = requireAdmin(request);
-    if (guard) return guard;
     const url = new URL(request.url);
     const docIdRaw = url.searchParams.get('docId');
     const taskIdRaw = url.searchParams.get('taskId');
     const docId = docIdRaw && /^\d+$/.test(docIdRaw) ? Number(docIdRaw) : null;
     const taskId = taskIdRaw && /^\d+$/.test(taskIdRaw) ? Number(taskIdRaw) : null;
+    const guard = requireAccess(request, docId);
+    if (guard) return guard;
     if ((docId === null && taskId === null) || (docId !== null && taskId !== null)) {
       return fail(9002, 'docId 与 taskId 必须且只能提供一个', 400);
+    }
+    if (docId !== null && assignedTo('adjudicator', docId)) {
+      if (!isMockDocFrozen(docId)) return fail(4002, '该文书尚未定稿，不能导出', 409);
+      return HttpResponse.json(ok({
+        docId, docCount: 1, taskId: docId === 4201 ? 2 : 1,
+        propositionCount: 5, relationCount: 0, totalCount: 5, guideVersion: 'v1.2',
+      }));
     }
     if (docId !== null) {
       const doc = MOCK_DOCUMENTS.find((item) => item.docId === docId);
@@ -390,15 +421,15 @@ export const exportHandlers = [
   }),
 
   http.post('/api/v1/documents/:docId/exports', async ({ request, params }) => {
-    const guard = requireAdmin(request);
+    const docId = Number(params.docId);
+    const guard = requireAccess(request, docId);
     if (guard) return guard;
     await delay(10);
-    const docId = Number(params.docId);
     const doc = MOCK_DOCUMENTS.find((item) => item.docId === docId);
-    if (!doc) return fail(2004, '文书不存在', 404);
-    const task = MOCK_TASKS.find((item) => item.taskId === doc.taskId);
-    if (!task || task.status !== 'FROZEN') {
-      return fail(4002, '该文书尚未定稿，不能导出', 400);
+    const task = MOCK_TASKS.find((item) => item.taskId === doc?.taskId);
+    if (!doc && !assignedTo('adjudicator', docId)) return fail(2004, '文书不存在', 404);
+    if (![9201, 9202].includes(docId) && !isMockDocFrozen(docId)) {
+      return fail(4002, '该文书尚未定稿，不能导出', doc ? 400 : 409);
     }
     const body = (await request.json()) as {
       formats?: unknown;
@@ -411,15 +442,22 @@ export const exportHandlers = [
     if (typeof body.fileName === 'string' && body.fileName.trim().length > 200) {
       return fail(9002, '文件名不能超过 200 个字符', 400);
     }
+    if (body.scope != null && body.scope !== 'DOCUMENT') return fail(9002, '仅支持单文书导出', 400);
+    if (typeof body.guideVersion === 'string' && body.guideVersion.length > 32) return fail(9002, '指南版本过长', 400);
+    const guide = task?.guideVersion ?? 'v1.2';
+    if (typeof body.guideVersion === 'string' && body.guideVersion.trim() && body.guideVersion.trim() !== guide) {
+      return fail(9002, '指南版本与冻结版本不一致', 400);
+    }
     const record = createRecord({
       docId,
-      taskId: doc.taskId,
+      taskId: doc?.taskId ?? (docId === 4201 ? 2 : 1),
       scope: typeof body.scope === 'string' ? body.scope : 'DOCUMENT',
       formats: body.formats as string[],
       fileName: typeof body.fileName === 'string' ? body.fileName : undefined,
-      guideVersion: typeof body.guideVersion === 'string' && body.guideVersion ? body.guideVersion : task.guideVersion,
+      guideVersion: guide,
       fileContent: '',
     });
+    record.scenario = doc ? 'DONE' : scenario;
     record.fileContent = 'mock export content for export #' + record.exportId + ' doc #' + docId;
     return HttpResponse.json(
       ok({
@@ -556,26 +594,30 @@ export const exportHandlers = [
   }),
 
   http.get('/api/v1/exports/:exportId', ({ request, params }) => {
-    const guard = requireAdmin(request);
-    if (guard) return guard;
     const record = exportsById.get(Number(params.exportId));
+    const guard = requireAccess(request, record?.docId);
+    if (guard) return guard;
     if (!record) return fail(9003, '请求的资源不存在', 404);
     if (record.status === 'PENDING' || record.status === 'RUNNING') {
       record.pollCount += 1;
       if (record.pollCount === 1) {
         record.status = 'RUNNING';
-      } else if (record.pollCount >= 2) {
+      } else if (record.scenario === 'FAILED') {
+        record.status = 'FAILED';
+        record.failureReason = '导出文件生成失败';
+      } else {
         markRecordDone(record);
+        if (record.scenario === 'EXPIRED') record.expiresAt = new Date(Date.now() - 1000).toISOString();
       }
     }
     return HttpResponse.json(ok(publicRecord(record)));
   }),
 
   http.get('/api/v1/exports/:exportId/file', ({ request, params }) => {
-    const info = parseToken(request);
-    if (!info) return fail(1001, '未认证或会话已过期', 401);
-    if (info.role !== 'ADMIN') return fail(1002, '无权限执行该操作', 403);
     const record = exportsById.get(Number(params.exportId));
+    const guard = requireAccess(request, record?.docId);
+    if (guard) return guard;
+    if (record?.expiresAt && Date.parse(record.expiresAt) <= Date.now()) return fail(4002, '导出已过期', 410);
     if (!record) return fail(9003, '请求的资源不存在', 404);
     if (record.status !== 'DONE') return fail(4002, '导出文件尚未生成', 400);
     if (record.parts.length > 1) return fail(4002, '多分片导出请下载具体分片', 400);
@@ -609,6 +651,8 @@ export const exportHandlers = [
   }),
 
   http.get('/api/v1/quality/stats', ({ request }) => {
+    const user = parseToken(request);
+    if (user?.role === 'ADJUDICATOR') return adjudicatorStats(request, user.loginName, isMockDocFrozen(104));
     const guard = requireAdmin(request);
     if (guard) return guard;
     const url = new URL(request.url);
