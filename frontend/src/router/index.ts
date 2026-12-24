@@ -88,6 +88,18 @@ const routes: RouteRecordRaw[] = [
     meta: { title: '文书冲突裁定', roles: ['ADJUDICATOR'] },
   },
   {
+    path: '/adjudication/:docId/export',
+    name: 'adjudication-document-export',
+    component: () => import('@/views/adjudication/DocumentExportView.vue'),
+    meta: { title: '单文书定稿导出', roles: ['ADJUDICATOR'] },
+  },
+  {
+    path: '/adjudication/statistics',
+    name: 'adjudication-statistics',
+    component: () => import('@/views/adjudication/AdjudicationStatsView.vue'),
+    meta: { title: '本人裁定质量统计', roles: ['ADJUDICATOR'] },
+  },
+  {
     path: '/teach',
     component: () => import('@/views/teach/TeachLayout.vue'),
     redirect: '/teach/exercises',

@@ -42,6 +42,7 @@ const roleShortcuts = computed(() => {
     ],
     ADJUDICATOR: [
       { to: '/adjudication', label: '待裁定清单与统一切分', tag: 'UC-07 / UC-12' },
+      { to: '/adjudication/statistics', label: '本人裁定质量统计', tag: 'UC-18' },
       ...(import.meta.env.DEV && import.meta.env.VITE_USE_MOCK !== 'false' ? [
         { to: '/adjudication/103?stage=segmentation', label: '统一切分确认 (Doc #103)', tag: 'UC-07' },
         { to: '/adjudication/105?round=1', label: '命题轮裁定 (Doc #105 · 2/2)', tag: 'UC-13/14' },
