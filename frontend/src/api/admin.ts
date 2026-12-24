@@ -43,6 +43,8 @@ export interface DocumentVO {
   charEnd: number | null;
   extractConfidence: number | null;
   extractMessage: string | null;
+  frozen: boolean;
+  frozenAt: string | null;
   createdAt: string | null;
 }
 

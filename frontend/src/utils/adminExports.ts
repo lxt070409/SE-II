@@ -1,10 +1,21 @@
 import type {
+  DocumentVO,
   ExportBatchPayload,
   ExportCreatePayload,
   ExportFormat,
   ExportRecordVO,
   ExportTaskVO,
 } from '@/api/admin';
+
+/** 文书冻结以定稿快照为准：单篇文书冻结即可导出，不要求所属任务整体 FROZEN。 */
+export function isDocumentFrozen(doc: Pick<DocumentVO, 'frozen'> | null | undefined): boolean {
+  return doc?.frozen === true;
+}
+
+/** 任务批量导出只包含已冻结文书，因此范围内至少需要一篇已冻结文书。 */
+export function canExportTaskBatch(docs: readonly Pick<DocumentVO, 'frozen'>[]): boolean {
+  return docs.some((doc) => isDocumentFrozen(doc));
+}
 
 export const EXPORT_FORMATS: readonly ExportFormat[] = ['JSON', 'XLSX', 'SVG', 'PNG', 'JPG', 'ZIP'];
 
@@ -57,7 +68,7 @@ export interface ExportFormInput {
 
 export function validateExportForm(input: ExportFormInput): string | null {
   if (input.docId === null || input.docId === undefined || !Number.isInteger(input.docId) || input.docId <= 0) {
-    return '请先选择已冻结任务下的文书';
+    return '请先选择已冻结的文书';
   }
   if (!Array.isArray(input.formats) || input.formats.length === 0) {
     return '至少选择一种导出格式';
@@ -112,7 +123,7 @@ export interface ExportBatchFormInput {
 
 export function validateExportBatchForm(input: ExportBatchFormInput): string | null {
   if (input.scope === 'TASK' && (input.taskId === null || input.taskId === undefined || input.taskId <= 0)) {
-    return '请先选择已冻结任务';
+    return '请先选择任务';
   }
   if (!Array.isArray(input.formats) || input.formats.length === 0) return '至少选择一种导出格式';
   if (new Set(input.formats).size !== input.formats.length) return '导出格式不能重复';
