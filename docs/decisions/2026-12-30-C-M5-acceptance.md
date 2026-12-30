@@ -17,11 +17,12 @@
 
 - `mvn -o -s … -Pcoverage test`，`XILITAI_DB_IT=1`（197.0.1:3307/xilitai_m2）：**370 tests，0 failures，0 errors，0 skipped，BUILD SUCCESS**（46 个测试类）。
 - 未设 `XILITAI_DB_IT=1` 时本地执行 329 项，7 个门控真库测试类 41 项整类跳过，口径与基线一致。
-- JaCoCo（全量后）：
+- JaCoCo（本分支快照，基线 `main` 17e4832；合并后当前 develop 未重跑）：
   - C 域行覆盖 **2499/2741 = 91.2%**，分支 **1262/1749 = 72.2%**；
   - 全后端行覆盖 **4805/6164 = 78.0%**。
   - 关键类：ExportRenderer 93.4%、ExportService 82.3%、QualityStatService 94.9%、FreezeService 89.3%、AdjudicationService 94.5%、ComparisonService 90.6%、ComparisonAligner 93.8%、FrozenSnapshotQueryService 100%。
 - 契约：M5 未改 `contracts/openapi.yaml`、`schema.sql`、错误码枚举；契约/错误码/SQL/安全/门禁脚本照常通过。
+- 当前 develop 合并后全量口径（`backend/target/surefire-reports`，2026-12-30）：53 个测试类、502 tests、本地执行 457、门控跳过 45；上文 46 类 370 tests 与覆盖率数值仅代表本分支快照，CI 未接入覆盖率门禁。
 
 ## 未做 / 需验收人确认
 
