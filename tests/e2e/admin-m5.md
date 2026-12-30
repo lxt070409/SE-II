@@ -1,7 +1,7 @@
 # A 域 UC-01～06 黑盒验收脚本（M5）
 
 > 编写人：A（任务域 Owner，横向职责：契约 / CI / 里程碑）
-> 依据：《项目设计说明书》V2.0、《项目分工与对接说明》v2.3、`contracts/openapi.yaml`（58 paths / 72 operations）
+> 依据：《项目设计说明书》V2.1、《项目分工与对接说明》v2.4、`contracts/openapi.yaml`（58 paths / 72 operations）
 > 覆盖用例：UC-01 创建任务、UC-02 导入文书、UC-03 配置标签、UC-04 分配、UC-05 维护用户与班级、UC-06 领取
 > 方法：等价类 / 边界值 / 判定表；接口错误码以 `ErrorCode.java` 为准
 
