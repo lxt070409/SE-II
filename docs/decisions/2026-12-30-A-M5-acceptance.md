@@ -19,11 +19,11 @@ M5 出口为全量回归与验收（黑盒 24 用例、单测 ≥70%、188 项�
 - 不新增或更改业务接口、schema、错误码；本轮仅补测试与文档，契约仍为 58 paths / 72 operations / 52 error codes。
 - 真实 MySQL 真库测试沿用既有 `XILITAI_DB_IT=1` 门控；`AdminTaskFlowIT` 纳入 CI 的 MySQL 8 服务执行与 `check_db_it_executed.py` 断言（当前共 8 个门控类）。
 - 2026-12-30 本地 MySQL 8 root 口令非默认（root/root 返回 ERROR 1045），Docker daemon 未启动；按既有演示账号基线约定不猜测/修改本机数据库口令，因此本地真库门控整类跳过，真库通过结论必须以 CI 执行结果为准。
-- 浏览器黑盒、188 项 CDP/原型基线、24 用例汇总验收与演示录屏归 D 统一组织；A 提供可复测脚本，不在仓库中伪造已通过记录。单测覆盖率 ≥70% 仍由 D 在验收阶段引入覆盖率统计工具并归档；本轮不虚报覆盖率。
+- 浏览器黑盒、188 项 CDP/原型基线、24 用例汇总验收与演示录屏归 D 统一组织；A 提供可复测脚本，不在仓库中伪造已通过记录。单测覆盖率 ≥70% 仍由 D 在验收阶段归档，本轮不虚报覆盖率；后续 C 已引入 `coverage` profile 并在其 M5 分支（46 类 370 tests）测得全后端行覆盖 78.0%，该快照未在合并后的当前 develop 重跑，CI 仍无覆盖率门禁。
 
 ## 验证结果
 
-- 后端（`backend/`，JDK 25 编译 release=17）：`mvn -B test` → **47 个测试类、416 tests、0 failures、0 errors、43 skipped**；本地执行 373 项，8 个门控真库测试类 43 项因未设/不可用数据库而跳过。
+- 后端（`backend/`，JDK 25 编译 release=17）：`mvn -B test` → **47 个测试类、416 tests、0 failures、0 errors、43 skipped**；本地执行 373 项，8 个门控真库测试类 43 项因未设/不可用数据库而跳过。（以上为 A 域 M5 分支提交时快照；合并 B/C M5 后当前 develop 全量为 53 类 502 tests，本地执行 457、门控跳过 45，见 README「测试与验收」。）
 - 前端（`frontend/`）：`npm test` → **112 pass / 0 fail**；`npm run build`（`vue-tsc --noEmit && vite build`）成功。
 - 静态校验：`check_openapi.py`（58 paths / 72 operations / 72 unique operationIds / 732 refs）、`check_error_codes.py`（52 codes）、`check_mapper_sql.py`（39 表 / 20 mapper 文件 / 180 语句）、`check_security.py`（607 files 安全基线通过）均通过；`check_db_it_executed.py` 在未设 `XILITAI_DB_IT` 时识别到 8 个门控类（含 `AdminTaskFlowIT`），不做执行断言。
 

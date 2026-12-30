@@ -54,12 +54,12 @@ python tests/contract/check_db_it_executed.py
 ## CI 执行与本地限制
 
 - `.github/workflows/ci.yml` 的 Backend job 启动 MySQL 8 服务（root/root，库 `xilitai`），导入 `schema.sql` + `seed.sql`，设置 `XILITAI_DB_IT=1` 后执行 `mvn -B test`；随后运行 `tests/contract/check_db_it_executed.py`，要求每个门控测试类都有 surefire 报告且 `tests>0 / skipped=0 / failures=0`，共 8 个门控类（含 `AdminTaskFlowIT`）。
-- 2026-12-30 本地环境：MySQL 8 服务在运行但 root 口令非默认（`root/root` 报 ERROR 1045），Docker daemon 未启动，按项目约定不猜测/修改本机数据库口令；因此本地只能执行无库测试（373 项，8 个门控类 43 项跳过），真库门控由 CI 的 MySQL 服务执行。
-- 本地已执行：`mvn -B test` = **47 个测试类、416 tests、0 failures、0 errors、43 skipped**；`npm test` = **112 pass**；`npm run build` 成功；5 个契约/静态校验脚本通过。
+- 2026-12-30 本地环境：MySQL 8 服务在运行但 root 口令非默认（`root/root` 报 ERROR 1045），Docker daemon 未启动，按项目约定不猜测/修改本机数据库口令；因此本地只能执行无库测试（当时 373 项，8 个门控类 43 项跳过），真库门控由 CI 的 MySQL 服务执行。
+- A 分支提交时本地已执行：`mvn -B test` = **47 个测试类、416 tests、0 failures、0 errors、43 skipped**；合并 B/C M5 后当前 develop 全量为 **53 个测试类、502 tests**（本地执行 457、门控跳过 45），见 README；当时 `npm test` = **112 pass**；`npm run build` 成功；5 个契约/静态校验脚本通过。
 - 未在本地执行：浏览器黑盒脚本（`tests/e2e/admin-m5.md`）与 188 项 CDP/原型基线；这些属于 M5 统一验收材料，由 D 汇总，不在本地伪造通过记录。
 
 ## 已知边界
 
 - 管理端浏览器验收和截图/录屏需在集成环境按 `tests/e2e/admin-m5.md` 复测并填写记录。
 - 真库门控用例在本地未运行，结论以 CI 执行结果为准；如 CI 未运行，不能将本地 `Skipped=43` 表述为真库通过。
-- 单元测试覆盖率 ≥70% 尚未通过 JaCoCo 纳入构建统计；当前以 47 类 416 项测试与业务分支覆盖清单作为质量证据，覆盖率采集工具与门禁由 D 在验收阶段统一落地。
+- 单元测试覆盖率 ≥70% 尚未接入 CI 门禁；A 分支提交时的质量证据为 47 类 416 项测试与业务分支覆盖清单。后续 C 已引入 `coverage` profile，在其 M5 分支（46 类 370 tests）测得全后端行覆盖 78.0%，该快照未在合并后的当前 develop（53 类 502 tests）重跑，覆盖率统计重跑/门禁仍由 D 在验收阶段落地。
