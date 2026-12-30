@@ -10,6 +10,7 @@ import {
   FreezeVO,
   IntervalIssueVO,
   type FreezeRequest,
+  type NormalizedComparisonForm,
   type NormalizedComparisonItem,
   type NormalizedComparisonVersion,
   type NormalizedFreezeResult,
@@ -778,10 +779,8 @@ function validateMockServerRequest(
     roundItems.filter((i) => i.itemType === ComparisonItemVO.itemType.RELATION).map((i) => i.itemKey),
   );
   const seen = new Set<string>();
-  const planned = new Map<
-    string,
-    { type: string; from: string; to: string; members?: string[] } | null
-  >();
+  type MockEdge = { type: string; from: string; to: string; members?: string[] };
+  const planned = new Map<string, MockEdge | null>();
 
   for (const d of decisions) {
     if (seen.has(d.itemKey)) {
@@ -923,62 +922,63 @@ function validateMockServerRequest(
   }
 
   if (!isProp) {
-    const effective = new Map<string, { type: string; from: string; to: string; members?: string[] }>();
+    const effective = new Map<string, MockEdge>();
+    function remember(key: string, edge?: NormalizedComparisonForm | AdjudicationDecisionItem) {
+      if (edge?.relationType === 'I') {
+        effective.set(key, { type: 'I', from: '', to: '', members: edge.memberKeys ?? [] });
+      } else if (edge?.relationType && edge.subjectKey && edge.objectKey) {
+        effective.set(key, { type: edge.relationType, from: edge.subjectKey, to: edge.objectKey });
+      }
+    }
     for (const [k, prev] of existingDecisions.entries()) {
       if (!itemByKey.has(k) || prev.decision === AdjudicationDecisionItem.decision.EXCLUDE) continue;
       if (prev.decision === AdjudicationDecisionItem.decision.SELECT_VERSION && prev.sourceVersionId != null) {
-        const f = itemByKey.get(k)?.forms.find((x) => x.versionId === prev.sourceVersionId && x.present);
-        if (f?.relationType && f.subjectKey && f.objectKey) {
-          effective.set(k, { type: f.relationType, from: f.subjectKey, to: f.objectKey });
-        }
-      } else if (prev.relationType && prev.subjectKey && prev.objectKey) {
-        effective.set(k, { type: prev.relationType, from: prev.subjectKey, to: prev.objectKey });
+        remember(k, itemByKey.get(k)?.forms.find((x) => x.versionId === prev.sourceVersionId && x.present));
+      } else {
+        remember(k, prev);
       }
     }
     for (const item of roundItems) {
       if (effective.has(item.itemKey) || item.conflict) continue;
-      const f = item.forms.find((x) => x.present);
-      if (f?.relationType && f.subjectKey && f.objectKey) {
-        effective.set(item.itemKey, { type: f.relationType, from: f.subjectKey, to: f.objectKey });
-      }
+      remember(item.itemKey, item.forms.find((x) => x.present));
     }
     for (const [k, edge] of planned.entries()) {
       if (edge === null) effective.delete(k);
       else effective.set(k, edge);
     }
 
-    const adj = new Map<string, Set<string>>();
-    const deg = new Map<string, number>();
-    for (const e of effective.values()) {
-      if (e.type.toUpperCase() === 'I') continue;
-      if (!adj.has(e.from)) adj.set(e.from, new Set());
-      if (!deg.has(e.from)) deg.set(e.from, 0);
-      const nexts = adj.get(e.from)!;
-      if (!nexts.has(e.to)) {
-        nexts.add(e.to);
-        deg.set(e.to, (deg.get(e.to) ?? 0) + 1);
-      }
+    const directed = new Map<string, Set<string>>();
+    const dependencies = new Map<string, Set<string>>();
+    for (const [key, edge] of effective) {
+      dependencies.set(key, new Set(edge.members ?? [edge.from, edge.to]));
+      if (['I', 'M'].includes(edge.type.toUpperCase())) continue;
+      if (!directed.has(edge.from)) directed.set(edge.from, new Set());
+      directed.get(edge.from)!.add(edge.to);
     }
-    const q: string[] = [];
-    for (const [n, d] of deg.entries()) {
-      if (d === 0) q.push(n);
-    }
-    let visited = 0;
-    while (q.length > 0) {
-      const n = q.shift()!;
-      visited += 1;
-      for (const nxt of adj.get(n) ?? []) {
-        const rem = (deg.get(nxt) ?? 0) - 1;
-        deg.set(nxt, rem);
-        if (rem === 0) q.push(nxt);
-      }
-    }
-    if (visited < deg.size) {
+    if (hasMockCycle(dependencies) || hasMockCycle(directed)) {
       return { code: 3002, message: '裁定后的关系存在环，请先处理关系冲突', status: 400 };
     }
   }
 
   return null;
+}
+
+// 独立于页面校验器，从去重后的邻接表统计入度。
+function hasMockCycle(adj: Map<string, Set<string>>): boolean {
+  const deg = new Map<string, number>();
+  for (const [node, targets] of adj) {
+    if (!deg.has(node)) deg.set(node, 0);
+    for (const target of targets) deg.set(target, (deg.get(target) ?? 0) + 1);
+  }
+  const queue = [...deg.keys()].filter((key) => deg.get(key) === 0);
+  for (const key of queue) {
+    for (const next of adj.get(key) ?? []) {
+      const remaining = deg.get(next)! - 1;
+      deg.set(next, remaining);
+      if (remaining === 0) queue.push(next);
+    }
+  }
+  return queue.length < deg.size;
 }
 
 const docStore = new Map<number, MockAdjudicationDoc>();

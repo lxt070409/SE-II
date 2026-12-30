@@ -21,6 +21,7 @@ import {
   type AnnotationProposition,
   type AnnotationRelation,
 } from '@/api/generated';
+import { hasCycleKahn } from './relationGraph';
 
 export const MAX_DECISIONS_PER_BATCH = 200;
 export const MAX_MERGED_TEXT_LENGTH = 500;
@@ -548,6 +549,7 @@ export function validateAdjudicationDecisions(
     relationType: string | null;
     subjectKey: string | null;
     objectKey: string | null;
+    memberKeys?: string[];
   }
   const plannedEdges = new Map<string, ResolvedEdge | null>();
 
@@ -674,7 +676,7 @@ export function validateAdjudicationDecisions(
             }
           }
         }
-        plannedEdges.set(key, { relationType: relType, subjectKey: null, objectKey: null });
+        plannedEdges.set(key, { relationType: relType, subjectKey: null, objectKey: null, memberKeys: members });
         continue;
       }
       if (
@@ -708,27 +710,20 @@ export function validateAdjudicationDecisions(
     }
   }
 
-  // 关系轮有向环检测（Kahn 拓扑排序；对同向平行边去重后再累加入度，允许同向 S/A 平行边）
+  // 合并已保存、本次修改和一致项，再分别检查嵌套依赖与有向关系。
   if (!isProp) {
     const effective = new Map<string, ResolvedEdge>();
-
     for (const [key, prev] of Object.entries(existingDecisions)) {
-      if (!prev || !itemByKey.has(key)) continue;
-      if (prev.decision === AdjudicationDecisionItem.decision.EXCLUDE) continue;
+      if (!prev || !itemByKey.has(key) || prev.decision === AdjudicationDecisionItem.decision.EXCLUDE) continue;
       if (prev.decision === AdjudicationDecisionItem.decision.SELECT_VERSION && prev.sourceVersionId) {
         const form = itemByKey.get(key)?.forms.find((f) => f.versionId === prev.sourceVersionId && f.present);
-        if (form) {
-          effective.set(key, {
-            relationType: form.relationType,
-            subjectKey: form.subjectKey,
-            objectKey: form.objectKey,
-          });
-        }
-      } else if (prev.relationType && prev.subjectKey && prev.objectKey) {
+        if (form) effective.set(key, form);
+      } else if (prev.relationType) {
         effective.set(key, {
           relationType: prev.relationType,
-          subjectKey: prev.subjectKey,
-          objectKey: prev.objectKey,
+          subjectKey: prev.subjectKey ?? null,
+          objectKey: prev.objectKey ?? null,
+          memberKeys: prev.memberKeys ?? undefined,
         });
       }
     }
@@ -736,13 +731,7 @@ export function validateAdjudicationDecisions(
     for (const item of roundItems) {
       if (effective.has(item.itemKey) || item.conflict) continue;
       const form = item.forms.find((f) => f.present);
-      if (form) {
-        effective.set(item.itemKey, {
-          relationType: form.relationType,
-          subjectKey: form.subjectKey,
-          objectKey: form.objectKey,
-        });
-      }
+      if (form) effective.set(item.itemKey, form);
     }
 
     for (const [key, edge] of plannedEdges.entries()) {
@@ -753,35 +742,20 @@ export function validateAdjudicationDecisions(
       }
     }
 
-    const adj = new Map<string, Set<string>>();
-    const indegree = new Map<string, number>();
-    for (const edge of effective.values()) {
-      if (!edge.relationType || !edge.subjectKey || !edge.objectKey) continue;
-      if (edge.relationType.toUpperCase() === 'I') continue;
-      if (!adj.has(edge.subjectKey)) adj.set(edge.subjectKey, new Set());
-      const targets = adj.get(edge.subjectKey)!;
-      if (!indegree.has(edge.subjectKey)) indegree.set(edge.subjectKey, 0);
-      if (!targets.has(edge.objectKey)) {
-        targets.add(edge.objectKey);
-        indegree.set(edge.objectKey, (indegree.get(edge.objectKey) ?? 0) + 1);
+    const dependencies = new Map<string, Set<string>>();
+    const directed = new Map<string, Set<string>>();
+    for (const [key, edge] of effective) {
+      const { relationType, subjectKey, objectKey } = edge;
+      if (isIdentityRelationType(relationType)) {
+        dependencies.set(key, new Set(edge.memberKeys));
+      } else if (relationType && subjectKey && objectKey) {
+        dependencies.set(key, new Set([subjectKey, objectKey]));
+        if (relationType.toUpperCase() === 'M') continue;
+        if (!directed.has(subjectKey)) directed.set(subjectKey, new Set());
+        directed.get(subjectKey)!.add(objectKey);
       }
     }
-
-    const queue: string[] = [];
-    for (const [node, deg] of indegree.entries()) {
-      if (deg === 0) queue.push(node);
-    }
-    let visited = 0;
-    while (queue.length > 0) {
-      const node = queue.shift()!;
-      visited += 1;
-      for (const next of adj.get(node) ?? []) {
-        const rem = (indegree.get(next) ?? 0) - 1;
-        indegree.set(next, rem);
-        if (rem === 0) queue.push(next);
-      }
-    }
-    if (visited < indegree.size) {
+    if (hasCycleKahn(directed) || hasCycleKahn(dependencies)) {
       return { code: 3002, message: '裁定后的关系存在环，请先处理关系冲突' };
     }
   }

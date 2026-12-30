@@ -20,6 +20,8 @@ import com.xilitai.task.vo.AssignmentVO;
 import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.Test;
 import org.junit.jupiter.api.extension.ExtendWith;
+import org.junit.jupiter.params.ParameterizedTest;
+import org.junit.jupiter.params.provider.CsvSource;
 import org.mockito.Mock;
 import org.mockito.junit.jupiter.MockitoExtension;
 
@@ -336,6 +338,42 @@ class AdjudicationServiceTest {
 
         assertThat(ex.getCode()).isEqualTo(3002);
         assertThat(ex.getMessage()).contains("不能自环");
+    }
+
+    @ParameterizedTest
+    @CsvSource({"A,P1,P2", "M,P2,P1", "M,P3,R1"})
+    void 同向平行边和无向匹配不构成有向环(RelationType type, String from, String to) {
+        stubDocument();
+        when(adjudicationMapper.listSubmissions(1L)).thenReturn(List.of(
+                submission(201, "RELATION", CYCLE_V1),
+                submission(202, "RELATION", CYCLE_V2)));
+
+        // R1=S(P1,P2)、R2=S(P2,P3) 为一致项，仅调整分歧项 R3。
+        AdjudicationRoundVO result = service.decide(ADJUDICATOR, 1L,
+                decide(ItemType.RELATION, 2, new DecisionItem("R3", Decision.CREATE_NEW,
+                        null, null, null, type, from, to, null)));
+        assertThat(result.decidedCount()).isEqualTo(1);
+        assertThat(result.remainingCount()).isZero();
+    }
+
+    @Test
+    void 无向匹配仍拒绝自环和嵌套引用环() {
+        stubDocument();
+        when(adjudicationMapper.listSubmissions(1L)).thenReturn(List.of(
+                submission(201, "RELATION", CYCLE_V1),
+                submission(202, "RELATION", CYCLE_V2)));
+
+        DecisionItem self = new DecisionItem("R3", Decision.CREATE_NEW,
+                null, null, null, RelationType.M, "P1", "P1", null);
+        assertThat(decideError(decide(ItemType.RELATION, 2, self)).getCode()).isEqualTo(3002);
+        DecisionItem first = new DecisionItem("R1", Decision.CREATE_NEW,
+                null, null, null, RelationType.S, "R3", "P2", null);
+        DecisionItem third = new DecisionItem("R3", Decision.CREATE_NEW,
+                null, null, null, RelationType.M, "P3", "R1", null);
+        assertThat(decideError(decide(ItemType.RELATION, 2, first, third)).getCode()).isEqualTo(3002);
+        DecisionItem identity = new DecisionItem("R1", Decision.CREATE_NEW,
+                null, null, null, RelationType.I, null, null, null, List.of("P2", "R3"));
+        assertThat(decideError(decide(ItemType.RELATION, 2, identity, third)).getCode()).isEqualTo(3002);
     }
 
     @Test
