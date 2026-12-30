@@ -1,5 +1,7 @@
 # 标注后端黑盒与集成用例（UC-07～12）
 
+页面验收见 [UC-07～12 操作脚本](../e2e/annotation.md)。下表 B 和 BC 编号标识接口场景，不能按编号数量折算为团队 UC 数量。
+
 ## 复测环境
 
 在独立 MySQL 8 测试库依次导入 `backend/src/main/resources/db/schema.sql` 和 `seed.sql`，配置 `DB_URL`、`DB_USERNAME`、`DB_PASSWORD`。在 `backend/` 执行 `XILITAI_DB_IT=1 mvn -B test`，与 CI 一致。B 的两组数据库测试也支持通过 `ANNOTATION_DB_TEST=true` 单独启用。用例在测试事务中新建数据并回滚。未设置开关时运行无库测试，包含 Spring 上下文与 Mapper 装配自检。
@@ -40,8 +42,20 @@
 | --- | --- | --- |
 | BC-01 | 甲乙各保存切分，丁通过 `GET /documents/{docId}/segmentation-candidates` 调用 `candidates(user, docId)` 与 `agreement(first, second)` | 只给责任裁定者返回切分和个人版本。按完全相同区间数除以较大片段数计算百分比，保留两位小数，80% 不自动决定发布 |
 | BC-02 | 丁通过 `POST /documents/{docId}/segmentation` 提交 `expectedVersions`（候选中的标注员 ID 到草稿版本映射）与人工确认的完整切分 `segments`，服务层调用 `publish(user, docId, expected, chosen)` | 过期版本拒绝。成功时写 res_segment_version 与 res_segment，返回主键，所有人的版本各递增一次。对齐范围保留原标注，变化范围重新标注，禁止继续改切分 |
-| BC-03 | 甲乙重新读取工作台并提交命题。C 读取 v_annotation_submission | 两份有效快照，round_type=PROPOSITION，uniformTextVersion 为统一切分主键的十进制字符串。未提交草稿与已撤回记录不可见 |
-| BC-04 | C 写入同文书 round=1、is_final=1 的 res_prop_set_version 和完整 res_proposition，再调用 `openRelations(user, docId, frozenVersion)` | 要求所有有效分配已提交，冻结版本、指南、编号和切分一致。个人草稿改为关系轮，按冻结结果生成相同的 fp_ 加 prop_id 稳定引用与 P 加 seq_no 展示编号。原命题轮提交保留并转 ADJUDICATED |
+| BC-03 | 甲乙重新读取工作台并提交命题。核对 v_annotation_submission 与 C 的比对结果 | 两份有效快照，round_type=PROPOSITION，uniformTextVersion 为统一切分主键的十进制字符串。未提交草稿与已撤回记录不可见 |
+| BC-04 | 丁在命题轮收齐且区间完整、分歧处理完毕后，无请求体调用 `POST /documents/{docId}/proposition-freeze`。C 写入第一轮定稿集并在同一事务内调用 `openRelations` | 要求所有有效分配已提交，冻结版本、指南、编号和切分一致。个人草稿改为关系轮，按冻结结果生成相同的 fp_ 加 prop_id 稳定引用与 P 加 seq_no 展示编号。原命题轮提交保留并转 ADJUDICATED |
 | BC-05 | 甲乙重新打开工作台，分别保存关系并提交 | 视图保留两轮共四份有效快照，待裁定清单仅剩关系轮。C 按任务、文书、轮次和状态筛选 |
 
-`AnnotationSubmissionDatabaseTest` 的发布准备已通过真实 HTTP 入口 `GET /documents/review`、`GET /documents/{docId}/segmentation-candidates`、`POST /documents/{docId}/segmentation` 完成；`twoOwnersSubmitBothRoundsUsingFrozenIdentifiers` 仍用数据库夹具提供 C 的第一轮冻结结果并直接调用 `openRelations`。真实裁定页面、C 的比对与定稿服务仍需在 M3 结对联调。
+### 交接证据
+
+- `AnnotationSubmissionDatabaseTest.publicationKeepsOnlyUnchangedRangesEvenWhenBothTextsAreIdentical` 验证同文重复时按区间重绑。重复发布返回 409/4002，库中只有一条切分版本。
+- `AnnotationSubmissionDatabaseTest.httpPropositionFreezeRebindsBothDraftsAndRejectsStaleWithdrawal` 经 MockMvc 和 MySQL 验证两份草稿均绑定定稿表主键、仅有一次换轮审计、尚未写入最终快照。换轮前的旧版本撤回返回 409/3001，使用当前版本撤回上一轮提交返回 404/9003。
+- `twoOwnersSubmitBothRoundsUsingFrozenIdentifiers` 保留手工构造 C 定稿集的服务层用例，单独定位 B 侧换轮、两轮提交和队列问题。完整裁定与冻结链路见 `AdjudicationFreezeDatabaseTest`。
+
+### 并发与失败回滚复现
+
+仅在独立的可丢弃测试库执行。以下请求使用真实 HTTP 和两个连接，观察端须在请求事务结束后重新查询，避免测试外层事务掩盖失败。
+
+1. **B-03 / B-16**　同一账号用两个客户端同时发送完全相同的首次切分 PUT。再准备统一切分和完整命题，按同样方式并发提交，再用成功返回的版本和 submissionId 并发撤回。每组恰好一次成功，另一次 409/3001，currentVersion 与成功响应一致。提交表仅一份记录，撤回后视图无该条记录。
+2. **B-16**　在提交前记录 draft_status、version、提交表和视图行数、提交审计数。仅在该测试库为 res_audit_log 临时设置拒绝 INSERT 的触发器，发起一次合法提交。确认日志命中预设异常且各项数值不变。移除触发器后，用原版本重试应成功。
+3. **B-19**　先在另一连接确认目标分配行可执行 `SELECT ... FOR UPDATE NOWAIT` 并释放锁。测试库临时延迟 res_annotation_submission 的 INSERT，确认进入延迟阶段后再次检查同一分配行，应收到 MySQL 3572。写事务结束后应能再次取得锁。撤销分配后，原账号再次读取工作台返回 403/1002。结束后移除临时触发器并回收测试库。

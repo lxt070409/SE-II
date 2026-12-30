@@ -38,8 +38,8 @@ public final class AdjudicationRequests {
      * @param mergedText     MERGE 时必填，合并后的命题文本
      * @param labelCode      命题的要素类型编码（含 GM 子类型）
      * @param relationType   关系轮必填（CREATE_NEW）
-     * @param subjectKey     关系轮必填（CREATE_NEW），起点命题键
-     * @param objectKey      关系轮必填（CREATE_NEW），终点命题键
+     * @param subjectKey     新建二元关系的第一个端点键（S/A/J 的起点）
+     * @param objectKey      新建二元关系的第二个端点键（S/A/J 的终点）
      * @param memberKeys     I 类关系成员键（至少两个、互不重复）；仅 I 类关系使用
      * @param comment        备注；EXCLUDE 时必填剔除原因
      */
@@ -77,7 +77,7 @@ public final class AdjudicationRequests {
         EXCLUDE
     }
 
-    /** 关系类型，对应指南 v1.2：S/A/J/M 为有向关系，I 为无向同一关系。 */
+    /** S/A/J 有向，M 为无向二元匹配，I 为无向同一集合。 */
     public enum RelationType {
         S,
         A,

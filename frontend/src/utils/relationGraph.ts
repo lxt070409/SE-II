@@ -87,7 +87,7 @@ function extractEndpoints(raw: unknown): { refs: AnnotationRef[]; isIdentity: bo
   return { refs: [rel.fromRef, rel.toRef], isIdentity: false };
 }
 
-function hasCycleKahn(edges: Map<string, Set<string>>): boolean {
+export function hasCycleKahn(edges: Map<string, Set<string>>): boolean {
   const indegree = new Map<string, number>();
   for (const [source, targets] of edges.entries()) {
     if (!indegree.has(source)) indegree.set(source, 0);

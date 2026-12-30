@@ -328,16 +328,19 @@ public class AdjudicationService {
 
     // ------------------------------------------------------------------ 成环检测
 
+    private record Edge(String type, String from, String to, List<String> members) {}
+
     /**
      * 按裁定后的关系图（已落库结论 + 本次结论 + 无分歧条目）检测有向环。
      */
     private void assertNoCycle(List<Plan> plans, List<DecisionRow> existing,
                                Map<String, ComparisonAligner.Item> itemByKey) {
-        Map<String, String[]> effective = new HashMap<>();
+        Map<String, Edge> effective = new HashMap<>();
         for (DecisionRow row : existing) {
             if (itemByKey.containsKey(row.itemKey()) && !"EXCLUDE".equals(row.decision())) {
                 effective.put(row.itemKey(),
-                        new String[]{row.relationType(), row.subjectKey(), row.objectKey()});
+                        new Edge(row.relationType(), row.subjectKey(), row.objectKey(),
+                                RelationMembers.fromJson(row.memberKeys())));
             }
         }
         for (Map.Entry<String, ComparisonAligner.Item> entry : itemByKey.entrySet()) {
@@ -348,7 +351,7 @@ public class AdjudicationService {
             for (ComparisonAligner.Form form : item.forms()) {
                 if (form.present()) {
                     effective.put(entry.getKey(),
-                            new String[]{form.relationType(), form.subjectKey(), form.objectKey()});
+                            new Edge(form.relationType(), form.subjectKey(), form.objectKey(), form.memberKeys()));
                     break;
                 }
             }
@@ -358,23 +361,36 @@ public class AdjudicationService {
                 effective.remove(plan.itemKey());
             } else {
                 effective.put(plan.itemKey(),
-                        new String[]{plan.relationType(), plan.subjectKey(), plan.objectKey()});
+                        new Edge(plan.relationType(), plan.subjectKey(), plan.objectKey(), plan.memberKeys()));
             }
         }
 
-        Map<String, Set<String>> edges = new HashMap<>();
-        Map<String, Integer> indegree = new HashMap<>();
-        for (String[] value : effective.values()) {
-            String type = value[0];
-            String from = value[1];
-            String to = value[2];
-            if (type == null || from == null || to == null || "I".equalsIgnoreCase(type)) {
-                continue;
+        // M/I 没有论证方向，但仍可能嵌套引用其他关系。两种环必须分图检查。
+        Map<String, Set<String>> directed = new HashMap<>();
+        Map<String, Set<String>> dependencies = new HashMap<>();
+        effective.forEach((key, edge) -> {
+            if ("I".equalsIgnoreCase(edge.type())) {
+                if (edge.members() != null) {
+                    dependencies.put(key, new HashSet<>(edge.members()));
+                }
+            } else if (edge.type() != null && edge.from() != null && edge.to() != null) {
+                dependencies.put(key, new HashSet<>(List.of(edge.from(), edge.to())));
+                if (!"M".equalsIgnoreCase(edge.type())) {
+                    directed.computeIfAbsent(edge.from(), k -> new HashSet<>()).add(edge.to());
+                }
             }
-            edges.computeIfAbsent(from, k -> new HashSet<>()).add(to);
+        });
+        checkAcyclic(directed);
+        checkAcyclic(dependencies);
+    }
+
+    private static void checkAcyclic(Map<String, Set<String>> edges) {
+        // 从去重后的邻接表计算入度，保证同向 S/A 平行边只增减一次。
+        Map<String, Integer> indegree = new HashMap<>();
+        edges.forEach((from, targets) -> {
             indegree.putIfAbsent(from, 0);
-            indegree.merge(to, 1, Integer::sum);
-        }
+            targets.forEach(to -> indegree.merge(to, 1, Integer::sum));
+        });
         Deque<String> queue = new ArrayDeque<>();
         for (Map.Entry<String, Integer> entry : indegree.entrySet()) {
             if (entry.getValue() == 0) {

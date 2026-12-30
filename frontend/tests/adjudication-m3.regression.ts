@@ -2051,3 +2051,50 @@ test('M3-PR56-语义修正与验收行为保持：冻结省略 createStandardAns
   assert.equal(store.freezeInfo?.relationCount, 0);
   assert.equal(store.freezeInfo?.taskStatus, 'FROZEN');
 });
+
+test('UC-15：同向平行边与反序 M 可裁定，反向边、M 自环和嵌套循环均拦截', async () => {
+  // 102 已有 J(P2,P3) 和 S(R2,P5)。用同一组输入分别验证页面规则和独立 MSW 接口。
+  const { items } = await compareDocument(102, { round: 2, includeUnchanged: true });
+  const keys = new Set(['P1', 'P2', 'P3', 'P4', 'P5']);
+  const { A, M } = AdjudicationDecisionItem.relationType;
+  const check = async (
+    relationType: AdjudicationDecisionItem.relationType,
+    subjectKey: string,
+    objectKey: string,
+    expected: 3002 | null,
+  ) => {
+    const decisions = [{
+      itemKey: 'R2', decision: AdjudicationDecisionItem.decision.CREATE_NEW,
+      relationType, subjectKey, objectKey,
+    }];
+    const itemType = AdjudicationRequest.itemType.RELATION;
+    assert.equal(validateAdjudicationDecisions(itemType, decisions, items, {}, keys)?.code ?? null, expected);
+    const save = () => submitAdjudication(102, { itemType, expectedRound: 2, decisions });
+    if (expected === null) {
+      assert.equal((await save()).remainingCount, 0);
+    } else {
+      await assert.rejects(save, (e: unknown) => e instanceof ApiError && e.status === 400 && e.code === expected);
+    }
+  };
+
+  await check(A, 'P2', 'P3', null);
+  await check(M, 'P3', 'P2', null);
+  await check(A, 'P3', 'P2', 3002);
+  await check(M, 'P2', 'P2', 3002);
+  await check(M, 'R3', 'P5', 3002);
+  await check(M, 'P4', 'R1', null);
+
+  // R3 已引用 R2，同一集合也不能反过来包含 R3。
+  const itemType = AdjudicationRequest.itemType.RELATION;
+  const decisions = [{
+    itemKey: 'R2',
+    decision: AdjudicationDecisionItem.decision.CREATE_NEW,
+    relationType: AdjudicationDecisionItem.relationType.I,
+    memberKeys: ['R3', 'P5'],
+  }];
+  assert.equal(validateAdjudicationDecisions(itemType, decisions, items, {}, keys)?.code, 3002);
+  await assert.rejects(
+    () => submitAdjudication(102, { itemType, expectedRound: 2, decisions }),
+    (e: unknown) => e instanceof ApiError && e.status === 400 && e.code === 3002,
+  );
+});
