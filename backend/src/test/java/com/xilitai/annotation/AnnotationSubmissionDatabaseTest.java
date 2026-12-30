@@ -74,13 +74,17 @@ class AnnotationSubmissionDatabaseTest extends AnnotationDatabaseFixture {
         return body;
     }
 
-    private long prepare() throws Exception {
+    private void saveBothDrafts(String propositions) throws Exception {
         for (long owner : List.of(2L, 6L)) {
             mvc.perform(put(path + "/segments").header("Authorization", token(owner))
                     .contentType("application/json").content(CUTS)).andExpect(status().isOk());
             mvc.perform(put(path + "/propositions").header("Authorization", token(owner))
-                    .contentType("application/json").content(PROPS)).andExpect(status().isOk());
+                    .contentType("application/json").content(propositions)).andExpect(status().isOk());
         }
+    }
+
+    private long prepare() throws Exception {
+        saveBothDrafts(PROPS);
         JsonNode review = reviewHttp();
         assertThat(review.get("items")).hasSize(1);
         assertThat(review.at("/items/0/docId").asLong()).isEqualTo(doc);
@@ -190,6 +194,77 @@ class AnnotationSubmissionDatabaseTest extends AnnotationDatabaseFixture {
         read(workbench, 2).andExpect(jsonPath("$.data.readOnly").value(true));
         submit(2, 3, "PROPOSITION").andExpect(status().isConflict()).andExpect(jsonPath("$.code").value(4002));
         save("segments", CUTS).andExpect(status().isConflict()).andExpect(jsonPath("$.code").value(4002));
+    }
+
+    @Test
+    void publicationKeepsOnlyUnchangedRangesEvenWhenBothTextsAreIdentical() throws Exception {
+        db.update("UPDATE res_document SET text_snapshot=? WHERE doc_id=?", "序甲。甲。", doc);
+        saveBothDrafts(PROPS.replace("乙。", "甲。"));
+        var cuts = candidatesHttp();
+        var split = json.readTree("""
+                [{"id":"left","charStart":1,"charEnd":2},
+                 {"id":"middle","charStart":2,"charEnd":3},
+                 {"id":"right","charStart":3,"charEnd":5}]
+                """);
+        var body = publishBody(cuts, split, null);
+        result(publishHttp(body));
+        for (long owner : List.of(2L, 6L)) {
+            var after = result(read(workbench, owner));
+            assertThat(after.path("version").asInt()).isEqualTo(3);
+            assertThat(after.path("propositions")).hasSize(1);
+            assertThat(after.at("/propositions/0/id").asText()).isEqualTo("q");
+            String right = after.at("/segments/2/id").asText();
+            assertThat(right).startsWith("u_");
+            assertThat(after.at("/propositions/0/segmentId").asText()).isEqualTo(right);
+        }
+        publishHttp(body).andExpect(status().isConflict()).andExpect(jsonPath("$.code").value(4002));
+        assertThat(db.queryForObject("SELECT COUNT(*) FROM res_segment_version WHERE doc_id=?", Integer.class, doc))
+                .isOne();
+    }
+
+    @Test
+    void httpPropositionFreezeRebindsBothDraftsAndRejectsStaleWithdrawal() throws Exception {
+        long publication = prepare();
+        long firstId = result(submit(2, 3, "PROPOSITION")).at("/submission/submissionId").asLong();
+        result(submit(6, 3, "PROPOSITION"));
+        var before = snapshot(firstId);
+        var frozen = result(mvc.perform(post(path + "/proposition-freeze").header("Authorization", reviewerToken())));
+        long version = frozen.get("propSetVersionId").asLong();
+        var ids = db.queryForList("""
+                SELECT prop_id FROM res_proposition WHERE prop_set_version_id=? ORDER BY seq_no
+                """, Long.class, version);
+        assertThat(ids).hasSize(2);
+        for (long owner : List.of(2L, 6L)) {
+            var after = result(read(workbench, owner));
+            assertThat(after.path("round").asText()).isEqualTo("RELATION");
+            assertThat(after.path("uniformTextVersion").asText()).isEqualTo(Long.toString(publication));
+            assertThat(after.path("version").asInt()).isEqualTo(5);
+            assertThat(after.get("relationsEditable").asBoolean()).isTrue();
+            assertThat(after.get("activeSubmissionId").isNull()).isTrue();
+            assertThat(after.get("relations")).isEmpty();
+            assertThat(after.get("propositions")).hasSize(ids.size());
+            for (int i = 0; i < ids.size(); i++) {
+                var prop = after.path("propositions").get(i);
+                assertThat(prop.path("id").asText()).isEqualTo("fp_" + ids.get(i));
+                assertThat(prop.path("code").asText()).isEqualTo("P" + (i + 1));
+                assertThat(prop.path("segmentId")).isEqualTo(after.path("segments").get(i).get("id"));
+            }
+        }
+        assertThat(db.queryForList("""
+                SELECT status FROM v_annotation_submission WHERE doc_id=? AND round_type='PROPOSITION'
+                """, String.class, doc)).containsExactly("ADJUDICATED", "ADJUDICATED");
+        assertThat(db.queryForObject("""
+                SELECT COUNT(*) FROM res_audit_log WHERE action='ANNOTATION_OPEN_RELATION'
+                AND target_type='PROP_SET_VERSION' AND target_id=? AND actor_id=3
+                """, Integer.class, Long.toString(version))).isOne();
+        assertThat(db.queryForObject("SELECT COUNT(*) FROM res_freeze_snapshot WHERE doc_id=?", Integer.class, doc))
+                .isZero();
+        assertThat(queue(3, "", 1).get("total").asInt()).isZero();
+        withdraw(2, 4, firstId).andExpect(status().isConflict()).andExpect(jsonPath("$.code").value(3001))
+                .andExpect(jsonPath("$.data.currentVersion").value(5));
+        withdraw(2, 5, firstId).andExpect(status().isNotFound()).andExpect(jsonPath("$.code").value(9003));
+        assertThat(snapshot(firstId)).isEqualTo(before);
+        read(workbench, 2).andExpect(jsonPath("$.data.version").value(5));
     }
 
     @Test
