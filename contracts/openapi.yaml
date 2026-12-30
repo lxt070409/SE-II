@@ -2989,10 +2989,6 @@ components:
         code: {type: integer, format: int32, example: 0}
         message: {type: string, example: 成功}
         data: {nullable: true, description: 业务数据}
-    ObjectBody:
-      type: object
-      additionalProperties: true
-      description: M0 占位请求体，M1 由域 owner 替换为具体 schema
     LoginRequest:
       type: object
       required: [loginName, password]

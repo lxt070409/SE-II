@@ -76,7 +76,7 @@ export function resolveTrustedExportDownloadUrl(fileUrl: string): string {
     throw new ApiError(9002, '下载地址格式非法，已阻止下载', 400);
   }
   if (target.origin !== base.origin || target.username || target.password || !/^https?:$/.test(target.protocol)) {
-    throw new ApiError(4002, '下载地址不在可信 API 来源范围内，已阻止携带凭证下载', 400);
+    throw new ApiError(9002, '下载地址不在可信 API 来源范围内，已阻止携带凭证下载', 400);
   }
   const prefix = base.pathname.replace(/\/+$/, '');
   if (prefix && target.pathname.startsWith(prefix + prefix + '/')) {

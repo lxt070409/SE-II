@@ -301,7 +301,7 @@ test('导出 API：未登录 401、非管理员 403、未定稿文书 4002、超
   setAdminSession();
   await assert.rejects(
     createExport(9203, { formats: ['JSON'] }),
-    (err: unknown) => err instanceof ApiError && err.status === 400 && err.code === 4002 && err.message === '文书尚未定稿冻结，不能导出',
+    (err: unknown) => err instanceof ApiError && err.status === 409 && err.code === 4002 && err.message === '文书尚未定稿冻结，不能导出',
   );
   await assert.rejects(
     createExport(9201, { formats: [] }),
@@ -634,7 +634,7 @@ test('导出批量与统计报表 API/store：范围字段、历史报表编号�
   assert.match(done.fileUrl ?? '', /\/api\/v1\/exports\/9301\/file$/);
   await assert.rejects(
     createExportBatch({ scope: 'TASK', taskId: 9102, formats: ['JSON'] }),
-    (err: unknown) => err instanceof ApiError && err.status === 400 && err.code === 4002,
+    (err: unknown) => err instanceof ApiError && err.status === 409 && err.code === 4002,
   );
   await assert.rejects(
     createExportBatch({ scope: 'STAT', formats: ['SVG'] }),
@@ -773,7 +773,7 @@ test('单篇文书冻结即可导出：ACTIVE 任务下已冻结文书可导出�
 
   await assert.rejects(
     getExportScopeSummary({ docId: 9203 }),
-    (err: unknown) => err instanceof ApiError && err.status === 400 && err.code === 4002,
+    (err: unknown) => err instanceof ApiError && err.status === 409 && err.code === 4002,
   );
 
   const created = await createExport(9204, { formats: ['JSON'] });
@@ -793,6 +793,6 @@ test('单篇文书冻结即可导出：ACTIVE 任务下已冻结文书可导出�
 
   await assert.rejects(
     createExportBatch({ scope: 'TASK', taskId: 9102, formats: ['JSON'] }),
-    (err: unknown) => err instanceof ApiError && err.status === 400 && err.code === 4002,
+    (err: unknown) => err instanceof ApiError && err.status === 409 && err.code === 4002,
   );
 });
