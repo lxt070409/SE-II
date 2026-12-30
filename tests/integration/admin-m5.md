@@ -49,7 +49,7 @@ python tests/contract/check_db_it_executed.py
 | A→D 认证 | 管理端 Controller 均调用 `securityService.requireRole(context, "ADMIN")`；任务发布后标注员以 `ANNOTATOR` 激活角色调用 `task.claimDocument` | `AdminRoleConvergenceTest`、`MockTokenActiveRoleChainTest`、`AdminTaskFlowIT` |
 | A→B 标注 | 发布后 `res_task.status=ACTIVE`、文书 `CONFIRMED`、分配为 `ACTIVE`；B 域工作台通过 `AssignmentService#requireAnnotationDocument` 校验 taskId/assignmentId | `AssignmentServiceTest` 全部 `requireAnnotationDocument`/`requireActiveAssignment` 用例；B 域 `AnnotationWorkspaceDatabaseTest` 等真库测试 |
 | C→A 冻结 | C 域 `adjudication.freeze` 调用 `TaskService#syncFrozenStatusByDocument(docId)`，同一事务写快照后任务全文书定稿则 `ACTIVE→FROZEN`，已 FROZEN 幂等 | `TaskFreezeLinkageIT`（真库门控）、`TaskServiceTest` 联动单测 |
-| A→C 导出/统计 | A 管理端 `/admin/exports`、`/admin/statistics` 消费 C 的 `export.*`、`quality.stats`、`quality.listReports`，按单篇文书冻结状态判定可导出 | 契约校验 + `frontend/tests/admin-m4.regression.ts`/`export-m4.regression.ts`/`quality-m4.regression.ts`（前端 112 项回归的一部分） |
+| A→C 导出/统计 | A 管理端 `/admin/exports`、`/admin/statistics` 消费 C 的 `export.*`、`quality.stats`、`quality.listReports`，按单篇文书冻结状态判定可导出 | 契约校验 + `frontend/tests/admin-m4.regression.ts`/`export-m4.regression.ts`/`quality-m4.regression.ts`（前端 113 项回归的一部分） |
 
 ## CI 执行与本地限制
 

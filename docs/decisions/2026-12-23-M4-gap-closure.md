@@ -9,7 +9,7 @@ M4 阶段验收（见 `2026-12-22-M4-acceptance.md`）确认导出与质量统�
 ### 1. 导出范围与批量导出（C 域，UC-17）
 
 - 契约新增 5 个端点，C 域端点由 8 个增至 13 个，总契约 53 paths/67 operations → 58 paths/72 operations/72 unique operationIds/732 refs，错误码仍为 52 个：
-  - `export.createBatch`（`POST /exports/batch`）：`scope=TASK` 时按 `taskId` 导出任务下全部已冻结文书并打包 ZIP；`scope=STAT` 时导出质量统计报表，仅接受 `XLSX/JSON/ZIP`；支持 `taskId/from/to/dimension/annotatorId` 或 `reportId`。同步完成返回 `DONE`，超过阈值（默认 50 份）返回 `PENDING` 后轮询 `export.get`。无冻结文书返回 400/4002。
+  - `export.createBatch`（`POST /exports/batch`）：`scope=TASK` 时按 `taskId` 导出任务下全部已冻结文书并打包 ZIP；`scope=STAT` 时导出质量统计报表，仅接受 `XLSX/JSON/ZIP`；支持 `taskId/from/to/dimension/annotatorId` 或 `reportId`。同步完成返回 `DONE`，超过阈值（默认 50 份）返回 `PENDING` 后轮询 `export.get`。无冻结文书返回 409/4002。
   - `export.scopeSummary`（`GET /exports/scope-summary`）：按 `docId` 或 `taskId`（可带 `from/to`）返回文书数、命题数、关系数、总计数与指南版本；`docId` 与 `taskId` 必须且只能提供一个，否则 400/9002。
   - `export.downloadPart`（`GET /exports/{exportId}/parts/{partNo}`）：下载批量导出超过 500MB 时的分片，需 Bearer 鉴权；调用方按 `export.get` 返回的 `parts[].fileUrl` 或 `partNo` 下载。
   - `quality.listReports`（`GET /quality/reports`）：分页查询已归档的只读历史统计报表，按生成时点倒序，筛选条件与 `quality.stats` 一致。

@@ -5,7 +5,7 @@ import org.springframework.http.HttpStatus;
 /**
  * 全局错误码。
  * 分段：10xx 认证 / 20xx 任务与资源 / 30xx 标注 / 40xx 裁定 / 50xx 教学 / 90xx 通用。
- * 具体业务码在 M1 契约评审时冻结；此处先给 M0 所需最小集合。
+ * 当前为已落地的完整错误码集合（52 个），与 contracts/openapi.yaml 及前端文案表保持一致。
  */
 public enum ErrorCode {
 
@@ -51,7 +51,7 @@ public enum ErrorCode {
     ANNOTATION_SUBMISSION_INVALID(3004, HttpStatus.BAD_REQUEST, "提交校验未通过"),
     ANNOTATION_UNAVAILABLE(3005, HttpStatus.NOT_IMPLEMENTED, "标注域业务服务尚未开放"),
 
-    // 40xx 裁定（C 域占位）
+    // 40xx 裁定（C 域）
     ADJUDICATION_NOT_FOUND(4001, HttpStatus.NOT_FOUND, "裁定不存在"),
     ADJUDICATION_STATUS_INVALID(4002, HttpStatus.CONFLICT, "裁定状态不允许该操作"),
 

@@ -4,7 +4,7 @@
 > 依据：设计说明书 v1.5 第 7.3~7.8 节、3.3.5 提交与裁定表结构、契约 `contracts/openapi.yaml`
 > 覆盖用例：UC-13 比对、UC-14 命题裁定、UC-15 关系裁定、UC-16 冻结、UC-17 导出、UC-18 质量统计
 > 方法：等价类 / 边界值 / 判定表
-> 所有地址以 `/api/v1` 为前缀；错误码见 `ErrorCode.java`（40xx 裁定域为 M3 待补，本表标注「占位/待定」处需 C 落地时确认）
+ > 所有地址以 `/api/v1` 为前缀；错误码见 `ErrorCode.java`（40xx 裁定域已落地：4001 裁定不存在、4002 裁定状态不允许该操作，后者的 HTTP 状态为 409）
 
 ---
 
@@ -63,9 +63,9 @@
 | DC-02 SELECT_VERSION 缺 sourceVersionId（等价类） | decision=SELECT_VERSION 但 sourceVersionId 为空 | 400 `9002`（参数校验） | 同上 |
 | DC-03 CREATE_NEW 正常 | decision=CREATE_NEW + labelCode | 200，写标签，原文范围不变 | 同上 |
 | DC-04 MERGE 正常 | decision=MERGE + mergedText，多命题合并 | 200，重编号，关系端点重映射，`allDecided` 视剩余 | 同上 |
-| DC-05 MERGE 导致悬空/自环（边界） | MERGE 后关系引用不存在的命题序号 | 整体回滚，返回「合并会导致关系冲突」（3004 或 40xx 占位） | 同上 |
+| DC-05 MERGE 导致悬空/自环（边界） | MERGE 后关系引用不存在的命题序号 | 命题轮合并本身不校验关系引用；进入关系轮或冻结时由关系裁定/冻结校验拦截，返回 400/3004（无效端点）或 409/4002（冻结前置条件不满足，列出悬空关系） | 同上 |
 | DC-06 EXCLUDE 正常 | decision=EXCLUDE + comment | 200，剔除，无悬空关系 | 同上 |
-| DC-07 EXCLUDE 后悬空（边界） | 剔除被关系引用的命题 | 400（3004/40xx 占位）「存在悬空关系」 | 同上 |
+| DC-07 EXCLUDE 后悬空（边界） | 剔除被关系引用的命题 | 命题轮剔除本身不校验关系引用；关系裁定阶段引用不存在命题返回 400/3004，冻结阶段仍存在悬空关系由冻结校验拦截为 409/4002 并列出悬空关系 | 同上 |
 | DC-08 expectedRound 乐观锁 | expectedRound ≠ 当前轮次 | 409 `Conflict` | 同上 |
 | DC-09 decisions 越界（边界） | decisions 空数组 / 超 200 条 | 400 `9002`（minItems=1，maxItems=200） | 参数校验 |
 | DC-10 越权 | 非裁定责任人 | 403 | 集成 |
@@ -104,7 +104,7 @@
 ## UC-16 冻结定稿（`adjudication.freeze`，POST /documents/{docId}/freeze）
 
 ### 需求口径（7.6）
-不可逆提交：校验所有条目已裁定 → 二次确认 → 单事务写 `res_freeze_snapshot`、两轮命题集置 `is_final=1`、写审计。此后任何写接口返回 4002。
+不可逆提交：校验所有条目已裁定 → 二次确认 → 单事务写 `res_freeze_snapshot`、两轮命题集置 `is_final=1`、写审计。此后任何写接口返回 409/4002。
 
 ### 判定表：定稿前置条件（表 7-4）
 
@@ -121,12 +121,12 @@
 |---|---|---|---|
 | FZ-01 正常冻结 | 四前置条件均满足，二次确认 | 200，`FreezeVO`：freezeId、snapshotHash、propositionCount、relationCount、frozenAt、taskStatus=FROZEN | `AdjudicationServiceTest` + 集成 |
 | FZ-02 完全一致跳过人工裁定 | 各版本完全一致 | 按 REQ-ADJ-32 跳过人工裁定生成最终版，直接冻结 | 同上 |
-| FZ-03 未裁定条目存在（等价类） | 有分歧条目未裁定 | 409/400，列出未裁定条目，不写快照 | 同上 |
+| FZ-03 未裁定条目存在（等价类） | 有分歧条目未裁定 | 409/4002，列出未裁定条目，不写快照 | 同上 |
 | FZ-04 关系轮未提交（边界） | 命题轮已交、关系轮未交 | 提示「关系轮未提交」，不冻结 | 同上 |
 | FZ-05 悬空关系（边界） | 关系端点不在最终命题集 | 列出悬空关系，不冻结 | 同上 |
 | FZ-06 指南版本缺失（边界） | guide_version 为空 | 提示补全，不冻结 | 同上 |
 | FZ-07 重复冻结（边界） | 已冻结文书再次 freeze | 409 `4002`（裁定状态不允许该操作） | 同上 |
-| FZ-08 冻结后写操作（判定） | 冻结后任意写接口 | 400 `4002`，数据不可变 | 集成 |
+| FZ-08 冻结后写操作（判定） | 冻结后任意写接口 | 409 `4002`，数据不可变 | 集成 |
 | FZ-09 冻结范围（判定） | 冻结后调整布局坐标 | 允许（坐标是展示属性，不冻结） | 集成 |
 | FZ-10 冻结生成标准答案（判定） | createStandardAnswer=true | 兼容字段仅记审计，不生成教学样例；教学样例由教师通过 `teach.createSampleFromFreeze` 只读派生（PR #60 口径） | 集成（A+D 交接） |
 
@@ -153,7 +153,7 @@
 |---|---|---|---|
 | EX-01 单文书单格式 | formats=[JSON]，scope=DOCUMENT，已冻结文书 | 200，`ExportTaskVO` status=DONE（阈值内同步完成） | `ExportServiceTest` + 集成 |
 | EX-02 多选格式（边界） | formats=[JSON, XLSX, SVG, PNG, JPG, ZIP] 六种全选 | 200，formats 6 项，以 zip 产物返回 | 同上 |
-| EX-03 未冻结文书导出（等价类） | 进行中文书导出 | 400 `4002`（只允许冻结版本） | 同上 |
+| EX-03 未冻结文书导出（等价类） | 进行中文书导出 | 409 `4002`（只允许冻结版本） | 同上 |
 | EX-04 格式空/非法（边界） | formats=[] 或含非法枚举 | 400 `9002`（minItems=1，枚举校验） | 参数校验 |
 | EX-05 命名规则（判定） | fileName 缺省 / 含路径分隔符 | 生成 `任务编号_文书编号_版本_时间`；非法字符拒绝，重名追加 `_01` | `ExportServiceTest` |
 | EX-06 查询导出记录 | export.get 传有效 exportId | 200，`ExportRecordVO` 含 scope/taskId/parts；DONE 时 fileUrl/fileSize/sha256 非空 | 集成 |
@@ -161,9 +161,9 @@
 | EX-08 状态流转（判定） | PENDING → RUNNING → DONE/FAILED | `export.get` 轮询返回状态；FAILED 时 failureReason 非空 | 集成 |
 | EX-09 未找到导出（边界） | exportId 不存在 | 404 `9003` | 集成 |
 | EX-10 导出范围计数 | GET /exports/scope-summary?docId= 或 taskId= | 200，返回文书数/命题数/关系数/合计/指南版本；同时给两个参数 400 `9002` | `ExportServiceTest` |
-| EX-11 任务批量导出 | POST /exports/batch，scope=TASK，taskId | 200，冻结文书打包；无冻结文书 400 `4002`；>50 份异步分片 | 同上 |
+| EX-11 任务批量导出 | POST /exports/batch，scope=TASK，taskId | 200，冻结文书打包；无冻结文书 409 `4002`；>50 份异步分片 | 同上 |
 | EX-12 统计报表导出 | POST /exports/batch，scope=STAT，reportId 或筛选条件 | 200，仅支持 XLSX/JSON/ZIP，否则 400 `9002`；不存在的 reportId 404 `9003` | 同上 |
-| EX-13 分片下载 | GET /exports/{id}/parts/{partNo} | DONE 前 400 `4002`；不存在 404 `9003`；多分片时主文件下载 400 `4002` | 同上 |
+| EX-13 分片下载 | GET /exports/{id}/parts/{partNo} | DONE 前 409 `4002`；不存在 404 `9003`；多分片时主文件下载 409 `4002` | 同上 |
 
 ---
 
@@ -203,7 +203,7 @@
 
 ---
 
-## 错误码对照（C 域 40xx 占位，落地时确认）
+## 错误码对照（C 域相关）
 
 | 码 | 含义 | 现状 |
 |---|---|---|
@@ -211,8 +211,8 @@
 | 3002 | 关系存在循环 | 已定义（UC-15 复用） |
 | 3003 | 切分范围无效 | 已定义 |
 | 3004 | 提交校验未通过 | 已定义（UC-15 端点无效复用） |
-| 4001 | 裁定不存在 | 已定义（占位） |
-| 4002 | 裁定状态不允许该操作 | 已定义（UC-16 冻结后写复用） |
+| 4001 | 裁定不存在 | 已定义（404） |
+| 4002 | 裁定状态不允许该操作 | 已定义（409，UC-16 冻结后写复用） |
 | 9002 | 导出/统计参数校验失败 | 已定义（统一使用） |
 | 9003 | 导出/统计资源不存在 | 已定义（统一使用） |
 

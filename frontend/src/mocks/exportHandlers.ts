@@ -431,7 +431,7 @@ export const exportHandlers = [
     if (docId !== null) {
       const doc = MOCK_DOCUMENTS.find((item) => item.docId === docId);
       if (!doc) return fail(2004, '文书不存在', 404);
-      if (!doc.frozen) return fail(4002, '文书尚未定稿冻结，不能导出', 400);
+      if (!doc.frozen) return fail(4002, '文书尚未定稿冻结，不能导出', 409);
       const task = MOCK_TASKS.find((item) => item.taskId === doc.taskId);
       return HttpResponse.json(
         ok({
@@ -473,7 +473,7 @@ export const exportHandlers = [
     if (!doc && !assignedTo('adjudicator', docId)) return fail(2004, '文书不存在', 404);
     const docFrozen = doc ? doc.frozen : isMockDocFrozen(docId);
     if (!docFrozen) {
-      return fail(4002, '文书尚未定稿冻结，不能导出', doc ? 400 : 409);
+      return fail(4002, '文书尚未定稿冻结，不能导出', 409);
     }
     const body = (await request.json()) as {
       formats?: unknown;
@@ -612,7 +612,7 @@ export const exportHandlers = [
     if (!task) return fail(2001, '任务不存在', 404);
     const docs = MOCK_DOCUMENTS.filter((doc) => doc.taskId === taskId && doc.frozen);
     if (docs.length === 0) {
-      return fail(4002, '该范围内没有已定稿冻结的文书，不能导出', 400);
+      return fail(4002, '该范围内没有已定稿冻结的文书，不能导出', 409);
     }
     const record = createRecord({
       docId: null,
@@ -663,8 +663,8 @@ export const exportHandlers = [
     if (guard) return guard;
     if (record?.expiresAt && Date.parse(record.expiresAt) <= Date.now()) return fail(4002, '导出已过期', 410);
     if (!record) return fail(9003, '请求的资源不存在', 404);
-    if (record.status !== 'DONE') return fail(4002, '导出文件尚未生成', 400);
-    if (record.parts.length > 1) return fail(4002, '多分片导出请下载具体分片', 400);
+    if (record.status !== 'DONE') return fail(4002, '导出文件尚未生成', 409);
+    if (record.parts.length > 1) return fail(4002, '多分片导出请下载具体分片', 409);
     const encoded = encodeURIComponent(record.fileName);
     return new HttpResponse(record.fileContent, {
       status: 200,
@@ -681,7 +681,7 @@ export const exportHandlers = [
     if (info.role !== 'ADMIN') return fail(1002, '无权限执行该操作', 403);
     const record = exportsById.get(Number(params.exportId));
     if (!record) return fail(9003, '请求的资源不存在', 404);
-    if (record.status !== 'DONE') return fail(4002, '导出文件尚未生成', 400);
+    if (record.status !== 'DONE') return fail(4002, '导出文件尚未生成', 409);
     const part = record.parts.find((item) => item.partNo === Number(params.partNo));
     if (!part) return fail(9003, '请求的资源不存在', 404);
     const encoded = encodeURIComponent(part.fileName);
