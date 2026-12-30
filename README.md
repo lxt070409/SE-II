@@ -28,7 +28,7 @@
 | 文件解析 | 独立 `parse` 模块：TXT / DOCX / PDF / 粘贴文本 | PDF 尽力提取，不完整时返回可读原文供管理员人工修正，不阻塞任务创建 |
 | 认证 | JWT Bearer（HS256，claims：`sub` / `roles` / `activeRole` / `iat` / `exp`）+ 可配置 mock token | 角色 `ADMIN` / `ANNOTATOR` / `ADJUDICATOR` / `TEACHER` / `STUDENT`；同一账号可兼任，授权按激活角色与任务/班级范围判断；`xilitai.auth.mock-token-enabled` 默认 `true`，接受 `Bearer mock.<loginName>.<activeRole>.<ts>`（M2 起携带本次进入角色；兼容旧两段式 `mock.<loginName>.<ts>`，此时按 `sys_user.user_type` 的主角色解析），生产部署应关闭 |
 | 契约 | `contracts/openapi.yaml` | 契约先行，唯一事实源（58 paths / 72 operations / 52 error codes，info.version 1.0.0）；前端客户端由 `npm run api:generate` 生成到 `frontend/src/api/generated/`（gitignored） |
-| 测试 | 当前：JUnit 5 后端测试（43 类 318 tests；未设 `XILITAI_DB_IT=1` 时本地执行 277 项，跳过 7 个门控真库测试类共 41 项；含上下文装配自检、鉴权双通道一致性与 mock 令牌激活角色链路用例）+ 门控 DB 侧集成测试 7 类 41 项（`SchemaConsistencyIT`、`AdjudicationPersistenceIT`、`AdjudicationFreezeDatabaseTest`、`AnnotationSubmissionDatabaseTest`、`AnnotationWorkspaceDatabaseTest`、`TaskFreezeLinkageIT`、`ResearchTeachingIsolationIT`，覆盖 `@EnabledIfEnvironmentVariable` 与 `@EnabledIf` 两种门控），需 `XILITAI_DB_IT=1`，CI 已开启并断言其确实执行 + 契约、SQL 与安全静态校验脚本（5 个）+ 前端类型检查与构建 + 前端域回归（`npm test`，112 项） | 回归跑器为 `frontend/scripts/run-tests.mjs`（esbuild 打包 + `node:test`）；Vitest、CDP 回归、黑盒 24 用例、单测 ≥70% 与原型 188 项交互基线为后续里程碑目标，当前尚未落地 |
+| 测试 | 当前：JUnit 5 后端测试（46 类 370 tests；未设 `XILITAI_DB_IT=1` 时本地执行 329 项，跳过 7 个门控真库测试类共 41 项；含上下文装配自检、鉴权双通道一致性与 mock 令牌激活角色链路用例；`-Pcoverage` 可生成 JaCoCo 报告，M5 全量后全后端行覆盖 78.0%、C 域行覆盖 91.2%）+ 门控 DB 侧集成测试 7 类 41 项（`SchemaConsistencyIT`、`AdjudicationPersistenceIT`、`AdjudicationFreezeDatabaseTest`、`AnnotationSubmissionDatabaseTest`、`AnnotationWorkspaceDatabaseTest`、`TaskFreezeLinkageIT`、`ResearchTeachingIsolationIT`，覆盖 `@EnabledIfEnvironmentVariable` 与 `@EnabledIf` 两种门控），需 `XILITAI_DB_IT=1`，CI 已开启并断言其确实执行 + 契约、SQL 与安全静态校验脚本（5 个）+ 前端类型检查与构建 + 前端域回归（`npm test`，112 项） | 回归跑器为 `frontend/scripts/run-tests.mjs`（esbuild 打包 + `node:test`）；Vitest、CDP 回归、黑盒 24 用例、单测 ≥70% 与原型 188 项交互基线为后续里程碑目标，当前尚未落地 |
 
 ## 仓库结构
 
@@ -83,7 +83,7 @@ SE-II/
 │  ├─ contract/                   [A] check_openapi.py / check_error_codes.py / check_mapper_sql.py / check_security.py / check_db_it_executed.py / annotation-m1-cases.md / adjudication-export-cases.md（已落地）
 │  ├─ unit/                       [各成员] 占位（.gitkeep）；当前后端单测位于 backend/src/test/
 │  ├─ integration/                [D 牵头] 占位（规划）
-│  └─ e2e/                        [D] 占位（规划：黑盒 24 用例 + CDP 188 项基线）
+│  └─ e2e/                        adjudication-export.md（C：UC-13～18 浏览器验收脚本，含本地复测记录）；其余黑盒 24 用例 + CDP 188 项基线规划中
 ├─ .github/workflows/ci.yml       [A] CI：安全基线与契约/SQL 静态校验 → 后端测试（含 mysql service 上的 DB 集成测试）→ 门控真库用例执行断言 → 前端生成客户端并构建 → 前端 npm test（112 项回归）
 ├─ .gitignore
 └─ README.md
@@ -168,8 +168,8 @@ npm run dev
 
 ## 测试与验收
 
-- 白盒：后端 JUnit 5 测试（`backend/src/test/`，43 个测试类 318 tests，覆盖认证/JWT、任务、解析、教学（含草稿发布与冻结文书派生）、标注校验、标注域真库闭环、任务冻结联动、科研/教学隔离与上下文装配）、`tests/contract/` 契约/错误码/SQL/安全静态校验与前端域回归（`frontend/tests/annotation-m1.regression.ts` 22 项 + `workbench-m2.regression.ts` 19 项 + `adjudication-m3.regression.ts` 21 项 + `admin-m4.regression.ts` 18 项 + `export-m4.regression.ts` 9 项 + `quality-m4.regression.ts` 5 项 + `teach-m4.regression.ts` 18 项，共 112 项，`npm test`）已落地；各成员本域单测覆盖 ≥70% 为 M5 验收目标。
-- 黑盒：按 UC 主流程与分支写等价类/边界/判定表用例，随 PR 提交，共 24 条（`tests/e2e/` 当前仅占位，随里程碑补齐）。
+- 白盒：后端 JUnit 5 测试（`backend/src/test/`，46 个测试类 370 tests，含门控真库 7 类 41 项；覆盖认证/JWT、任务、解析、教学（含草稿发布与冻结文书派生）、标注校验、标注域真库闭环、裁定→冻结→导出→质量统计闭环、任务冻结联动、科研/教学隔离与上下文装配）、`tests/contract/` 契约/错误码/SQL/安全静态校验与前端域回归（`frontend/tests/annotation-m1.regression.ts` 22 项 + `workbench-m2.regression.ts` 19 项 + `adjudication-m3.regression.ts` 21 项 + `admin-m4.regression.ts` 18 项 + `export-m4.regression.ts` 9 项 + `quality-m4.regression.ts` 5 项 + `teach-m4.regression.ts` 18 项，共 112 项，`npm test`）已落地；`cd backend && mvn -Pcoverage test`（设 `XILITAI_DB_IT=1` 连真库）生成 JaCoCo 报告，M5 全量后 C 域行覆盖 91.2%、分支 72.2%，全后端行覆盖 78.0%。
+- 黑盒：按 UC 主流程与分支写等价类/边界/判定表用例，随 PR 提交，共 24 条（`tests/contract/` 已落地 `annotation-m1-cases.md`、`adjudication-export-cases.md`；`tests/e2e/` 已落地 `adjudication-export.md`，其余验收脚本随 M5 补齐）。
 - 集成：B+C 标注→裁定交接、A+D 权限矩阵与科研/教学隔离、C+A 导出携带指南版本，结对脚本放 `tests/integration/`（当前仅占位，规划）。
 - 回归：D 维护 CDP 回归跑器（规划），按需求附录 C 反向索引逐 REQ 核对，M5 出验收报告与演示录屏。
 
