@@ -1,0 +1,2159 @@
+{
+  "runAt": "2026-12-31T08:35:31.230Z",
+  "baseUrl": "http://127.0.0.1:5173",
+  "apiUrl": "http://127.0.0.1:8080/api/v1",
+  "branch": "feat/a-m5-sprint",
+  "commit": "5f80d88",
+  "environment": {
+    "node": "v26.15.0",
+    "platform": "win32"
+  },
+  "cases": {
+    "A-01-01": {
+      "title": "UC-01 创建任务（正常/必填校验/基本信息可修改）",
+      "status": "PASS",
+      "checks": [
+        {
+          "at": "2026-12-31T08:35:31.830Z",
+          "name": "admin 真实登录成功且激活角色 ADMIN",
+          "pass": true,
+          "detail": "HTTP 200 / code 0 / activeRole ADMIN"
+        },
+        {
+          "at": "2026-12-31T08:35:33.184Z",
+          "name": "标题/案由留空时前端拦截，不创建任务",
+          "pass": true,
+          "detail": ""
+        },
+        {
+          "at": "2026-12-31T08:35:33.259Z",
+          "name": "向导提交创建任务返回 code=0 且状态 DRAFT、无任务号",
+          "pass": true,
+          "detail": "HTTP 200 / code 0 / status DRAFT / taskNo null"
+        },
+        {
+          "at": "2026-12-31T08:35:33.310Z",
+          "name": "创建后跳转任务详情并显示草稿",
+          "pass": true,
+          "detail": ""
+        },
+        {
+          "at": "2026-12-31T08:35:33.522Z",
+          "name": "草稿基本信息可修改保存",
+          "pass": true,
+          "detail": ""
+        },
+        {
+          "at": "2026-12-31T08:35:33.526Z",
+          "name": "读取基本信息持久化结果",
+          "pass": true,
+          "detail": "实际 HTTP 200 / code 0 / message 成功"
+        },
+        {
+          "at": "2026-12-31T08:35:33.526Z",
+          "name": "基本信息修改已持久化且仍为草稿无任务号",
+          "pass": true,
+          "detail": ""
+        },
+        {
+          "at": "2026-12-31T08:35:33.532Z",
+          "name": "结束早于开始返回 400/9002",
+          "pass": true,
+          "detail": "实际 400/9002"
+        },
+        {
+          "at": "2026-12-31T08:35:33.535Z",
+          "name": "标题为空白返回参数错误 400",
+          "pass": true,
+          "detail": "实际 400/9002"
+        }
+      ]
+    },
+    "A-01-02": {
+      "title": "UC-01 四类配置未齐备前不可发布，直接发布返回 2003",
+      "status": "PASS",
+      "checks": [
+        {
+          "at": "2026-12-31T08:35:33.567Z",
+          "name": "四类配置未齐备时发布按钮禁用并列出缺失项",
+          "pass": true,
+          "detail": ""
+        },
+        {
+          "at": "2026-12-31T08:35:33.736Z",
+          "name": "未齐备直接 POST publish 返回 400/2003",
+          "pass": true,
+          "detail": "期望 400/2003，实际 400/2003（至少导入并确认一份文书）"
+        }
+      ]
+    },
+    "A-01-03": {
+      "title": "UC-01 草稿在管理端可见/标注员不可见/默认16标签/未登记指南不可用",
+      "status": "PASS",
+      "checks": [
+        {
+          "at": "2026-12-31T08:35:33.541Z",
+          "name": "未登记指南版本不能用于创建任务（400/2003）",
+          "pass": true,
+          "detail": "实际 400/2003"
+        },
+        {
+          "at": "2026-12-31T08:35:33.763Z",
+          "name": "管理端任务列表包含新草稿",
+          "pass": true,
+          "detail": "实际 HTTP 200 / code 0 / message 成功"
+        },
+        {
+          "at": "2026-12-31T08:35:33.763Z",
+          "name": "管理端任务列表包含该草稿任务",
+          "pass": true,
+          "detail": ""
+        },
+        {
+          "at": "2026-12-31T08:35:33.772Z",
+          "name": "草稿任务不出现在标注员我的任务",
+          "pass": true,
+          "detail": "实际 HTTP 200 / code 0 / message 成功"
+        },
+        {
+          "at": "2026-12-31T08:35:33.772Z",
+          "name": "草稿任务不出现在标注员 /tasks/mine",
+          "pass": true,
+          "detail": ""
+        },
+        {
+          "at": "2026-12-31T08:35:34.043Z",
+          "name": "管理端任务列表页面显示该草稿",
+          "pass": true,
+          "detail": ""
+        },
+        {
+          "at": "2026-12-31T08:35:34.226Z",
+          "name": "创建后自动带默认标签配置",
+          "pass": true,
+          "detail": "实际 HTTP 200 / code 0 / message 成功"
+        },
+        {
+          "at": "2026-12-31T08:35:34.226Z",
+          "name": "默认 16 项标签配置完整",
+          "pass": true,
+          "detail": "实际 16 项: SF,GF,SM,GM,IS,AS,SS,JG,JD,Non-O,SM-C,GM-L,GM-I,GM-U,GM-M,GM-O"
+        },
+        {
+          "at": "2026-12-31T08:35:34.232Z",
+          "name": "未登记指南 setLabels 返回 400/2003",
+          "pass": true,
+          "detail": "期望 400/2003，实际 400/2003（标注指南版本未在 res_guide 登记：GUIDE-2099.9）"
+        },
+        {
+          "at": "2026-12-31T08:35:34.243Z",
+          "name": "第二个草稿任务同样无任务号",
+          "pass": true,
+          "detail": ""
+        }
+      ]
+    },
+    "A-02-01": {
+      "title": "UC-02 纯文本导入与候选范围（含空正文、重复文书）",
+      "status": "PASS",
+      "checks": [
+        {
+          "at": "2026-12-31T08:35:34.451Z",
+          "name": "纯文本空白被请求校验拦截（400/9002），空正文不可导入",
+          "pass": true,
+          "detail": "实际 400/9002"
+        },
+        {
+          "at": "2026-12-31T08:35:34.533Z",
+          "name": "纯文本导入候选范围包含「本院认为」0.98 置信度",
+          "pass": true,
+          "detail": ""
+        },
+        {
+          "at": "2026-12-31T08:35:34.895Z",
+          "name": "空白纯文本前端拦截并提示",
+          "pass": true,
+          "detail": ""
+        },
+        {
+          "at": "2026-12-31T08:35:34.958Z",
+          "name": "纯文本导入成功，状态 PARSED，源格式 PASTE",
+          "pass": true,
+          "detail": "HTTP 200 / status PARSED / start 29"
+        },
+        {
+          "at": "2026-12-31T08:35:34.962Z",
+          "name": "读取主任务文书列表",
+          "pass": true,
+          "detail": "实际 HTTP 200 / code 0 / message 成功"
+        },
+        {
+          "at": "2026-12-31T08:35:34.962Z",
+          "name": "文书列表包含纯文本文书且提取状态 PARSED",
+          "pass": true,
+          "detail": ""
+        },
+        {
+          "at": "2026-12-31T08:35:34.965Z",
+          "name": "相同案号+版本重复导入返回 409/2016",
+          "pass": true,
+          "detail": "实际 409/2016"
+        }
+      ]
+    },
+    "A-02-02": {
+      "title": "UC-02 提取范围确认/指纹/越界校验/未确认不可分配",
+      "status": "PASS",
+      "checks": [
+        {
+          "at": "2026-12-31T08:35:34.533Z",
+          "name": "读取负例任务提取候选",
+          "pass": true,
+          "detail": "实际 HTTP 200 / code 0 / message 成功"
+        },
+        {
+          "at": "2026-12-31T08:35:34.544Z",
+          "name": "确认负例任务文书提取范围",
+          "pass": true,
+          "detail": "实际 HTTP 200 / code 0 / message 成功"
+        },
+        {
+          "at": "2026-12-31T08:35:34.549Z",
+          "name": "未确认文书分配返回 409/2005",
+          "pass": true,
+          "detail": "期望 409/2005，实际 409/2005（文书提取尚未确认）"
+        },
+        {
+          "at": "2026-12-31T08:35:35.185Z",
+          "name": "提取面板展示候选范围（本院认为 98%）",
+          "pass": true,
+          "detail": ""
+        },
+        {
+          "at": "2026-12-31T08:35:35.660Z",
+          "name": "起止越界/倒置前端拦截",
+          "pass": true,
+          "detail": ""
+        },
+        {
+          "at": "2026-12-31T08:35:35.741Z",
+          "name": "确认提取范围成功并转为 CONFIRMED",
+          "pass": true,
+          "detail": "HTTP 200 / code 0 / status CONFIRMED"
+        },
+        {
+          "at": "2026-12-31T08:35:36.152Z",
+          "name": "列表回显 CONFIRMED 状态",
+          "pass": true,
+          "detail": ""
+        },
+        {
+          "at": "2026-12-31T08:35:36.157Z",
+          "name": "读取已确认提取详情",
+          "pass": true,
+          "detail": "实际 HTTP 200 / code 0 / message 成功"
+        },
+        {
+          "at": "2026-12-31T08:35:36.157Z",
+          "name": "记录 64 位 SHA-256 文本指纹且与正文一致",
+          "pass": true,
+          "detail": "fingerprint=7cef796975e033c6635b8ced71300af142c2b85c77752c98e8072ca72cebf6c7"
+        },
+        {
+          "at": "2026-12-31T08:35:36.162Z",
+          "name": "API 越界范围返回 400/2006",
+          "pass": true,
+          "detail": "期望 400/2006，实际 400/2006（提取范围必须满足 0 <= charStart < charEnd <= 文本长度 59）"
+        },
+        {
+          "at": "2026-12-31T08:35:36.166Z",
+          "name": "API 起点等于终点返回 400/2006",
+          "pass": true,
+          "detail": "期望 400/2006，实际 400/2006（提取范围必须满足 0 <= charStart < charEnd <= 文本长度 59）"
+        }
+      ]
+    },
+    "A-02-03": {
+      "title": "UC-02 TXT/DOCX/PDF 上传解析与失败/类型/大小边界",
+      "status": "PASS",
+      "checks": [
+        {
+          "at": "2026-12-31T08:35:34.261Z",
+          "name": "损坏 PDF 保存为 FAILED 且给出可读兜底提示",
+          "pass": true,
+          "detail": "实际 200/0 status=FAILED message=PDF 文本提取失败，可改用纯文本粘贴或人工校正"
+        },
+        {
+          "at": "2026-12-31T08:35:34.269Z",
+          "name": "不支持后缀返回 400/2014",
+          "pass": true,
+          "detail": "实际 400/2014"
+        },
+        {
+          "at": "2026-12-31T08:35:34.274Z",
+          "name": "空文件返回 422/2012",
+          "pass": true,
+          "detail": "实际 422/2012"
+        },
+        {
+          "at": "2026-12-31T08:35:34.448Z",
+          "name": "超过 20MB 返回 413/2015",
+          "pass": true,
+          "detail": "实际 413/2015"
+        },
+        {
+          "at": "2026-12-31T08:35:36.393Z",
+          "name": "TXT 上传解析成功（PARSED）",
+          "pass": true,
+          "detail": "HTTP 200 / status PARSED / format TXT"
+        },
+        {
+          "at": "2026-12-31T08:35:36.812Z",
+          "name": "TXT 导入后文书列表显示 PARSED",
+          "pass": true,
+          "detail": ""
+        },
+        {
+          "at": "2026-12-31T08:35:36.858Z",
+          "name": "TXT 解析得到候选范围",
+          "pass": true,
+          "detail": ""
+        },
+        {
+          "at": "2026-12-31T08:35:36.915Z",
+          "name": "TXT 提取范围确认成功",
+          "pass": true,
+          "detail": ""
+        },
+        {
+          "at": "2026-12-31T08:35:36.920Z",
+          "name": "TXT 读取确认后的正文快照",
+          "pass": true,
+          "detail": "实际 HTTP 200 / code 0 / message 成功"
+        },
+        {
+          "at": "2026-12-31T08:35:36.920Z",
+          "name": "TXT 源文件内容未被改写且正文快照一致",
+          "pass": true,
+          "detail": ""
+        },
+        {
+          "at": "2026-12-31T08:35:37.199Z",
+          "name": "DOCX 上传解析成功（PARSED）",
+          "pass": true,
+          "detail": "HTTP 200 / status PARSED / format DOCX"
+        },
+        {
+          "at": "2026-12-31T08:35:37.617Z",
+          "name": "DOCX 导入后文书列表显示 PARSED",
+          "pass": true,
+          "detail": ""
+        },
+        {
+          "at": "2026-12-31T08:35:37.667Z",
+          "name": "DOCX 解析得到候选范围",
+          "pass": true,
+          "detail": ""
+        },
+        {
+          "at": "2026-12-31T08:35:37.726Z",
+          "name": "DOCX 提取范围确认成功",
+          "pass": true,
+          "detail": ""
+        },
+        {
+          "at": "2026-12-31T08:35:37.731Z",
+          "name": "DOCX 读取确认后的正文快照",
+          "pass": true,
+          "detail": "实际 HTTP 200 / code 0 / message 成功"
+        },
+        {
+          "at": "2026-12-31T08:35:37.731Z",
+          "name": "DOCX 正文快照可读且保留「本院认为」",
+          "pass": true,
+          "detail": "text head=（2026）验收民初字第9001号\n原告：甲。被告：乙。\n本院认为，合同依法成立并生效，双方应当按照约定全面履行义务。\n"
+        },
+        {
+          "at": "2026-12-31T08:35:37.978Z",
+          "name": "PDF 上传解析成功（PARSED）",
+          "pass": true,
+          "detail": "HTTP 200 / status PARSED / format PDF"
+        },
+        {
+          "at": "2026-12-31T08:35:38.389Z",
+          "name": "PDF 导入后文书列表显示 PARSED",
+          "pass": true,
+          "detail": ""
+        },
+        {
+          "at": "2026-12-31T08:35:38.448Z",
+          "name": "PDF 解析得到候选范围",
+          "pass": true,
+          "detail": ""
+        },
+        {
+          "at": "2026-12-31T08:35:38.507Z",
+          "name": "PDF 提取范围确认成功",
+          "pass": true,
+          "detail": ""
+        },
+        {
+          "at": "2026-12-31T08:35:38.512Z",
+          "name": "PDF 读取确认后的正文快照",
+          "pass": true,
+          "detail": "实际 HTTP 200 / code 0 / message 成功"
+        },
+        {
+          "at": "2026-12-31T08:35:38.512Z",
+          "name": "PDF 正文快照可读且保留「本院认为」",
+          "pass": true,
+          "detail": "text head=2026/12/31 16:19 验收样例\r\n（2026）验收⺠初字第9001号\r\n原告：甲。被告：⼄。\r\n本院认为，合同依法成⽴并⽣效，双⽅应当按照约定全⾯履"
+        }
+      ]
+    },
+    "A-03-01": {
+      "title": "UC-03 标签配置保存/只读冻结与非法配置",
+      "status": "PASS",
+      "checks": [
+        {
+          "at": "2026-12-31T08:35:38.732Z",
+          "name": "标签页初始为草稿可编辑且显示 16 行",
+          "pass": true,
+          "detail": "rows=16"
+        },
+        {
+          "at": "2026-12-31T08:35:38.941Z",
+          "name": "标签第一行为 SF 且可编辑",
+          "pass": true,
+          "detail": ""
+        },
+        {
+          "at": "2026-12-31T08:35:38.990Z",
+          "name": "标签配置保存成功并回显显示名",
+          "pass": true,
+          "detail": ""
+        },
+        {
+          "at": "2026-12-31T08:35:39.149Z",
+          "name": "读取当前标签配置",
+          "pass": true,
+          "detail": "实际 HTTP 200 / code 0 / message 成功"
+        },
+        {
+          "at": "2026-12-31T08:35:39.151Z",
+          "name": "标签列表为空被拒绝（400/9002）",
+          "pass": true,
+          "detail": "实际 400/9002"
+        },
+        {
+          "at": "2026-12-31T08:35:39.154Z",
+          "name": "标签代码重复返回 400/2007",
+          "pass": true,
+          "detail": "期望 400/2007，实际 400/2007（标签代码重复：SF）"
+        },
+        {
+          "at": "2026-12-31T08:35:39.165Z",
+          "name": "指南版本为空被拒绝（400/9002）",
+          "pass": true,
+          "detail": "实际 400/9002"
+        },
+        {
+          "at": "2026-12-31T08:35:39.167Z",
+          "name": "指南版本超过 32 字符被拒绝（400/9002）",
+          "pass": true,
+          "detail": "实际 400/9002"
+        },
+        {
+          "at": "2026-12-31T08:35:47.991Z",
+          "name": "发布后标签页只读（全部输入禁用）",
+          "pass": true,
+          "detail": ""
+        },
+        {
+          "at": "2026-12-31T08:35:47.995Z",
+          "name": "发布后保存标签返回 409/2020",
+          "pass": true,
+          "detail": "期望 409/2020，实际 409/2020（任务已发布，标签配置不可修改）"
+        }
+      ]
+    },
+    "A-03-02": {
+      "title": "UC-03 两级标签树与非命题规则",
+      "status": "PASS",
+      "checks": [
+        {
+          "at": "2026-12-31T08:35:39.158Z",
+          "name": "GM 缺二级标签返回 400/2007",
+          "pass": true,
+          "detail": "期望 400/2007，实际 400/2007（GM 必须至少配置一个二级标签）"
+        },
+        {
+          "at": "2026-12-31T08:35:39.163Z",
+          "name": "SM 下非 SM-C 二级返回 400/2007",
+          "pass": true,
+          "detail": "期望 400/2007，实际 400/2007（SM 的二级标签仅允许 SM-C：SM-X）"
+        },
+        {
+          "at": "2026-12-31T08:35:39.167Z",
+          "name": "命题一级仅 SF/GF/SM/GM",
+          "pass": true,
+          "detail": "level1Prop=GF,GM,SF,SM"
+        },
+        {
+          "at": "2026-12-31T08:35:39.167Z",
+          "name": "非命题一级仅 IS/AS/SS/JG/JD/Non-O",
+          "pass": true,
+          "detail": "level1Non=AS,IS,JD,JG,Non-O,SS"
+        },
+        {
+          "at": "2026-12-31T08:35:39.167Z",
+          "name": "GM 挂 GM-L/I/U/M/O，SM 挂 SM-C",
+          "pass": true,
+          "detail": "gm=GM-I,GM-L,GM-M,GM-O,GM-U sm=SM-C"
+        }
+      ]
+    },
+    "A-04-01": {
+      "title": "UC-04 分配正常保存与非法分配",
+      "status": "PASS",
+      "checks": [
+        {
+          "at": "2026-12-31T08:35:34.243Z",
+          "name": "准备负例草稿任务",
+          "pass": true,
+          "detail": "实际 HTTP 200 / code 0 / message 成功"
+        },
+        {
+          "at": "2026-12-31T08:35:34.527Z",
+          "name": "准备负例任务已确认文书",
+          "pass": true,
+          "detail": "实际 HTTP 200 / code 0 / message 成功"
+        },
+        {
+          "at": "2026-12-31T08:35:39.193Z",
+          "name": "分配页展示 4 份已确认文书",
+          "pass": true,
+          "detail": "实际 4"
+        },
+        {
+          "at": "2026-12-31T08:35:39.491Z",
+          "name": "仅 1 名标注员前端拦截",
+          "pass": true,
+          "detail": ""
+        },
+        {
+          "at": "2026-12-31T08:35:39.495Z",
+          "name": "未满足条件未写入分配",
+          "pass": true,
+          "detail": "实际 HTTP 200 / code 0 / message 成功"
+        },
+        {
+          "at": "2026-12-31T08:35:39.495Z",
+          "name": "前端拦截后未产生分配记录",
+          "pass": true,
+          "detail": ""
+        },
+        {
+          "at": "2026-12-31T08:35:39.559Z",
+          "name": "文书 1 分配 2 标注员+1 裁定人成功（createdCount=3）",
+          "pass": true,
+          "detail": "HTTP 200 / createdCount 3"
+        },
+        {
+          "at": "2026-12-31T08:35:40.145Z",
+          "name": "文书 #6 分配成功（createdCount=3）",
+          "pass": true,
+          "detail": "HTTP 200 / createdCount 3"
+        },
+        {
+          "at": "2026-12-31T08:35:40.598Z",
+          "name": "文书 #7 分配成功（createdCount=3）",
+          "pass": true,
+          "detail": "HTTP 200 / createdCount 3"
+        },
+        {
+          "at": "2026-12-31T08:35:41.044Z",
+          "name": "文书 #8 分配成功（createdCount=3）",
+          "pass": true,
+          "detail": "HTTP 200 / createdCount 3"
+        },
+        {
+          "at": "2026-12-31T08:35:41.398Z",
+          "name": "四份文书分配生效",
+          "pass": true,
+          "detail": "实际 HTTP 200 / code 0 / message 成功"
+        },
+        {
+          "at": "2026-12-31T08:35:41.398Z",
+          "name": "主任务生效分配共 12 条（4 份 × 3）",
+          "pass": true,
+          "detail": "total=12"
+        },
+        {
+          "at": "2026-12-31T08:35:41.403Z",
+          "name": "页面当前生效分配显示 12 条",
+          "pass": true,
+          "detail": "rows=12"
+        },
+        {
+          "at": "2026-12-31T08:35:41.633Z",
+          "name": "准备 T2 合法分配",
+          "pass": true,
+          "detail": "实际 HTTP 200 / code 0 / message 成功"
+        },
+        {
+          "at": "2026-12-31T08:35:41.633Z",
+          "name": "T2 合法分配 createdCount=3",
+          "pass": true,
+          "detail": ""
+        },
+        {
+          "at": "2026-12-31T08:35:41.640Z",
+          "name": "同一文书批次重复返回 400/2008",
+          "pass": true,
+          "detail": "期望 400/2008，实际 400/2008（同一文书不能重复分配）"
+        },
+        {
+          "at": "2026-12-31T08:35:41.644Z",
+          "name": "标注员重复返回 400/2008",
+          "pass": true,
+          "detail": "期望 400/2008，实际 400/2008（每份文书须分配 2～5 名不重复的标注员）"
+        },
+        {
+          "at": "2026-12-31T08:35:41.647Z",
+          "name": "标注员超过 5 人被拒绝（400/9002）",
+          "pass": true,
+          "detail": "实际 400/9002"
+        },
+        {
+          "at": "2026-12-31T08:35:41.651Z",
+          "name": "文书不存在返回 404/2004",
+          "pass": true,
+          "detail": "期望 404/2004，实际 404/2004（文书不存在）"
+        },
+        {
+          "at": "2026-12-31T08:35:41.657Z",
+          "name": "无标注员角色（学生）返回 400/2018",
+          "pass": true,
+          "detail": "期望 400/2018，实际 400/2018（用户 5 不具备 ANNOTATOR 角色或已停用）"
+        },
+        {
+          "at": "2026-12-31T08:35:41.667Z",
+          "name": "创建标注员+裁定者双角色用户用于兼任负例",
+          "pass": true,
+          "detail": "实际 HTTP 200 / code 0 / message 成功"
+        },
+        {
+          "at": "2026-12-31T08:35:41.672Z",
+          "name": "裁定人同时列为标注员返回 400/2008",
+          "pass": true,
+          "detail": "期望 400/2008，实际 400/2008（同一人不能同时担任标注员与裁定责任人）"
+        },
+        {
+          "at": "2026-12-31T08:35:41.675Z",
+          "name": "读取 T2 分配用于调整负例",
+          "pass": true,
+          "detail": "实际 HTTP 200 / code 0 / message 成功"
+        },
+        {
+          "at": "2026-12-31T08:35:41.675Z",
+          "name": "T2 分配仍为 2 标注员+1 裁定人",
+          "pass": true,
+          "detail": ""
+        }
+      ]
+    },
+    "A-04-02": {
+      "title": "UC-04 发布前调整分配",
+      "status": "PASS",
+      "checks": [
+        {
+          "at": "2026-12-31T08:35:41.679Z",
+          "name": "调整分配目标无角色返回 400/2018",
+          "pass": true,
+          "detail": "期望 400/2018，实际 400/2018（用户 5 不具备 ANNOTATOR 角色或已停用）"
+        },
+        {
+          "at": "2026-12-31T08:35:41.683Z",
+          "name": "同人同角色重复返回 400/2008",
+          "pass": true,
+          "detail": "期望 400/2008，实际 400/2008（该用户已在此文书担任相同角色）"
+        },
+        {
+          "at": "2026-12-31T08:35:41.688Z",
+          "name": "将标注员改为裁定人导致人数越界返回 400/2008",
+          "pass": true,
+          "detail": "期望 400/2008，实际 400/2008（该用户已在此文书担任相同角色）"
+        },
+        {
+          "at": "2026-12-31T08:35:41.690Z",
+          "name": "不存在分配记录返回 404/2024",
+          "pass": true,
+          "detail": "期望 404/2024，实际 404/2024（分配不存在）"
+        },
+        {
+          "at": "2026-12-31T08:35:41.693Z",
+          "name": "调整负例后 T2 分配未变化",
+          "pass": true,
+          "detail": "实际 HTTP 200 / code 0 / message 成功"
+        },
+        {
+          "at": "2026-12-31T08:35:41.693Z",
+          "name": "T2 负例未改变分配",
+          "pass": true,
+          "detail": ""
+        },
+        {
+          "at": "2026-12-31T08:35:41.736Z",
+          "name": "替换文书 4 的标注员为系统管理员成功",
+          "pass": true,
+          "detail": ""
+        },
+        {
+          "at": "2026-12-31T08:35:42.244Z",
+          "name": "读取调整后主任务分配",
+          "pass": true,
+          "detail": "实际 HTTP 200 / code 0 / message 成功"
+        },
+        {
+          "at": "2026-12-31T08:35:42.244Z",
+          "name": "文书 4 调整后仍为 2 标注员+1 裁定人，旧标注员已撤销",
+          "pass": true,
+          "detail": "[[3,\"ADJUDICATOR\"],[2,\"ANNOTATOR\"],[1,\"ANNOTATOR\"]]"
+        }
+      ]
+    },
+    "A-04-03": {
+      "title": "UC-04 发布后分配只读",
+      "status": "PASS",
+      "checks": [
+        {
+          "at": "2026-12-31T08:35:48.605Z",
+          "name": "发布后人员分配页无调整入口/无保存按钮",
+          "pass": true,
+          "detail": ""
+        },
+        {
+          "at": "2026-12-31T08:35:48.609Z",
+          "name": "发布后 POST assignments 返回 409/2002",
+          "pass": true,
+          "detail": "期望 409/2002，实际 409/2002（仅草稿任务可调整分配）"
+        },
+        {
+          "at": "2026-12-31T08:35:48.613Z",
+          "name": "读取发布后生效分配",
+          "pass": true,
+          "detail": "实际 HTTP 200 / code 0 / message 成功"
+        },
+        {
+          "at": "2026-12-31T08:35:48.616Z",
+          "name": "发布后 PUT assignment 返回 409/2002",
+          "pass": true,
+          "detail": "期望 409/2002，实际 409/2002（仅草稿任务可调整分配）"
+        }
+      ]
+    },
+    "A-05-01": {
+      "title": "UC-05 新建用户与筛选",
+      "status": "PASS",
+      "checks": [
+        {
+          "at": "2026-12-31T08:35:42.674Z",
+          "name": "新建用户成功且角色可兼任",
+          "pass": true,
+          "detail": "HTTP 200 / roles ANNOTATOR,STUDENT"
+        },
+        {
+          "at": "2026-12-31T08:35:43.221Z",
+          "name": "按关键字查询到新用户",
+          "pass": true,
+          "detail": ""
+        },
+        {
+          "at": "2026-12-31T08:35:43.227Z",
+          "name": "用户列表展示正常状态与两个角色标签",
+          "pass": true,
+          "detail": ""
+        },
+        {
+          "at": "2026-12-31T08:35:43.389Z",
+          "name": "登录名重复返回 409/2011",
+          "pass": true,
+          "detail": "期望 409/2011，实际 409/2011（登录名已存在）"
+        },
+        {
+          "at": "2026-12-31T08:35:43.390Z",
+          "name": "角色为空被拒绝（400/9002）",
+          "pass": true,
+          "detail": "实际 400/9002"
+        },
+        {
+          "at": "2026-12-31T08:35:43.392Z",
+          "name": "非法角色码返回 400/2017",
+          "pass": true,
+          "detail": "期望 400/2017，实际 400/2017（角色码不合法：BOGUS）"
+        },
+        {
+          "at": "2026-12-31T08:35:43.393Z",
+          "name": "登录名过短返回 400 参数错误",
+          "pass": true,
+          "detail": "实际 400/9002"
+        }
+      ]
+    },
+    "A-05-02": {
+      "title": "UC-05 停用/恢复启用与边界",
+      "status": "PASS",
+      "checks": [
+        {
+          "at": "2026-12-31T08:35:43.842Z",
+          "name": "停用确认弹窗提示不删除历史数据",
+          "pass": true,
+          "detail": ""
+        },
+        {
+          "at": "2026-12-31T08:35:43.998Z",
+          "name": "停用用户成功",
+          "pass": true,
+          "detail": ""
+        },
+        {
+          "at": "2026-12-31T08:35:44.512Z",
+          "name": "列表状态变为已停用且仍保留账号",
+          "pass": true,
+          "detail": ""
+        },
+        {
+          "at": "2026-12-31T08:35:44.516Z",
+          "name": "停用用户不可登录（401/1004）",
+          "pass": true,
+          "detail": "实际 401/1004"
+        },
+        {
+          "at": "2026-12-31T08:35:44.569Z",
+          "name": "恢复启用成功",
+          "pass": true,
+          "detail": ""
+        },
+        {
+          "at": "2026-12-31T08:35:44.673Z",
+          "name": "恢复后可重新登录",
+          "pass": true,
+          "detail": ""
+        },
+        {
+          "at": "2026-12-31T08:35:44.678Z",
+          "name": "管理员停用自己返回 403/1002",
+          "pass": true,
+          "detail": "期望 403/1002，实际 403/1002（不能停用当前登录账号）"
+        },
+        {
+          "at": "2026-12-31T08:35:44.681Z",
+          "name": "不存在用户返回 404/2009",
+          "pass": true,
+          "detail": "期望 404/2009，实际 404/2009（用户不存在）"
+        }
+      ]
+    },
+    "A-05-03": {
+      "title": "UC-05 班级/成员管理与边界",
+      "status": "PASS",
+      "checks": [
+        {
+          "at": "2026-12-31T08:35:44.877Z",
+          "name": "新建班级成功并绑定启用教师",
+          "pass": true,
+          "detail": ""
+        },
+        {
+          "at": "2026-12-31T08:35:45.478Z",
+          "name": "班级添加学生成功",
+          "pass": true,
+          "detail": ""
+        },
+        {
+          "at": "2026-12-31T08:35:45.986Z",
+          "name": "读取班级成员",
+          "pass": true,
+          "detail": "实际 HTTP 200 / code 0 / message 成功"
+        },
+        {
+          "at": "2026-12-31T08:35:45.986Z",
+          "name": "成员列表包含在班学生",
+          "pass": true,
+          "detail": ""
+        },
+        {
+          "at": "2026-12-31T08:35:45.990Z",
+          "name": "成员区显示在班状态",
+          "pass": true,
+          "detail": ""
+        },
+        {
+          "at": "2026-12-31T08:35:46.162Z",
+          "name": "标记退出成功（LEFT）",
+          "pass": true,
+          "detail": ""
+        },
+        {
+          "at": "2026-12-31T08:35:46.165Z",
+          "name": "退出后成员默认过滤",
+          "pass": true,
+          "detail": "实际 HTTP 200 / code 0 / message 成功"
+        },
+        {
+          "at": "2026-12-31T08:35:46.165Z",
+          "name": "退出学生不再出现在默认成员列表",
+          "pass": true,
+          "detail": ""
+        },
+        {
+          "at": "2026-12-31T08:35:46.168Z",
+          "name": "显示已退出成员包含历史记录",
+          "pass": true,
+          "detail": "实际 HTTP 200 / code 0 / message 成功"
+        },
+        {
+          "at": "2026-12-31T08:35:46.168Z",
+          "name": "历史成员记录保留 LEFT 与退出时间",
+          "pass": true,
+          "detail": ""
+        },
+        {
+          "at": "2026-12-31T08:35:46.697Z",
+          "name": "勾选显示已退出成员后列表可见且状态为已退出",
+          "pass": true,
+          "detail": ""
+        },
+        {
+          "at": "2026-12-31T08:35:46.861Z",
+          "name": "恢复在班成功",
+          "pass": true,
+          "detail": ""
+        },
+        {
+          "at": "2026-12-31T08:35:46.865Z",
+          "name": "无教师角色创建班级返回 400/2022",
+          "pass": true,
+          "detail": "期望 400/2022，实际 400/2022（班级负责教师不存在或不具备教师角色）"
+        },
+        {
+          "at": "2026-12-31T08:35:46.870Z",
+          "name": "非学生加入班级返回 400/2023",
+          "pass": true,
+          "detail": "期望 400/2023，实际 400/2023（被添加用户不具备学生角色）"
+        },
+        {
+          "at": "2026-12-31T08:35:46.872Z",
+          "name": "不存在成员更新返回 404/2019",
+          "pass": true,
+          "detail": "期望 404/2019，实际 404/2019（班级成员不存在）"
+        },
+        {
+          "at": "2026-12-31T08:35:46.875Z",
+          "name": "班级维护不改变任务分配",
+          "pass": true,
+          "detail": "实际 HTTP 200 / code 0 / message 成功"
+        },
+        {
+          "at": "2026-12-31T08:35:46.875Z",
+          "name": "班级成员关系未产生任何任务分配",
+          "pass": true,
+          "detail": ""
+        }
+      ]
+    },
+    "A-06-01": {
+      "title": "UC-06 发布任务与冻结",
+      "status": "PASS",
+      "checks": [
+        {
+          "at": "2026-12-31T08:35:47.222Z",
+          "name": "发布成功生成任务号 TASK-YYYYMMDD-nn、状态 ACTIVE",
+          "pass": true,
+          "detail": "HTTP 200 / taskNo TASK-20261231-01 / status ACTIVE"
+        },
+        {
+          "at": "2026-12-31T08:35:47.825Z",
+          "name": "发布后页面显示已发布与新任务号",
+          "pass": true,
+          "detail": ""
+        },
+        {
+          "at": "2026-12-31T08:35:47.825Z",
+          "name": "发布后基本信息与标签只读标记可见",
+          "pass": true,
+          "detail": ""
+        }
+      ]
+    },
+    "A-06-02": {
+      "title": "UC-06 标注员领取并进入工作台",
+      "status": "PASS",
+      "checks": [
+        {
+          "at": "2026-12-31T08:35:31.935Z",
+          "name": "annotator 真实登录成功且激活角色 ANNOTATOR",
+          "pass": true,
+          "detail": "HTTP 200 / code 0 / activeRole ANNOTATOR"
+        },
+        {
+          "at": "2026-12-31T08:35:46.877Z",
+          "name": "草稿任务领取返回 409/2002",
+          "pass": true,
+          "detail": "期望 409/2002，实际 409/2002（任务不在进行中，不能领取）"
+        },
+        {
+          "at": "2026-12-31T08:35:48.696Z",
+          "name": "未分配用户（admin）领取主任务文书 1 返回 403/1002",
+          "pass": true,
+          "detail": "期望 403/1002，实际 403/1002（无权领取该文书：未分配给当前用户）"
+        },
+        {
+          "at": "2026-12-31T08:35:48.699Z",
+          "name": "领取不存在文书返回 404/2004",
+          "pass": true,
+          "detail": "期望 404/2004，实际 404/2004（文书不存在）"
+        },
+        {
+          "at": "2026-12-31T08:35:50.073Z",
+          "name": "领取本人既有分配文书成功（不抢占）",
+          "pass": true,
+          "detail": ""
+        },
+        {
+          "at": "2026-12-31T08:35:50.278Z",
+          "name": "领取后进入工作台页面且显示该文书",
+          "pass": true,
+          "detail": ""
+        }
+      ]
+    },
+    "A-06-03": {
+      "title": "UC-06 我的任务/文书范围/未登录与非管理员访问",
+      "status": "PASS",
+      "checks": [
+        {
+          "at": "2026-12-31T08:35:31.942Z",
+          "name": "读取登录用户当前我的任务",
+          "pass": true,
+          "detail": "实际 HTTP 200 / code 0 / message 成功"
+        },
+        {
+          "at": "2026-12-31T08:35:48.617Z",
+          "name": "未登录访问管理端任务接口返回 401/1001",
+          "pass": true,
+          "detail": "期望 401/1001，实际 401/1001（未认证或会话已过期）"
+        },
+        {
+          "at": "2026-12-31T08:35:48.620Z",
+          "name": "发布后标注员我的任务含主任务",
+          "pass": true,
+          "detail": "实际 HTTP 200 / code 0 / message 成功"
+        },
+        {
+          "at": "2026-12-31T08:35:48.620Z",
+          "name": "/tasks/mine 返回已发布主任务且不含草稿负例任务",
+          "pass": true,
+          "detail": ""
+        },
+        {
+          "at": "2026-12-31T08:35:48.620Z",
+          "name": "发布前 /tasks/mine 不含主任务",
+          "pass": true,
+          "detail": ""
+        },
+        {
+          "at": "2026-12-31T08:35:48.657Z",
+          "name": "准备一份未分配给标注员的已确认文书",
+          "pass": true,
+          "detail": "实际 HTTP 200 / code 0 / message 成功"
+        },
+        {
+          "at": "2026-12-31T08:35:48.662Z",
+          "name": "读取未分配文书候选范围",
+          "pass": true,
+          "detail": "实际 HTTP 200 / code 0 / message 成功"
+        },
+        {
+          "at": "2026-12-31T08:35:48.688Z",
+          "name": "确认未分配文书提取范围",
+          "pass": true,
+          "detail": "实际 HTTP 200 / code 0 / message 成功"
+        },
+        {
+          "at": "2026-12-31T08:35:48.691Z",
+          "name": "标注员我的文书仅返回本人已确认文书",
+          "pass": true,
+          "detail": "实际 HTTP 200 / code 0 / message 成功"
+        },
+        {
+          "at": "2026-12-31T08:35:48.691Z",
+          "name": "我的文书包含 4 份主任务文书且不含未分配给本人的文书",
+          "pass": true,
+          "detail": "total=7"
+        },
+        {
+          "at": "2026-12-31T08:35:49.376Z",
+          "name": "标注员我的任务页面显示已发布主任务且不含草稿负例任务",
+          "pass": true,
+          "detail": ""
+        },
+        {
+          "at": "2026-12-31T08:35:49.893Z",
+          "name": "查看我的文书显示 4 份分配给本人的已确认文书",
+          "pass": true,
+          "detail": "rows=4"
+        },
+        {
+          "at": "2026-12-31T08:35:51.332Z",
+          "name": "标注员访问 /admin/tasks 被路由守卫拦回",
+          "pass": true,
+          "detail": "落地路径 /"
+        }
+      ]
+    }
+  },
+  "checks": [
+    {
+      "id": "A-01-01",
+      "name": "admin 真实登录成功且激活角色 ADMIN",
+      "pass": true,
+      "detail": "HTTP 200 / code 0 / activeRole ADMIN"
+    },
+    {
+      "id": "A-06-02",
+      "name": "annotator 真实登录成功且激活角色 ANNOTATOR",
+      "pass": true,
+      "detail": "HTTP 200 / code 0 / activeRole ANNOTATOR"
+    },
+    {
+      "id": "A-06-03",
+      "name": "读取登录用户当前我的任务",
+      "pass": true,
+      "detail": "实际 HTTP 200 / code 0 / message 成功"
+    },
+    {
+      "id": "A-01-01",
+      "name": "标题/案由留空时前端拦截，不创建任务",
+      "pass": true,
+      "detail": ""
+    },
+    {
+      "id": "A-01-01",
+      "name": "向导提交创建任务返回 code=0 且状态 DRAFT、无任务号",
+      "pass": true,
+      "detail": "HTTP 200 / code 0 / status DRAFT / taskNo null"
+    },
+    {
+      "id": "A-01-01",
+      "name": "创建后跳转任务详情并显示草稿",
+      "pass": true,
+      "detail": ""
+    },
+    {
+      "id": "A-01-01",
+      "name": "草稿基本信息可修改保存",
+      "pass": true,
+      "detail": ""
+    },
+    {
+      "id": "A-01-01",
+      "name": "读取基本信息持久化结果",
+      "pass": true,
+      "detail": "实际 HTTP 200 / code 0 / message 成功"
+    },
+    {
+      "id": "A-01-01",
+      "name": "基本信息修改已持久化且仍为草稿无任务号",
+      "pass": true,
+      "detail": ""
+    },
+    {
+      "id": "A-01-01",
+      "name": "结束早于开始返回 400/9002",
+      "pass": true,
+      "detail": "实际 400/9002"
+    },
+    {
+      "id": "A-01-01",
+      "name": "标题为空白返回参数错误 400",
+      "pass": true,
+      "detail": "实际 400/9002"
+    },
+    {
+      "id": "A-01-03",
+      "name": "未登记指南版本不能用于创建任务（400/2003）",
+      "pass": true,
+      "detail": "实际 400/2003"
+    },
+    {
+      "id": "A-01-02",
+      "name": "四类配置未齐备时发布按钮禁用并列出缺失项",
+      "pass": true,
+      "detail": ""
+    },
+    {
+      "id": "A-01-02",
+      "name": "未齐备直接 POST publish 返回 400/2003",
+      "pass": true,
+      "detail": "期望 400/2003，实际 400/2003（至少导入并确认一份文书）"
+    },
+    {
+      "id": "A-01-03",
+      "name": "管理端任务列表包含新草稿",
+      "pass": true,
+      "detail": "实际 HTTP 200 / code 0 / message 成功"
+    },
+    {
+      "id": "A-01-03",
+      "name": "管理端任务列表包含该草稿任务",
+      "pass": true,
+      "detail": ""
+    },
+    {
+      "id": "A-01-03",
+      "name": "草稿任务不出现在标注员我的任务",
+      "pass": true,
+      "detail": "实际 HTTP 200 / code 0 / message 成功"
+    },
+    {
+      "id": "A-01-03",
+      "name": "草稿任务不出现在标注员 /tasks/mine",
+      "pass": true,
+      "detail": ""
+    },
+    {
+      "id": "A-01-03",
+      "name": "管理端任务列表页面显示该草稿",
+      "pass": true,
+      "detail": ""
+    },
+    {
+      "id": "A-01-03",
+      "name": "创建后自动带默认标签配置",
+      "pass": true,
+      "detail": "实际 HTTP 200 / code 0 / message 成功"
+    },
+    {
+      "id": "A-01-03",
+      "name": "默认 16 项标签配置完整",
+      "pass": true,
+      "detail": "实际 16 项: SF,GF,SM,GM,IS,AS,SS,JG,JD,Non-O,SM-C,GM-L,GM-I,GM-U,GM-M,GM-O"
+    },
+    {
+      "id": "A-01-03",
+      "name": "未登记指南 setLabels 返回 400/2003",
+      "pass": true,
+      "detail": "期望 400/2003，实际 400/2003（标注指南版本未在 res_guide 登记：GUIDE-2099.9）"
+    },
+    {
+      "id": "A-04-01",
+      "name": "准备负例草稿任务",
+      "pass": true,
+      "detail": "实际 HTTP 200 / code 0 / message 成功"
+    },
+    {
+      "id": "A-01-03",
+      "name": "第二个草稿任务同样无任务号",
+      "pass": true,
+      "detail": ""
+    },
+    {
+      "id": "A-02-03",
+      "name": "损坏 PDF 保存为 FAILED 且给出可读兜底提示",
+      "pass": true,
+      "detail": "实际 200/0 status=FAILED message=PDF 文本提取失败，可改用纯文本粘贴或人工校正"
+    },
+    {
+      "id": "A-02-03",
+      "name": "不支持后缀返回 400/2014",
+      "pass": true,
+      "detail": "实际 400/2014"
+    },
+    {
+      "id": "A-02-03",
+      "name": "空文件返回 422/2012",
+      "pass": true,
+      "detail": "实际 422/2012"
+    },
+    {
+      "id": "A-02-03",
+      "name": "超过 20MB 返回 413/2015",
+      "pass": true,
+      "detail": "实际 413/2015"
+    },
+    {
+      "id": "A-02-01",
+      "name": "纯文本空白被请求校验拦截（400/9002），空正文不可导入",
+      "pass": true,
+      "detail": "实际 400/9002"
+    },
+    {
+      "id": "A-04-01",
+      "name": "准备负例任务已确认文书",
+      "pass": true,
+      "detail": "实际 HTTP 200 / code 0 / message 成功"
+    },
+    {
+      "id": "A-02-02",
+      "name": "读取负例任务提取候选",
+      "pass": true,
+      "detail": "实际 HTTP 200 / code 0 / message 成功"
+    },
+    {
+      "id": "A-02-01",
+      "name": "纯文本导入候选范围包含「本院认为」0.98 置信度",
+      "pass": true,
+      "detail": ""
+    },
+    {
+      "id": "A-02-02",
+      "name": "确认负例任务文书提取范围",
+      "pass": true,
+      "detail": "实际 HTTP 200 / code 0 / message 成功"
+    },
+    {
+      "id": "A-02-02",
+      "name": "未确认文书分配返回 409/2005",
+      "pass": true,
+      "detail": "期望 409/2005，实际 409/2005（文书提取尚未确认）"
+    },
+    {
+      "id": "A-02-01",
+      "name": "空白纯文本前端拦截并提示",
+      "pass": true,
+      "detail": ""
+    },
+    {
+      "id": "A-02-01",
+      "name": "纯文本导入成功，状态 PARSED，源格式 PASTE",
+      "pass": true,
+      "detail": "HTTP 200 / status PARSED / start 29"
+    },
+    {
+      "id": "A-02-01",
+      "name": "读取主任务文书列表",
+      "pass": true,
+      "detail": "实际 HTTP 200 / code 0 / message 成功"
+    },
+    {
+      "id": "A-02-01",
+      "name": "文书列表包含纯文本文书且提取状态 PARSED",
+      "pass": true,
+      "detail": ""
+    },
+    {
+      "id": "A-02-01",
+      "name": "相同案号+版本重复导入返回 409/2016",
+      "pass": true,
+      "detail": "实际 409/2016"
+    },
+    {
+      "id": "A-02-02",
+      "name": "提取面板展示候选范围（本院认为 98%）",
+      "pass": true,
+      "detail": ""
+    },
+    {
+      "id": "A-02-02",
+      "name": "起止越界/倒置前端拦截",
+      "pass": true,
+      "detail": ""
+    },
+    {
+      "id": "A-02-02",
+      "name": "确认提取范围成功并转为 CONFIRMED",
+      "pass": true,
+      "detail": "HTTP 200 / code 0 / status CONFIRMED"
+    },
+    {
+      "id": "A-02-02",
+      "name": "列表回显 CONFIRMED 状态",
+      "pass": true,
+      "detail": ""
+    },
+    {
+      "id": "A-02-02",
+      "name": "读取已确认提取详情",
+      "pass": true,
+      "detail": "实际 HTTP 200 / code 0 / message 成功"
+    },
+    {
+      "id": "A-02-02",
+      "name": "记录 64 位 SHA-256 文本指纹且与正文一致",
+      "pass": true,
+      "detail": "fingerprint=7cef796975e033c6635b8ced71300af142c2b85c77752c98e8072ca72cebf6c7"
+    },
+    {
+      "id": "A-02-02",
+      "name": "API 越界范围返回 400/2006",
+      "pass": true,
+      "detail": "期望 400/2006，实际 400/2006（提取范围必须满足 0 <= charStart < charEnd <= 文本长度 59）"
+    },
+    {
+      "id": "A-02-02",
+      "name": "API 起点等于终点返回 400/2006",
+      "pass": true,
+      "detail": "期望 400/2006，实际 400/2006（提取范围必须满足 0 <= charStart < charEnd <= 文本长度 59）"
+    },
+    {
+      "id": "A-02-03",
+      "name": "TXT 上传解析成功（PARSED）",
+      "pass": true,
+      "detail": "HTTP 200 / status PARSED / format TXT"
+    },
+    {
+      "id": "A-02-03",
+      "name": "TXT 导入后文书列表显示 PARSED",
+      "pass": true,
+      "detail": ""
+    },
+    {
+      "id": "A-02-03",
+      "name": "TXT 解析得到候选范围",
+      "pass": true,
+      "detail": ""
+    },
+    {
+      "id": "A-02-03",
+      "name": "TXT 提取范围确认成功",
+      "pass": true,
+      "detail": ""
+    },
+    {
+      "id": "A-02-03",
+      "name": "TXT 读取确认后的正文快照",
+      "pass": true,
+      "detail": "实际 HTTP 200 / code 0 / message 成功"
+    },
+    {
+      "id": "A-02-03",
+      "name": "TXT 源文件内容未被改写且正文快照一致",
+      "pass": true,
+      "detail": ""
+    },
+    {
+      "id": "A-02-03",
+      "name": "DOCX 上传解析成功（PARSED）",
+      "pass": true,
+      "detail": "HTTP 200 / status PARSED / format DOCX"
+    },
+    {
+      "id": "A-02-03",
+      "name": "DOCX 导入后文书列表显示 PARSED",
+      "pass": true,
+      "detail": ""
+    },
+    {
+      "id": "A-02-03",
+      "name": "DOCX 解析得到候选范围",
+      "pass": true,
+      "detail": ""
+    },
+    {
+      "id": "A-02-03",
+      "name": "DOCX 提取范围确认成功",
+      "pass": true,
+      "detail": ""
+    },
+    {
+      "id": "A-02-03",
+      "name": "DOCX 读取确认后的正文快照",
+      "pass": true,
+      "detail": "实际 HTTP 200 / code 0 / message 成功"
+    },
+    {
+      "id": "A-02-03",
+      "name": "DOCX 正文快照可读且保留「本院认为」",
+      "pass": true,
+      "detail": "text head=（2026）验收民初字第9001号\n原告：甲。被告：乙。\n本院认为，合同依法成立并生效，双方应当按照约定全面履行义务。\n"
+    },
+    {
+      "id": "A-02-03",
+      "name": "PDF 上传解析成功（PARSED）",
+      "pass": true,
+      "detail": "HTTP 200 / status PARSED / format PDF"
+    },
+    {
+      "id": "A-02-03",
+      "name": "PDF 导入后文书列表显示 PARSED",
+      "pass": true,
+      "detail": ""
+    },
+    {
+      "id": "A-02-03",
+      "name": "PDF 解析得到候选范围",
+      "pass": true,
+      "detail": ""
+    },
+    {
+      "id": "A-02-03",
+      "name": "PDF 提取范围确认成功",
+      "pass": true,
+      "detail": ""
+    },
+    {
+      "id": "A-02-03",
+      "name": "PDF 读取确认后的正文快照",
+      "pass": true,
+      "detail": "实际 HTTP 200 / code 0 / message 成功"
+    },
+    {
+      "id": "A-02-03",
+      "name": "PDF 正文快照可读且保留「本院认为」",
+      "pass": true,
+      "detail": "text head=2026/12/31 16:19 验收样例\r\n（2026）验收⺠初字第9001号\r\n原告：甲。被告：⼄。\r\n本院认为，合同依法成⽴并⽣效，双⽅应当按照约定全⾯履"
+    },
+    {
+      "id": "A-03-01",
+      "name": "标签页初始为草稿可编辑且显示 16 行",
+      "pass": true,
+      "detail": "rows=16"
+    },
+    {
+      "id": "A-03-01",
+      "name": "标签第一行为 SF 且可编辑",
+      "pass": true,
+      "detail": ""
+    },
+    {
+      "id": "A-03-01",
+      "name": "标签配置保存成功并回显显示名",
+      "pass": true,
+      "detail": ""
+    },
+    {
+      "id": "A-03-01",
+      "name": "读取当前标签配置",
+      "pass": true,
+      "detail": "实际 HTTP 200 / code 0 / message 成功"
+    },
+    {
+      "id": "A-03-01",
+      "name": "标签列表为空被拒绝（400/9002）",
+      "pass": true,
+      "detail": "实际 400/9002"
+    },
+    {
+      "id": "A-03-01",
+      "name": "标签代码重复返回 400/2007",
+      "pass": true,
+      "detail": "期望 400/2007，实际 400/2007（标签代码重复：SF）"
+    },
+    {
+      "id": "A-03-02",
+      "name": "GM 缺二级标签返回 400/2007",
+      "pass": true,
+      "detail": "期望 400/2007，实际 400/2007（GM 必须至少配置一个二级标签）"
+    },
+    {
+      "id": "A-03-02",
+      "name": "SM 下非 SM-C 二级返回 400/2007",
+      "pass": true,
+      "detail": "期望 400/2007，实际 400/2007（SM 的二级标签仅允许 SM-C：SM-X）"
+    },
+    {
+      "id": "A-03-01",
+      "name": "指南版本为空被拒绝（400/9002）",
+      "pass": true,
+      "detail": "实际 400/9002"
+    },
+    {
+      "id": "A-03-01",
+      "name": "指南版本超过 32 字符被拒绝（400/9002）",
+      "pass": true,
+      "detail": "实际 400/9002"
+    },
+    {
+      "id": "A-03-02",
+      "name": "命题一级仅 SF/GF/SM/GM",
+      "pass": true,
+      "detail": "level1Prop=GF,GM,SF,SM"
+    },
+    {
+      "id": "A-03-02",
+      "name": "非命题一级仅 IS/AS/SS/JG/JD/Non-O",
+      "pass": true,
+      "detail": "level1Non=AS,IS,JD,JG,Non-O,SS"
+    },
+    {
+      "id": "A-03-02",
+      "name": "GM 挂 GM-L/I/U/M/O，SM 挂 SM-C",
+      "pass": true,
+      "detail": "gm=GM-I,GM-L,GM-M,GM-O,GM-U sm=SM-C"
+    },
+    {
+      "id": "A-04-01",
+      "name": "分配页展示 4 份已确认文书",
+      "pass": true,
+      "detail": "实际 4"
+    },
+    {
+      "id": "A-04-01",
+      "name": "仅 1 名标注员前端拦截",
+      "pass": true,
+      "detail": ""
+    },
+    {
+      "id": "A-04-01",
+      "name": "未满足条件未写入分配",
+      "pass": true,
+      "detail": "实际 HTTP 200 / code 0 / message 成功"
+    },
+    {
+      "id": "A-04-01",
+      "name": "前端拦截后未产生分配记录",
+      "pass": true,
+      "detail": ""
+    },
+    {
+      "id": "A-04-01",
+      "name": "文书 1 分配 2 标注员+1 裁定人成功（createdCount=3）",
+      "pass": true,
+      "detail": "HTTP 200 / createdCount 3"
+    },
+    {
+      "id": "A-04-01",
+      "name": "文书 #6 分配成功（createdCount=3）",
+      "pass": true,
+      "detail": "HTTP 200 / createdCount 3"
+    },
+    {
+      "id": "A-04-01",
+      "name": "文书 #7 分配成功（createdCount=3）",
+      "pass": true,
+      "detail": "HTTP 200 / createdCount 3"
+    },
+    {
+      "id": "A-04-01",
+      "name": "文书 #8 分配成功（createdCount=3）",
+      "pass": true,
+      "detail": "HTTP 200 / createdCount 3"
+    },
+    {
+      "id": "A-04-01",
+      "name": "四份文书分配生效",
+      "pass": true,
+      "detail": "实际 HTTP 200 / code 0 / message 成功"
+    },
+    {
+      "id": "A-04-01",
+      "name": "主任务生效分配共 12 条（4 份 × 3）",
+      "pass": true,
+      "detail": "total=12"
+    },
+    {
+      "id": "A-04-01",
+      "name": "页面当前生效分配显示 12 条",
+      "pass": true,
+      "detail": "rows=12"
+    },
+    {
+      "id": "A-04-01",
+      "name": "准备 T2 合法分配",
+      "pass": true,
+      "detail": "实际 HTTP 200 / code 0 / message 成功"
+    },
+    {
+      "id": "A-04-01",
+      "name": "T2 合法分配 createdCount=3",
+      "pass": true,
+      "detail": ""
+    },
+    {
+      "id": "A-04-01",
+      "name": "同一文书批次重复返回 400/2008",
+      "pass": true,
+      "detail": "期望 400/2008，实际 400/2008（同一文书不能重复分配）"
+    },
+    {
+      "id": "A-04-01",
+      "name": "标注员重复返回 400/2008",
+      "pass": true,
+      "detail": "期望 400/2008，实际 400/2008（每份文书须分配 2～5 名不重复的标注员）"
+    },
+    {
+      "id": "A-04-01",
+      "name": "标注员超过 5 人被拒绝（400/9002）",
+      "pass": true,
+      "detail": "实际 400/9002"
+    },
+    {
+      "id": "A-04-01",
+      "name": "文书不存在返回 404/2004",
+      "pass": true,
+      "detail": "期望 404/2004，实际 404/2004（文书不存在）"
+    },
+    {
+      "id": "A-04-01",
+      "name": "无标注员角色（学生）返回 400/2018",
+      "pass": true,
+      "detail": "期望 400/2018，实际 400/2018（用户 5 不具备 ANNOTATOR 角色或已停用）"
+    },
+    {
+      "id": "A-04-01",
+      "name": "创建标注员+裁定者双角色用户用于兼任负例",
+      "pass": true,
+      "detail": "实际 HTTP 200 / code 0 / message 成功"
+    },
+    {
+      "id": "A-04-01",
+      "name": "裁定人同时列为标注员返回 400/2008",
+      "pass": true,
+      "detail": "期望 400/2008，实际 400/2008（同一人不能同时担任标注员与裁定责任人）"
+    },
+    {
+      "id": "A-04-01",
+      "name": "读取 T2 分配用于调整负例",
+      "pass": true,
+      "detail": "实际 HTTP 200 / code 0 / message 成功"
+    },
+    {
+      "id": "A-04-01",
+      "name": "T2 分配仍为 2 标注员+1 裁定人",
+      "pass": true,
+      "detail": ""
+    },
+    {
+      "id": "A-04-02",
+      "name": "调整分配目标无角色返回 400/2018",
+      "pass": true,
+      "detail": "期望 400/2018，实际 400/2018（用户 5 不具备 ANNOTATOR 角色或已停用）"
+    },
+    {
+      "id": "A-04-02",
+      "name": "同人同角色重复返回 400/2008",
+      "pass": true,
+      "detail": "期望 400/2008，实际 400/2008（该用户已在此文书担任相同角色）"
+    },
+    {
+      "id": "A-04-02",
+      "name": "将标注员改为裁定人导致人数越界返回 400/2008",
+      "pass": true,
+      "detail": "期望 400/2008，实际 400/2008（该用户已在此文书担任相同角色）"
+    },
+    {
+      "id": "A-04-02",
+      "name": "不存在分配记录返回 404/2024",
+      "pass": true,
+      "detail": "期望 404/2024，实际 404/2024（分配不存在）"
+    },
+    {
+      "id": "A-04-02",
+      "name": "调整负例后 T2 分配未变化",
+      "pass": true,
+      "detail": "实际 HTTP 200 / code 0 / message 成功"
+    },
+    {
+      "id": "A-04-02",
+      "name": "T2 负例未改变分配",
+      "pass": true,
+      "detail": ""
+    },
+    {
+      "id": "A-04-02",
+      "name": "替换文书 4 的标注员为系统管理员成功",
+      "pass": true,
+      "detail": ""
+    },
+    {
+      "id": "A-04-02",
+      "name": "读取调整后主任务分配",
+      "pass": true,
+      "detail": "实际 HTTP 200 / code 0 / message 成功"
+    },
+    {
+      "id": "A-04-02",
+      "name": "文书 4 调整后仍为 2 标注员+1 裁定人，旧标注员已撤销",
+      "pass": true,
+      "detail": "[[3,\"ADJUDICATOR\"],[2,\"ANNOTATOR\"],[1,\"ANNOTATOR\"]]"
+    },
+    {
+      "id": "A-05-01",
+      "name": "新建用户成功且角色可兼任",
+      "pass": true,
+      "detail": "HTTP 200 / roles ANNOTATOR,STUDENT"
+    },
+    {
+      "id": "A-05-01",
+      "name": "按关键字查询到新用户",
+      "pass": true,
+      "detail": ""
+    },
+    {
+      "id": "A-05-01",
+      "name": "用户列表展示正常状态与两个角色标签",
+      "pass": true,
+      "detail": ""
+    },
+    {
+      "id": "A-05-01",
+      "name": "登录名重复返回 409/2011",
+      "pass": true,
+      "detail": "期望 409/2011，实际 409/2011（登录名已存在）"
+    },
+    {
+      "id": "A-05-01",
+      "name": "角色为空被拒绝（400/9002）",
+      "pass": true,
+      "detail": "实际 400/9002"
+    },
+    {
+      "id": "A-05-01",
+      "name": "非法角色码返回 400/2017",
+      "pass": true,
+      "detail": "期望 400/2017，实际 400/2017（角色码不合法：BOGUS）"
+    },
+    {
+      "id": "A-05-01",
+      "name": "登录名过短返回 400 参数错误",
+      "pass": true,
+      "detail": "实际 400/9002"
+    },
+    {
+      "id": "A-05-02",
+      "name": "停用确认弹窗提示不删除历史数据",
+      "pass": true,
+      "detail": ""
+    },
+    {
+      "id": "A-05-02",
+      "name": "停用用户成功",
+      "pass": true,
+      "detail": ""
+    },
+    {
+      "id": "A-05-02",
+      "name": "列表状态变为已停用且仍保留账号",
+      "pass": true,
+      "detail": ""
+    },
+    {
+      "id": "A-05-02",
+      "name": "停用用户不可登录（401/1004）",
+      "pass": true,
+      "detail": "实际 401/1004"
+    },
+    {
+      "id": "A-05-02",
+      "name": "恢复启用成功",
+      "pass": true,
+      "detail": ""
+    },
+    {
+      "id": "A-05-02",
+      "name": "恢复后可重新登录",
+      "pass": true,
+      "detail": ""
+    },
+    {
+      "id": "A-05-02",
+      "name": "管理员停用自己返回 403/1002",
+      "pass": true,
+      "detail": "期望 403/1002，实际 403/1002（不能停用当前登录账号）"
+    },
+    {
+      "id": "A-05-02",
+      "name": "不存在用户返回 404/2009",
+      "pass": true,
+      "detail": "期望 404/2009，实际 404/2009（用户不存在）"
+    },
+    {
+      "id": "A-05-03",
+      "name": "新建班级成功并绑定启用教师",
+      "pass": true,
+      "detail": ""
+    },
+    {
+      "id": "A-05-03",
+      "name": "班级添加学生成功",
+      "pass": true,
+      "detail": ""
+    },
+    {
+      "id": "A-05-03",
+      "name": "读取班级成员",
+      "pass": true,
+      "detail": "实际 HTTP 200 / code 0 / message 成功"
+    },
+    {
+      "id": "A-05-03",
+      "name": "成员列表包含在班学生",
+      "pass": true,
+      "detail": ""
+    },
+    {
+      "id": "A-05-03",
+      "name": "成员区显示在班状态",
+      "pass": true,
+      "detail": ""
+    },
+    {
+      "id": "A-05-03",
+      "name": "标记退出成功（LEFT）",
+      "pass": true,
+      "detail": ""
+    },
+    {
+      "id": "A-05-03",
+      "name": "退出后成员默认过滤",
+      "pass": true,
+      "detail": "实际 HTTP 200 / code 0 / message 成功"
+    },
+    {
+      "id": "A-05-03",
+      "name": "退出学生不再出现在默认成员列表",
+      "pass": true,
+      "detail": ""
+    },
+    {
+      "id": "A-05-03",
+      "name": "显示已退出成员包含历史记录",
+      "pass": true,
+      "detail": "实际 HTTP 200 / code 0 / message 成功"
+    },
+    {
+      "id": "A-05-03",
+      "name": "历史成员记录保留 LEFT 与退出时间",
+      "pass": true,
+      "detail": ""
+    },
+    {
+      "id": "A-05-03",
+      "name": "勾选显示已退出成员后列表可见且状态为已退出",
+      "pass": true,
+      "detail": ""
+    },
+    {
+      "id": "A-05-03",
+      "name": "恢复在班成功",
+      "pass": true,
+      "detail": ""
+    },
+    {
+      "id": "A-05-03",
+      "name": "无教师角色创建班级返回 400/2022",
+      "pass": true,
+      "detail": "期望 400/2022，实际 400/2022（班级负责教师不存在或不具备教师角色）"
+    },
+    {
+      "id": "A-05-03",
+      "name": "非学生加入班级返回 400/2023",
+      "pass": true,
+      "detail": "期望 400/2023，实际 400/2023（被添加用户不具备学生角色）"
+    },
+    {
+      "id": "A-05-03",
+      "name": "不存在成员更新返回 404/2019",
+      "pass": true,
+      "detail": "期望 404/2019，实际 404/2019（班级成员不存在）"
+    },
+    {
+      "id": "A-05-03",
+      "name": "班级维护不改变任务分配",
+      "pass": true,
+      "detail": "实际 HTTP 200 / code 0 / message 成功"
+    },
+    {
+      "id": "A-05-03",
+      "name": "班级成员关系未产生任何任务分配",
+      "pass": true,
+      "detail": ""
+    },
+    {
+      "id": "A-06-02",
+      "name": "草稿任务领取返回 409/2002",
+      "pass": true,
+      "detail": "期望 409/2002，实际 409/2002（任务不在进行中，不能领取）"
+    },
+    {
+      "id": "A-06-01",
+      "name": "发布成功生成任务号 TASK-YYYYMMDD-nn、状态 ACTIVE",
+      "pass": true,
+      "detail": "HTTP 200 / taskNo TASK-20261231-01 / status ACTIVE"
+    },
+    {
+      "id": "A-06-01",
+      "name": "发布后页面显示已发布与新任务号",
+      "pass": true,
+      "detail": ""
+    },
+    {
+      "id": "A-06-01",
+      "name": "发布后基本信息与标签只读标记可见",
+      "pass": true,
+      "detail": ""
+    },
+    {
+      "id": "A-03-01",
+      "name": "发布后标签页只读（全部输入禁用）",
+      "pass": true,
+      "detail": ""
+    },
+    {
+      "id": "A-03-01",
+      "name": "发布后保存标签返回 409/2020",
+      "pass": true,
+      "detail": "期望 409/2020，实际 409/2020（任务已发布，标签配置不可修改）"
+    },
+    {
+      "id": "A-04-03",
+      "name": "发布后人员分配页无调整入口/无保存按钮",
+      "pass": true,
+      "detail": ""
+    },
+    {
+      "id": "A-04-03",
+      "name": "发布后 POST assignments 返回 409/2002",
+      "pass": true,
+      "detail": "期望 409/2002，实际 409/2002（仅草稿任务可调整分配）"
+    },
+    {
+      "id": "A-04-03",
+      "name": "读取发布后生效分配",
+      "pass": true,
+      "detail": "实际 HTTP 200 / code 0 / message 成功"
+    },
+    {
+      "id": "A-04-03",
+      "name": "发布后 PUT assignment 返回 409/2002",
+      "pass": true,
+      "detail": "期望 409/2002，实际 409/2002（仅草稿任务可调整分配）"
+    },
+    {
+      "id": "A-06-03",
+      "name": "未登录访问管理端任务接口返回 401/1001",
+      "pass": true,
+      "detail": "期望 401/1001，实际 401/1001（未认证或会话已过期）"
+    },
+    {
+      "id": "A-06-03",
+      "name": "发布后标注员我的任务含主任务",
+      "pass": true,
+      "detail": "实际 HTTP 200 / code 0 / message 成功"
+    },
+    {
+      "id": "A-06-03",
+      "name": "/tasks/mine 返回已发布主任务且不含草稿负例任务",
+      "pass": true,
+      "detail": ""
+    },
+    {
+      "id": "A-06-03",
+      "name": "发布前 /tasks/mine 不含主任务",
+      "pass": true,
+      "detail": ""
+    },
+    {
+      "id": "A-06-03",
+      "name": "准备一份未分配给标注员的已确认文书",
+      "pass": true,
+      "detail": "实际 HTTP 200 / code 0 / message 成功"
+    },
+    {
+      "id": "A-06-03",
+      "name": "读取未分配文书候选范围",
+      "pass": true,
+      "detail": "实际 HTTP 200 / code 0 / message 成功"
+    },
+    {
+      "id": "A-06-03",
+      "name": "确认未分配文书提取范围",
+      "pass": true,
+      "detail": "实际 HTTP 200 / code 0 / message 成功"
+    },
+    {
+      "id": "A-06-03",
+      "name": "标注员我的文书仅返回本人已确认文书",
+      "pass": true,
+      "detail": "实际 HTTP 200 / code 0 / message 成功"
+    },
+    {
+      "id": "A-06-03",
+      "name": "我的文书包含 4 份主任务文书且不含未分配给本人的文书",
+      "pass": true,
+      "detail": "total=7"
+    },
+    {
+      "id": "A-06-02",
+      "name": "未分配用户（admin）领取主任务文书 1 返回 403/1002",
+      "pass": true,
+      "detail": "期望 403/1002，实际 403/1002（无权领取该文书：未分配给当前用户）"
+    },
+    {
+      "id": "A-06-02",
+      "name": "领取不存在文书返回 404/2004",
+      "pass": true,
+      "detail": "期望 404/2004，实际 404/2004（文书不存在）"
+    },
+    {
+      "id": "A-06-03",
+      "name": "标注员我的任务页面显示已发布主任务且不含草稿负例任务",
+      "pass": true,
+      "detail": ""
+    },
+    {
+      "id": "A-06-03",
+      "name": "查看我的文书显示 4 份分配给本人的已确认文书",
+      "pass": true,
+      "detail": "rows=4"
+    },
+    {
+      "id": "A-06-02",
+      "name": "领取本人既有分配文书成功（不抢占）",
+      "pass": true,
+      "detail": ""
+    },
+    {
+      "id": "A-06-02",
+      "name": "领取后进入工作台页面且显示该文书",
+      "pass": true,
+      "detail": ""
+    },
+    {
+      "id": "A-06-03",
+      "name": "标注员访问 /admin/tasks 被路由守卫拦回",
+      "pass": true,
+      "detail": "落地路径 /"
+    }
+  ],
+  "evidence": [
+    "tests/e2e/evidence/admin-m5/uc01-task-draft.png",
+    "tests/e2e/evidence/admin-m5/uc01-publish-blocked.png",
+    "tests/e2e/evidence/admin-m5/uc01-admin-task-list.png",
+    "tests/e2e/evidence/admin-m5/uc02-text-imported.png",
+    "tests/e2e/evidence/admin-m5/uc02-extract-panel.png",
+    "tests/e2e/evidence/admin-m5/uc02-confirmed.png",
+    "tests/e2e/evidence/admin-m5/uc02-upload-txt.png",
+    "tests/e2e/evidence/admin-m5/uc02-upload-docx.png",
+    "tests/e2e/evidence/admin-m5/uc02-upload-pdf.png",
+    "tests/e2e/evidence/admin-m5/uc03-labels.png",
+    "tests/e2e/evidence/admin-m5/uc03-labels-saved.png",
+    "tests/e2e/evidence/admin-m5/uc04-assignments.png",
+    "tests/e2e/evidence/admin-m5/uc04-reassigned.png",
+    "tests/e2e/evidence/admin-m5/uc05-users-created.png",
+    "tests/e2e/evidence/admin-m5/uc05-classes.png",
+    "tests/e2e/evidence/admin-m5/uc05-classes-left.png",
+    "tests/e2e/evidence/admin-m5/uc06-ready-to-publish.png",
+    "tests/e2e/evidence/admin-m5/uc06-published.png",
+    "tests/e2e/evidence/admin-m5/uc06-labels-frozen.png",
+    "tests/e2e/evidence/admin-m5/uc06-my-tasks.png",
+    "tests/e2e/evidence/admin-m5/uc06-workbench.png",
+    "tests/e2e/evidence/admin-m5/uc06-annotator-admin-denied.png"
+  ],
+  "observations": [
+    "UC-05 新建用户初始口令字段为可选；当前 UserService 未写入 sys_user_credential，新建用户暂不能用于真实登录；本次验收未以新用户登录，已列为已知限制/后续接口缺口。",
+    "UC-06 未确认文书领取 409/2005 经正常发布流程不可达（发布要求全部文书 CONFIRMED）；由 TaskServiceTest 单元测试覆盖。"
+  ],
+  "failures": [],
+  "consoleErrors": [
+    {
+      "page": "admin",
+      "text": "Failed to load resource: the server responded with a status of 404 (Not Found)"
+    }
+  ],
+  "pageErrors": [],
+  "result": "PASS",
+  "finishedAt": "2026-12-31T08:35:51.657Z"
+}
