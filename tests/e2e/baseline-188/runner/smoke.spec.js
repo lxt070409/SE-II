@@ -18,14 +18,12 @@ test('冒烟：前端首页可达', async ({ page }) => {
   await expect(page).toHaveURL(/\/login|\/$/);
 });
 
-test.describe('登录冒烟（需真实后端）', () => {
+test('冒烟：真实登录跳转', async ({ page }) => {
   test.skip(!process.env.SMOKE_FULL, '默认跳过，设 SMOKE_FULL=1 且后端就绪后执行');
 
-  test('冒烟：真实登录跳转', async ({ page }) => {
-    await page.goto('/login');
-    await page.getByLabel(/登录名|账号|loginName/i).fill(process.env.SMOKE_USER ?? 'teacher');
-    await page.getByLabel(/口令|密码|password/i).fill(process.env.SMOKE_PASS ?? 'teacher123');
-    await page.getByRole('button', { name: /登录|login/i }).click();
-    await expect(page).not.toHaveURL(/\/login/);
-  });
+  await page.goto('/login');
+  await page.getByLabel(/登录名|账号|loginName/i).fill(process.env.SMOKE_USER ?? 'teacher');
+  await page.getByLabel(/口令|密码|password/i).fill(process.env.SMOKE_PASS ?? 'teacher123');
+  await page.getByRole('button', { name: /登录|login/i }).click();
+  await expect(page).not.toHaveURL(/\/login/);
 });

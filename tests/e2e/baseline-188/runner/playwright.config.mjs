@@ -31,8 +31,8 @@ export default defineConfig({
       use: {
         ...devices['Desktop Edge'],
         channel: 'msedge',
-        // 复用登录态，避免重复登录；auth 状态由 helpers/login.js 生成
-        storageState: 'state/admin.json',
+        // 不在此处全局指定 storageState，否则未预先生成 state 文件时所有用例都会在启动即报 ENOENT。
+        // 需要登录态的用例请用 helpers/login.js 显式登录或自行 goto('/login') 走真实登录流程。
       },
     },
   ],
