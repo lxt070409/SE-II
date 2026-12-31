@@ -28,7 +28,7 @@
 | 文件解析 | 独立 `parse` 模块：TXT / DOCX / PDF / 粘贴文本 | PDF 尽力提取，不完整时返回可读原文供管理员人工修正，不阻塞任务创建 |
 | 认证 | JWT Bearer（HS256，claims：`sub` / `roles` / `activeRole` / `iat` / `exp`）+ 可配置 mock token | 角色 `ADMIN` / `ANNOTATOR` / `ADJUDICATOR` / `TEACHER` / `STUDENT`；同一账号可兼任，授权按激活角色与任务/班级范围判断；`xilitai.auth.mock-token-enabled` 默认 `true`，接受 `Bearer mock.<loginName>.<activeRole>.<ts>`（M2 起携带本次进入角色；兼容旧两段式 `mock.<loginName>.<ts>`，此时按 `sys_user.user_type` 的主角色解析），生产部署应关闭 |
 | 契约 | `contracts/openapi.yaml` | 契约先行，唯一事实源（58 paths / 72 operations / 52 error codes，info.version 1.0.0）；前端客户端由 `npm run api:generate` 生成到 `frontend/src/api/generated/`（gitignored） |
-| 测试 | 当前：JUnit 5 后端测试（53 类 502 tests；未设 `XILITAI_DB_IT=1` 时本地执行 457 项，跳过 8 个门控真库测试类共 45 项；含上下文装配自检、鉴权双通道一致性与 mock 令牌激活角色链路用例；`-Pcoverage` 可生成 JaCoCo 报告；覆盖率仅有 C 域 M5 分支快照（46 类 370 tests）测得全后端行覆盖 78.0%、C 域行覆盖 91.2%，当前 develop 未重跑且 CI 无覆盖率门禁）+ 门控 DB 侧集成测试 8 类 45 项（`SchemaConsistencyIT`、`AdjudicationPersistenceIT`、`AdjudicationFreezeDatabaseTest`、`AnnotationSubmissionDatabaseTest`、`AnnotationWorkspaceDatabaseTest`、`AdminTaskFlowIT`、`TaskFreezeLinkageIT`、`ResearchTeachingIsolationIT`，覆盖 `@EnabledIfEnvironmentVariable` 与 `@EnabledIf` 两种门控），需 `XILITAI_DB_IT=1`，CI 已开启并断言其确实执行 + 契约、SQL 与安全静态校验脚本（5 个）+ 前端类型检查与构建 + 前端域回归（`npm test`，113 项） | 回归跑器为 `frontend/scripts/run-tests.mjs`（esbuild 打包 + `node:test`）；Vitest 与 CDP 回归尚未落地；黑盒脚本已落 A 域 `tests/e2e/admin-m5.md`（UC-01～06）、B 域 `tests/e2e/annotation.md`（UC-07～12）、C 域 `tests/e2e/adjudication-export.md`（UC-13～18），当前覆盖 UC-01～18，D 域 UC-19～24 脚本、原型 188 项交互基线与演示录屏尚未落地；后端覆盖率目前仅有 C 域 M5 分支快照（全后端行 78.0%），需在 M5 验收中按当前全量重跑归档 |
+| 测试 | 当前：JUnit 5 后端测试（53 类 502 tests；未设 `XILITAI_DB_IT=1` 时本地执行 457 项，跳过 8 个门控真库测试类共 45 项；含上下文装配自检、鉴权双通道一致性与 mock 令牌激活角色链路用例；`-Pcoverage` 可生成 JaCoCo 报告；覆盖率仅有 C 域 M5 分支快照（46 类 370 tests）测得全后端行覆盖 78.0%、C 域行覆盖 91.2%，当前 develop 未重跑且 CI 无覆盖率门禁）+ 门控 DB 侧集成测试 8 类 45 项（`SchemaConsistencyIT`、`AdjudicationPersistenceIT`、`AdjudicationFreezeDatabaseTest`、`AnnotationSubmissionDatabaseTest`、`AnnotationWorkspaceDatabaseTest`、`AdminTaskFlowIT`、`TaskFreezeLinkageIT`、`ResearchTeachingIsolationIT`，覆盖 `@EnabledIfEnvironmentVariable` 与 `@EnabledIf` 两种门控），需 `XILITAI_DB_IT=1`，CI 已开启并断言其确实执行 + 契约、SQL 与安全静态校验脚本（5 个）+ 前端类型检查与构建 + 前端域回归（`npm test`，113 项） | 回归跑器为 `frontend/scripts/run-tests.mjs`（esbuild 打包 + `node:test`）；Vitest 与 CDP 回归尚未落地；黑盒脚本已落 A 域 `tests/e2e/admin-m5.md`（UC-01～06）、B 域 `tests/e2e/annotation.md`（UC-07～12）、C 域 `tests/e2e/adjudication-export.md`（UC-13～18）、D 域 `tests/e2e/teach-login.md`（UC-19～24），当前覆盖 UC-01～24 全量；原型 188 项交互基线与演示录屏尚未落地；后端覆盖率已按当前 develop 全量重跑（`-Pcoverage`）：全后端行 87.4%、D 域行 84.5%，均达 ≥70% 门槛，CI 覆盖率门禁尚未接入 |
 
 ## 仓库结构
 
@@ -82,8 +82,8 @@ SE-II/
 ├─ tests/
 │  ├─ contract/                   [A] check_openapi.py / check_error_codes.py / check_mapper_sql.py / check_security.py / check_db_it_executed.py / annotation-m1-cases.md / adjudication-export-cases.md（已落地）
 │  ├─ unit/                       [各成员] 占位（.gitkeep）；当前后端单测位于 backend/src/test/
-│  ├─ integration/                [D 牵头] annotation-draft.md（B 标注域）、admin-m5.md（A 管理端/任务域，M5）
-│  └─ e2e/                        admin-m5.md（A 域 UC-01～06）、annotation.md（B 域 UC-07～12）、adjudication-export.md（C 域 UC-13～18，含本地复测记录）；当前覆盖 UC-01～18，D 域 UC-19～24 脚本与 CDP 188 项基线待补
+│  ├─ integration/                [D 牵头] annotation-draft.md（B 标注域）、admin-m5.md（A 管理端/任务域，M5）、teach.md（D 教学/认证域，M5）
+│  └─ e2e/                        admin-m5.md（A 域 UC-01～06）、annotation.md（B 域 UC-07～12）、adjudication-export.md（C 域 UC-13～18，含本地复测记录）、teach-login.md（D 域 UC-19～24）；当前覆盖 UC-01～24 全量，CDP 188 项基线待补
 ├─ .github/workflows/ci.yml       [A] CI：安全基线与契约/SQL 静态校验 → 后端测试（含 mysql service 上的 DB 集成测试）→ 门控真库用例执行断言 → 前端生成客户端并构建 → 前端 npm test（113 项回归）
 ├─ .gitignore
 └─ README.md
@@ -171,8 +171,8 @@ npm run dev
 ## 测试与验收
 
 - 白盒：后端 JUnit 5 测试（`backend/src/test/`，53 个测试类 502 tests，含门控真库 8 类 45 项；覆盖认证/JWT、任务、用户/班级、解析、教学（含草稿发布与冻结文书派生）、标注校验、标注域真库闭环、裁定→冻结→导出→质量统计闭环、任务冻结联动、科研/教学隔离与上下文装配）、`tests/contract/` 契约/错误码/SQL/安全静态校验与前端域回归（`frontend/tests/annotation-m1.regression.ts` 22 项 + `workbench-m2.regression.ts` 19 项 + `adjudication-m3.regression.ts` 22 项 + `admin-m4.regression.ts` 18 项 + `export-m4.regression.ts` 9 项 + `quality-m4.regression.ts` 5 项 + `teach-m4.regression.ts` 18 项，共 113 项，`npm test`）已落地；`cd backend && mvn -Pcoverage test` 可生成 JaCoCo 报告；C 域 M5 分支快照（46 类 370 tests，设 `XILITAI_DB_IT=1` 连真库）测得 C 域行覆盖 91.2%、分支 72.2%，全后端行覆盖 78.0%；该数值未在合并后的当前 develop（53 类 502 tests）重跑，CI 也未接入覆盖率门禁。
-- 黑盒：按 UC 主流程与分支写等价类/边界/判定表用例，随 PR 提交，共 24 条（`tests/contract/` 已落地 `annotation-m1-cases.md`、`adjudication-export-cases.md`；`tests/e2e/` 已落地 `admin-m5.md`、`annotation.md`、`adjudication-export.md`，覆盖 UC-01～18；D 域 UC-19～24 与其余验收脚本待补）。
-- 集成：B 标注域见 `tests/integration/annotation-draft.md`（含与 C 的服务层交接），A 任务/管理域见 `tests/integration/admin-m5.md`（测试清单、A↔B/C/D 交接与门控执行说明）；B+C 标注→裁定、A+D 权限矩阵与科研/教学隔离、C+A 导出携带指南版本等其他结对脚本待补。
+- 黑盒：按 UC 主流程与分支写等价类/边界/判定表用例，随 PR 提交，共 24 条（`tests/contract/` 已落地 `annotation-m1-cases.md`、`adjudication-export-cases.md`；`tests/e2e/` 已落地 `admin-m5.md`、`annotation.md`、`adjudication-export.md`、`teach-login.md`，覆盖 UC-01～24 全量）。
+- 集成：B 标注域见 `tests/integration/annotation-draft.md`（含与 C 的服务层交接），A 任务/管理域见 `tests/integration/admin-m5.md`（测试清单、A↔B/C/D 交接与门控执行说明），D 教学/认证域见 `tests/integration/teach.md`（测试清单、C→D from-freeze、D↔C 物理隔离、A→D 认证交接与门控执行说明）；B+C 标注→裁定、A+D 权限矩阵与科研/教学隔离、C+A 导出携带指南版本等其他结对脚本待补。
 - 回归：D 维护的 CDP 回归跑器与原型 188 项交互基线仍在规划中、尚未落地；按需求附录 C 反向索引逐 REQ 核对，M5 正式验收报告与演示录屏待产出。
 
 ## 目录归属规则
