@@ -28,14 +28,14 @@
 | --- | --- | --- | --- |
 | D-19-01 | 教师登录，`/teach/samples/new` 选「自编」（sourceType=A），填写样例名称、指南版本、原文快照，添加命题条目（itemType=P、seqNo、charStart/End、labelL1/L2、explanation）与关系条目（itemType=R、relType、fromSeq/toSeq、explanation），提交「创建样例」。预期：返回样例 ID，跳转详情，状态 `DRAFT`，条目完整回显。 | 样例名称为空或超 200 字：`400/9002`；sourceType 非 `F`/`A`：`400/9002`；条目 itemType 非 `P`/`R`、seqNo<1：`400/9002`。 | `SampleServiceTest#create*` |
 | D-19-02 | 样例详情点「固化」，填写指南版本提交。预期：样例状态变 `SOLIDIFIED`，生成样例版本（sample_version），该版本可被 UC-20 发布。 | 未固化样例直接发布练习：`409/5004 SAMPLE_NOT_FROZEN`；样例不存在：`404/5003 SAMPLE_NOT_FOUND`。 | `SampleServiceTest#freeze*` |
-| D-19-03 | （from-freeze 派生）`/teach/samples/new` 选「定稿复制」（sourceType=F），点「选择冻结文书」，从 `GET /teach/frozen-documents` 列表选一条已冻结科研文书，预览其命题与关系（`GET /teach/frozen-documents/{docId}`），逐条填写解释说明后提交「派生标准答案」。预期：生成 DRAFT 样例，命题/关系/指南版本从冻结快照复制，解释说明逐条保存，不触碰科研标注库。 | 选择不存在的冻结文书：`404/2004 DOCUMENT_NOT_FOUND` 或 `404`；解释说明缺失某条（itemType/seqNo 不匹配）：`400/9002`；未冻结文书不出现于列表。 | `FrozenSnapshotQueryServiceTest`、`SampleServiceTest#createFromFreeze*` |
+| D-19-03 | （from-freeze 派生）`/teach/samples/new` 选「定稿复制」（sourceType=F），点「选择冻结文书」，从 `GET /teach/frozen-documents` 列表选一条已冻结科研文书，预览其命题与关系（`GET /teach/frozen-documents/{docId}`），逐条填写解释说明后提交「派生标准答案」。预期：生成 DRAFT 样例，命题/关系/指南版本从冻结快照复制，解释说明逐条保存，不触碰科研标注库。 | 文书不存在：`404/2004 DOCUMENT_NOT_FOUND`；文书存在但未冻结定稿：`409/4002 ADJUDICATION_STATUS_INVALID`；解释说明缺失/重复/超出冻结快照条目（itemType+seqNo 不匹配）：`400/9002`；未冻结文书不出现于列表。 | `FrozenSnapshotQueryServiceTest`、`SampleServiceTest#createFromFreeze*` |
 | D-19-04 | 样例列表 `/teach/samples` 按页展示本人样例（标题、来源类型、固化状态、指南版本），分页/翻页正常。预期：仅教师本人样例可见，其他教师的样例不可见。 | 学生访问 `/teach/samples`：路由守卫拦回或 `403/1002 FORBIDDEN`。 | `SampleServiceTest#list*`、`TeachAuthorizationTest` |
 
 ## UC-20 发布练习
 
 | 编号 | 正常操作与预期 | 反例与边界 | 对应自动化 |
 | --- | --- | --- | --- |
-| D-20-01 | 教师登录，`/teach/exercises` 点「发布练习」，选择已固化样例版本，填练习标题、开放/截止时间、可重作次数、反馈策略（N1/N2/S1/S2/F1/F2），选发布对象（班级 C 或学生 S），提交。预期：生成练习，状态 `PUBLISHED`，练习列表可见；发布对象正确记录（班级或学生）。 | 开放时间晚于截止时间：`400/5006 EXERCISE_WINDOW_INVALID` 或 `400/9002`；feedbackPolicy 非法：`400/9002`；发布对象为空：`400/9002`。 | `ExerciseServiceTest#publish*` |
+| D-20-01 | 教师登录，`/teach/exercises` 点「发布练习」，选择已固化样例版本，填练习标题、开放/截止时间、可重作次数、反馈策略（N1/N2/S1/S2/F1/F2），选发布对象（班级 C 或学生 S），提交。预期：生成练习，状态 `PUBLISHED`，练习列表可见；发布对象正确记录（班级或学生）。 | 截止时间不晚于开放时间：`400/5006 EXERCISE_WINDOW_INVALID`；feedbackPolicy 非 N1/N2/S1/S2/F1/F2：`400/9002`；发布对象为空：`400/9002`；样例未固化：`409/5004 SAMPLE_NOT_FROZEN`。 | `ExerciseServiceTest#publish*` |
 | D-20-02 | 练习详情 `/teach/exercises/{id}` 展示练习材料（命题/关系条目）与发布对象。预期：教师看到完整样例条目；不泄露标准答案的 explanation（解释说明）。 | 学生查看练习详情时，explanation 字段不应返回。 | `ExerciseServiceTest#get*` |
 | D-20-03 | 教师对已发布练习点「撤回」。预期：练习状态变 `WITHDRAWN`，学生端不再可见该练习。 | 撤回不存在的练习：`404/5005 EXERCISE_NOT_FOUND`；撤回非本人练习：`403/1002`。 | `ExerciseServiceTest#withdraw*` |
 
@@ -44,7 +44,7 @@
 | 编号 | 正常操作与预期 | 反例与边界 | 对应自动化 |
 | --- | --- | --- | --- |
 | D-21-01 | 学生登录，`/teach/exercises` 看到发布给本人的练习，进入详情，逐条填写命题（标签）与关系（连接），点「保存草稿」。预期：作答保存成功，可继续编辑。 | 学生访问未发布给本人的练习：`403/1002` 或列表不返回。 | `AnswerServiceTest#save*` |
-| D-21-02 | 学生完成作答后点「提交」。预期：作答提交成功，生成比对结果（状态 `SUBMITTED`），进入反馈视图。 | 练习未发布即提交：`404/5001 EXERCISE_NOT_PUBLISHED`；重复提交：`409/5002 DUPLICATE_SUBMIT`；可重作次数用尽：`409/5010 ATTEMPTS_EXHAUSTED`。 | `AnswerServiceTest#submit*` |
+| D-21-02 | 学生完成作答后点「提交」。预期：作答提交成功，生成比对结果（状态 `SUBMITTED`），进入反馈视图。 | 练习未发布或已撤回即提交：`404/5001 EXERCISE_NOT_PUBLISHED`；可重作次数用尽（再次提交且已提交次数达 maxAttempts）：`409/5010 ATTEMPTS_EXHAUSTED`。 | `AnswerServiceTest#submit*` |
 
 ## UC-22 查看比对结果
 
@@ -57,8 +57,8 @@
 
 | 编号 | 正常操作与预期 | 反例与边界 | 对应自动化 |
 | --- | --- | --- | --- |
-| D-23-01 | 教师登录，`/teach/stats` 选择班级与练习，查看学情。预期：展示应作/已作/未提交名单、结论分布、薄弱点（Top3）。 | 教师查看非本人班级/练习：`403/1002`；练习不存在：`404/5005`。 | `StatServiceTest`、`TeachAuthorizationTest` |
-| D-23-02 | 学情页点「发起跟进」，从薄弱点候选样例列表（`GET /teach/followup/candidates`）选一个已固化样例版本，生成跟进练习草稿。预期：生成 DRAFT 派生练习（source_exercise_id 指向原练习），不自动发布。 | weakPointType/weakPointCode 非法：`400/9002`；候选为空时提示无可用样例。 | `FollowupServiceTest`（8 用例） |
+| D-23-01 | 教师登录，`/teach/stats` 选择班级与练习，查看学情。预期：展示应作/已作/未提交名单、结论分布、薄弱点（Top3）。 | 教师查看非本人任课班级：`403/1002 FORBIDDEN`；班级不存在：`404/2010 CLASS_NOT_FOUND`；练习不存在：`404/5005 EXERCISE_NOT_FOUND`。 | `StatServiceTest`、`TeachAuthorizationTest` |
+| D-23-02 | 学情页点「发起跟进」，从薄弱点候选样例列表（`GET /teach/followup/candidates`）选一个已固化样例版本，生成跟进练习草稿。预期：生成 DRAFT 派生练习（source_exercise_id 指向原练习），不自动发布。 | weakPointType 非 L/R 或 weakPointCode 为空：`400/9002`；所选样例未覆盖该薄弱点：`400/9002`；候选为空时提示无可用样例。 | `FollowupServiceTest`（8 用例） |
 
 ## 跨域提示（不属于本表执行，但验收时需联调确认）
 
