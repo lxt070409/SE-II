@@ -15,7 +15,7 @@ M5 出口为全量回归与验收（黑盒 24 用例逐条过、单测 ≥70%、
 
 - 不新增或更改业务接口、schema、错误码；本轮仅补测试与文档，契约仍为 58 paths / 72 operations / 52 error codes。
 - 真库门控沿用 `XILITAI_DB_IT=1`；`ResearchTeachingIsolationIT` 纳入 CI 的 MySQL 8 服务执行与 `check_db_it_executed.py` 断言（当前共 8 个门控类）。
-- 2026-12-31 本地 MySQL 8 root 口令非默认、Docker daemon 未启动，按项目约定不猜测/修改本机数据库口令，本地真库门控整类跳过，真库通过结论以 CI 执行结果为准。
+- 2026-12-31 本机未设 `XILITAI_DB_IT=1`（本机无可用 MySQL 客户端，未启用真库门控），`mvn -Pcoverage test` 的 45 项门控真库用例按设计整类跳过，真库通过结论以 CI 的 MySQL 8 服务执行结果为准。
 - 188 项 CDP/原型交互基线与演示录屏本轮按 Master 决策跳过（属验收阶段真机浏览器/录屏工具产出，由 D 在正式验收时统一组织），不在仓库中伪造已通过记录。
 
 ## 验证结果
