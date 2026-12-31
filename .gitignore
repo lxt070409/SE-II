@@ -20,6 +20,8 @@ backend/target/
 .env
 .env.*
 !.env.example
+application-local.yml
+application-local.properties
 *.pem
 *.key
 *.p12
