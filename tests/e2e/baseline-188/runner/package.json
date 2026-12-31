@@ -1,0 +1,15 @@
+{
+  "name": "xilitai-baseline-runner",
+  "version": "0.1.0",
+  "private": true,
+  "type": "module",
+  "description": "188 项交互基线 Playwright 跑器（本机 Edge + 真实前后端），独立依赖，不侵入前端构建",
+  "scripts": {
+    "install-browser": "playwright install msedge",
+    "smoke": "playwright test smoke.spec.js --project=edge",
+    "test": "playwright test --project=edge"
+  },
+  "devDependencies": {
+    "@playwright/test": "^1.49.0"
+  }
+}

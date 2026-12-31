@@ -1,0 +1,189 @@
+﻿编号,域,当前页面/入口,交互检查点,操作步骤,预期结果,关联UC
+B-001,公共,登录页 /login,页面加载,打开 /login,渲染登录表单（登录名、口令、登录按钮）,UC-24
+B-002,公共,登录页 /login,登录名空校验,登录名为空提交,前端拦截或后端 400/9002,UC-24
+B-003,公共,登录页 /login,口令空校验,口令为空提交,前端拦截或后端 400/9002,UC-24
+B-004,公共,登录页 /login,口令错误,输入错误口令,401/1004 LOGIN_FAILED 不签发令牌,UC-24
+B-005,公共,登录页 /login,账号锁定,连续 5 次口令错误,423/1005 ACCOUNT_LOCKED 锁定 15 分钟,UC-24
+B-006,公共,登录页 /login,登录成功跳转,正确口令登录,签发 JWT 跳转默认首页,UC-24
+B-007,公共,登录页 /login,多角色选择,兼任账号登录,展示角色选择入口并确定激活角色,UC-24
+B-008,公共,登录页 /login,已登录访问登录页,登录态访问 /login,重定向到首页,UC-24
+B-009,公共,全局路由守卫,未登录拦截,未登录访问受保护页,拦回 /login 并带 redirect,UC-24
+B-010,公共,全局路由守卫,角色越权拦截,非授权角色访问受限页,拦回首页 denied=1,UC-24
+B-011,公共,全局路由守卫,404 页,访问不存在路径,渲染 NotFoundView,UC-24
+B-012,公共,顶部导航,当前用户与角色展示,登录后看顶部,显示当前用户与激活角色,UC-24
+B-013,公共,顶部导航,登出,点击登出,清除令牌回到 /login,UC-24
+B-014,公共,顶部导航,角色切换,兼任账号切换角色,激活角色变更且路由可达性变化,UC-24
+B-015,公共,令牌持久化,刷新保持登录,登录后刷新页面,/auth/me 返回 200 保持登录,UC-24
+B-016,公共,令牌持久化,令牌过期,过期令牌访问,401/1003 TOKEN_EXPIRED 拦回登录,UC-24
+B-017,公共,令牌伪造,伪造令牌访问,伪造 Bearer 访问,401/1001 UNAUTHORIZED,UC-24
+B-018,公共,首页 /,首页加载,登录后访问 /,渲染工作台首页,UC-24
+B-019,A域,/admin/tasks,任务列表加载,进入任务列表,展示任务列表与状态,UC-01
+B-020,A域,/admin/tasks,任务列表筛选,按状态/关键字筛选,列表正确过滤,UC-01
+B-021,A域,/admin/tasks/new,新建任务表单,进入新建页,展示标题/案由/起止时间表单,UC-01
+B-022,A域,/admin/tasks/new,标题空校验,标题留空提交,前端拦截或参数错误,UC-01
+B-023,A域,/admin/tasks/new,案由空校验,案由留空提交,前端拦截或参数错误,UC-01
+B-024,A域,/admin/tasks/new,时间非法校验,结束早于开始,前端拦截或参数错误,UC-01
+B-025,A域,/admin/tasks/new,创建草稿任务,填写合法信息提交,生成草稿任务跳详情,UC-01
+B-026,A域,/admin/tasks/:id,任务详情页签,进入任务详情,展示文书/标签/分配/发布页签,UC-01
+B-027,A域,/admin/tasks/:id,发布前置缺失提示,未齐备点发布,列出缺失项不可发布,UC-01
+B-028,A域,/admin/tasks/:id,发布任务,四类齐备后发布,生成任务号状态 ACTIVE,UC-06
+B-029,A域,/admin/tasks/:id,任务号格式,查看发布任务号,TASK-YYYYMMDD-nn 格式,UC-06
+B-030,A域,/admin/tasks/:id,发布后标签只读,发布后看标签页签,整页只读显示已冻结,UC-03
+B-031,A域,/admin/tasks/:id,导入文书-粘贴,粘贴含本院认为正文,生成 PARSED 文书记录,UC-02
+B-032,A域,/admin/tasks/:id,空白正文校验,空白正文导入,400/2021 EXTRACT_TEXT_EMPTY,UC-02
+B-033,A域,/admin/tasks/:id,重复文书校验,相同案号+版本再导入,409/2016 DUPLICATE_DOCUMENT,UC-02
+B-034,A域,/admin/tasks/:id,确认提取范围,调整起止后确认,状态 CONFIRMED 记录指纹,UC-02
+B-035,A域,/admin/tasks/:id,提取范围越界,起止越界确认,400/2006 EXTRACT_RANGE_INVALID,UC-02
+B-036,A域,/admin/tasks/:id,未确认禁止分配,未确认文书分配,400/2005 EXTRACT_NOT_CONFIRMED,UC-02
+B-037,A域,/admin/tasks/:id,文件上传,上传 TXT/DOCX/PDF,解析并展示候选范围,UC-02
+B-038,A域,/admin/tasks/:id,不支持后缀,上传非法后缀,400/2014 UNSUPPORTED_FILE_TYPE,UC-02
+B-039,A域,/admin/tasks/:id,超大文件,上传超 20MB,400/2015 FILE_TOO_LARGE,UC-02
+B-040,A域,/admin/tasks/:id,解析失败提示,损坏 PDF 上传,状态 FAILED 展示可读提示,UC-02
+B-041,A域,/admin/tasks/:id,默认标签展示,标签页签,展示默认 16 项标签,UC-03
+B-042,A域,/admin/tasks/:id,标签指南版本选择,选指南版本,可修改显示名与排序,UC-03
+B-043,A域,/admin/tasks/:id,保存标签配置,修改后保存,保存成功回显,UC-03
+B-044,A域,/admin/tasks/:id,标签非法校验,标签项非法,400/2007 LABEL_CONFIG_INVALID,UC-03
+B-045,A域,/admin/tasks/:id,标签树规则,GM 缺二级等,400/2007 拦截,UC-03
+B-046,A域,/admin/tasks/:id,分配标注员,选 2-5 标注员+1 裁定人,保存成功列出生效分配,UC-04
+B-047,A域,/admin/tasks/:id,分配人数越界,仅 1 人或多于 5 人,400/2008 ASSIGNMENT_INVALID,UC-04
+B-048,A域,/admin/tasks/:id,分配角色冲突,裁定人兼标注员,400/2008 拦截,UC-04
+B-049,A域,/admin/tasks/:id,调整分配,替换标注员或裁定人,旧分配撤销新分配生效,UC-04
+B-050,A域,/admin/tasks/:id,发布后分配只读,发布后看分配页签,无调整入口只读,UC-04
+B-051,A域,/admin/users,用户列表,进入用户管理,展示用户列表,UC-05
+B-052,A域,/admin/users,新建用户,填写登录名/显示名/类型/角色,新用户出现且启用,UC-05
+B-053,A域,/admin/users,登录名重复,重复登录名,409/2011 DUPLICATE_LOGIN_NAME,UC-05
+B-054,A域,/admin/users,角色非法,角色为空或非法,400/2017 ROLE_INVALID,UC-05
+B-055,A域,/admin/users,停用用户,点停用确认,状态停用不可登录,UC-05
+B-056,A域,/admin/users,恢复启用,点恢复启用,状态恢复启用,UC-05
+B-057,A域,/admin/users,停用自己,管理员停用自己,403/1002 拦截,UC-05
+B-058,A域,/admin/classes,班级列表,进入班级管理,展示班级列表,UC-05
+B-059,A域,/admin/classes,新建班级,选教师填名称学期,班级创建成功,UC-05
+B-060,A域,/admin/classes,教师非法,教师停用或无角色,400/2022 CLASS_TEACHER_INVALID,UC-05
+B-061,A域,/admin/classes,管理成员,添加启用学生,成员列表正确展示,UC-05
+B-062,A域,/admin/classes,成员角色非法,添加停用/非学生,400/2023 拦截,UC-05
+B-063,A域,/my-tasks,我的任务列表,标注员登录进入,展示已发布任务,UC-06
+B-064,A域,/my-tasks,查看我的文书,点查看我的文书,展示分配本人的文书,UC-06
+B-065,A域,/my-tasks,领取文书,点领取,进入工作台提示成功,UC-06
+B-066,A域,/my-tasks,越权领取,未分配用户领取,403/1002 拦截,UC-06
+B-067,B域,/workbench,工作台加载,领取后进入,加载标注工作台,UC-06
+B-068,B域,/workbench,切分版本,首次进入,version 为 0,UC-07
+B-069,B域,/workbench,切分保存,按句号分号切分保存,切分边界正确保留引号内分号,UC-07
+B-070,B域,/workbench,引号内落刀拦截,引号内切分,界面阻止或 400/3003,UC-07
+B-071,B域,/workbench,同版本竞争,双窗口同版本保存,仅一次成功另一次版本冲突,UC-07
+B-072,B域,/workbench,切分锁定,丁确认发布后重载,切分边界相同且锁定,UC-07
+B-073,B域,/workbench,命题标注,给片段标注有效标签,保存刷新文字片段一致,UC-08
+B-074,B域,/workbench,GM 缺二级暂存,选 GM 不填二级,允许暂存提交被阻止,UC-08
+B-075,B域,/workbench,命题草稿隔离,甲乙分别保存,个人草稿相互隔离,UC-08
+B-076,B域,/workbench,命题提交,有效标签提交,提交成功,UC-08
+B-077,B域,/workbench,关系建立,定稿后建 S(P1,P3),保存刷新端点类型不变,UC-09
+B-078,B域,/workbench,关系成环拦截,建反向 A(P3,P1),保存被阻止,UC-09
+B-079,B域,/workbench,关系调序判重,调序重复 I 集合,判重拦截,UC-09
+B-080,B域,/workbench,论证图示加载,关系轮看图,显示命题与边,UC-10
+B-081,B域,/workbench,图示缩放拖动,缩放拖动图,视图正常响应,UC-10
+B-082,B域,/workbench,图示列表切换,切列表再返回,状态一致,UC-10
+B-083,B域,/workbench,导出 SVG,导出当前 SVG,独立打开文字箭头可辨,UC-10
+B-084,B域,/workbench,删除关系同步,删除关系,图与列表同步更新,UC-10
+B-085,B域,/workbench,提交后只读,甲提交后重载,进入只读视图,UC-11
+B-086,B域,/workbench,提交后撤回,裁定开始前撤回,恢复编辑,UC-11
+B-087,B域,/workbench,重新提交新 ID,重新提交,产生新记录 ID,UC-11
+B-088,B域,/workbench,他人撤回拦截,乙撤回甲记录,不能撤回,UC-11
+B-089,B域,/workbench,过期版本提交,过期版本提交,400/3001 拦截,UC-11
+B-090,B域,/workbench,裁定后禁止撤回,已有裁定再撤回,不再显示撤回入口,UC-11
+B-091,B域,/workbench,待裁定清单,丁查任务,显示提交进度 1/2 等,UC-12
+B-092,B域,/workbench,撤回移出清单,甲撤回后,该轮移出清单,UC-12
+B-093,B域,/workbench,两人提交显示,两人提交后,显示 2/2,UC-12
+B-094,B域,/workbench,无分歧定稿,无分歧显式确认,命题定稿,UC-12
+B-095,B域,/workbench,越权数据隔离,丙查看,不能看到越权数据,UC-12
+B-096,B域,/workbench,部分提交禁冻结,部分提交,不允许冻结,UC-12
+B-097,B域,/workbench,冻结移出清单,最终冻结,文书移出待裁定清单,UC-12
+B-098,B域,/workbench,命题轮移出,命题定稿后,命题轮移出仅关系轮,UC-12
+B-099,B域,/workbench,关系轮提交,甲乙关系提交,关系轮进入清单,UC-12
+B-100,B域,/workbench,冻结后禁写,冻结后写关系,409/4002 拒绝,UC-12
+B-101,B域,/workbench,图示颜色方向,看图,文字箭头颜色方向可辨,UC-10
+B-102,B域,/workbench,关系轮只显示,切关系轮,只显示第 2 轮提交,UC-12
+B-103,B域,/workbench,命题锁定,定稿后重进,命题锁定不可改,UC-09
+B-104,B域,/workbench,端点文本一致,核对 P1-P3,文本与原文一致,UC-09
+B-105,C域,/adjudication,待裁定队列,裁定者进入,展示待裁定清单,UC-13
+B-106,C域,/adjudication,队列筛选,筛选任务/案号,清单正确过滤,UC-13
+B-107,C域,/adjudication/:docId,比对页加载,进入文书裁定,左原文右并排版本,UC-13
+B-108,C域,/adjudication/:docId,冲突项默认,默认只列冲突,冲突项列出,UC-13
+B-109,C域,/adjudication/:docId,显示一致项,打开显示一致项,一致项列出可区分,UC-13
+B-110,C域,/adjudication/:docId,阶段状态显示,看页面,显示当前阶段与剩余分歧,UC-13
+B-111,C域,/adjudication/:docId,越权访问,丙访问比对,403/1002 拒绝,UC-13
+B-112,C域,/adjudication/:docId,单版本不冲突,一人提交,只显示一版本无虚假冲突,UC-13
+B-113,C域,/adjudication/:docId,命题裁定 SELECT,SELECT_VERSION 处置,需 sourceVersionId,UC-14
+B-114,C域,/adjudication/:docId,命题裁定 NEW,CREATE_NEW 新建,新建正确标签,UC-14
+B-115,C域,/adjudication/:docId,命题裁定 MERGE,MERGE 合并,合并文本重排序号,UC-14
+B-116,C域,/adjudication/:docId,命题裁定 EXCLUDE,EXCLUDE 剔除,留 comment,UC-14
+B-117,C域,/adjudication/:docId,裁定计数,处置后看 VO,decidedCount 增 remaining 减,UC-14
+B-118,C域,/adjudication/:docId,命题定稿,全部处置后定稿,返回 propSetVersionId 只读,UC-14
+B-119,C域,/adjudication/:docId,裁定缺参,缺 sourceVersionId,400/9002,UC-14
+B-120,C域,/adjudication/:docId,裁定过期轮,expectedRound 过期,409/4002,UC-14
+B-121,C域,/adjudication/:docId,关系裁定 SELECT,关系 SELECT_VERSION,选版本,UC-15
+B-122,C域,/adjudication/:docId,关系裁定 NEW,CREATE_NEW 关系,需 relationType 端点,UC-15
+B-123,C域,/adjudication/:docId,I 类成员,I 类填 memberKeys,至少 2 不重复,UC-15
+B-124,C域,/adjudication/:docId,关系成环拦截,新增成环,400/3002,UC-15
+B-125,C域,/adjudication/:docId,关系自环拦截,自环,400/3002,UC-15
+B-126,C域,/adjudication/:docId,关系悬空,端点不在命题集,400/3004,UC-15
+B-127,C域,/adjudication/:docId,冻结面板,冻结二次确认,展示冻结面板,UC-16
+B-128,C域,/adjudication/:docId,冻结成功,确认冻结,返回 FreezeVO 快照哈希,UC-16
+B-129,C域,/adjudication/:docId,冻结前置,有未裁定分歧冻结,409/4002 列未裁定,UC-16
+B-130,C域,/adjudication/:docId,重复冻结,再次冻结,409/4002,UC-16
+B-131,C域,/adjudication/:docId,冻结后只读,冻结后看页面,工作台与比对只读,UC-16
+B-132,C域,/adjudication/:docId/export,单文书导出,进入导出页,选格式创建导出,UC-17
+B-133,C域,/adjudication/:docId/export,导出格式选择,选 JSON/XLSX/SVG/PNG/JPG/ZIP,返回 exportId 与状态,UC-17
+B-134,C域,/adjudication/:docId/export,导出轮询,轮询到 DONE,fileUrl fileSize sha256 非空,UC-17
+B-135,C域,/adjudication/:docId/export,导出下载,点下载,文件名正确,UC-17
+B-136,C域,/adjudication/:docId/export,未冻结导出,未冻结文书导出,409/4002,UC-17
+B-137,C域,/adjudication/:docId/export,格式非法,formats 空或非法,400/9002,UC-17
+B-138,C域,/admin/exports,导出中心,管理员进入,展示导出中心,UC-17
+B-139,C域,/admin/exports,批量导出,批量导出,超 50 份分片,UC-17
+B-140,C域,/admin/exports,分片下载,分片下载,/parts/{partNo} 下载,UC-17
+B-141,C域,/adjudication/statistics,裁定者统计,丁进入,仅见本人负责文书,UC-18
+B-142,C域,/admin/statistics,质量统计,管理员进入,选维度统计,UC-18
+B-143,C域,/admin/statistics,维度选择,选 TASK/DOC/ANNOTATOR,正确统计,UC-18
+B-144,C域,/admin/statistics,一致率展示,看表格,一致率百分数两位小数,UC-18
+B-145,C域,/admin/statistics,样本不足,样本小于阈值,comparable=false 提示,UC-18
+B-146,C域,/admin/statistics,历史报表,再次统计,生成新报表旧报表可查,UC-18
+B-147,D域,/teach/samples/new,新建样例-自编,选自编 sourceType=A,填写条目提交,生成 DRAFT 样例,UC-19
+B-148,D域,/teach/samples/new,样例名空校验,样例名为空,400/9002,UC-19
+B-149,D域,/teach/samples/new,条目类型校验,itemType 非法,400/9002,UC-19
+B-150,D域,/teach/samples/new,from-freeze 派生,选定稿复制选冻结文书,生成派生样例,UC-19
+B-151,D域,/teach/samples/new,冻结文书列表,选冻结文书,GET 列表展示已冻结文书,UC-19
+B-152,D域,/teach/samples/new,冻结文书预览,预览命题关系,展示命题与关系,UC-19
+B-153,D域,/teach/samples/new,未冻结文书,选未冻结文书,409/4002 拦截,UC-19
+B-154,D域,/teach/samples/new,解释说明缺失,派生解释缺失,400/9002,UC-19
+B-155,D域,/teach/samples/:id,样例详情,进入样例详情,条目完整回显,UC-19
+B-156,D域,/teach/samples/:id,固化样例,点固化填指南版本,状态 SOLIDIFIED 生成版本,UC-19
+B-157,D域,/teach/samples/:id,未固化发布,未固化样例发布,409/5004,UC-19
+B-158,D域,/teach/samples,样例列表,进入列表,分页展示本人样例,UC-19
+B-159,D域,/teach/samples,样例隔离,看列表,仅本人样例可见,UC-19
+B-160,D域,/teach/samples,学生越权,学生访问,403/1002 拦回,UC-19
+B-161,D域,/teach/exercises,发布练习,选固化版本填标题时间,生成 PUBLISHED 练习,UC-20
+B-162,D域,/teach/exercises,时间窗校验,截止不晚于开放,400/5006,UC-20
+B-163,D域,/teach/exercises,反馈策略校验,策略非法,400/9002,UC-20
+B-164,D域,/teach/exercises,发布对象,选班级或学生,发布对象正确记录,UC-20
+B-165,D域,/teach/exercises/:id,练习详情,进入详情,展示材料与发布对象,UC-20
+B-166,D域,/teach/exercises/:id,不泄露解释,学生看详情,explanation 不返回,UC-20
+B-167,D域,/teach/exercises,撤回练习,点撤回,状态 WITHDRAWN 学生不可见,UC-20
+B-168,D域,/teach/exercises,学生练习列表,学生进入,看到发布给本人的练习,UC-21
+B-169,D域,/teach/exercises/:id,作答保存草稿,逐条作答保存,保存成功可继续编辑,UC-21
+B-170,D域,/teach/exercises/:id,未发布给本人,学生访问他人练习,403/1002,UC-21
+B-171,D域,/teach/exercises/:id,提交作答,完成作答提交,生成比对状态 SUBMITTED,UC-21
+B-172,D域,/teach/exercises/:id,次数用尽,超 maxAttempts 提交,409/5010,UC-21
+B-173,D域,/teach/exercises/:id,查看比对结果,提交后看结果,展示结论分布与逐条结论,UC-22
+B-174,D域,/teach/exercises/:id,未提交看比对,未提交看结果,409/5008,UC-22
+B-175,D域,/teach/exercises/:id,反馈未开放,反馈未开放看结果,403/5009,UC-22
+B-176,D域,/teach/exercises/:id,命题五类结论,看逐条结论,OK/MI/MU/LD/RD 正确,UC-22
+B-177,D域,/teach/exercises/:id,关系四类结论,看关系结论,RM/RX/RT/RR 正确,UC-22
+B-178,D域,/teach/exercises/:id,结论颜色分级,看颜色,中文标注颜色分级,UC-22
+B-179,D域,/teach/stats,学情查看,选班级练习,展示名单/分布/薄弱点,UC-23
+B-180,D域,/teach/stats,非本人班级,看他人班级,403/1002,UC-23
+B-181,D域,/teach/stats,班级不存在,选不存在班级,404/2010,UC-23
+B-182,D域,/teach/stats,薄弱点 Top3,看薄弱点,展示 Top3,UC-23
+B-183,D域,/teach/followup,发起跟进,选候选样例,生成 DRAFT 派生练习,UC-23
+B-184,D域,/teach/followup,候选样例列表,看候选,GET 候选列表,UC-23
+B-185,D域,/teach/followup,薄弱点非法,weakPointType 非法,400/9002,UC-23
+B-186,D域,/teach/followup,候选为空,无候选样例,提示无可用样例,UC-23
+B-187,D域,/teach,教学导航,进入教学区,导航栏正常,UC-19
+B-188,D域,/teach,学生教学区,学生进入教学区,仅见练习相关入口,UC-21
