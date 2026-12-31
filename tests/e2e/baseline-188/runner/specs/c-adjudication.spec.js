@@ -1,0 +1,401 @@
+// @ts-check
+// 188 项交互基线 · C 域（B-105 ~ B-146）
+// 覆盖：UC-13 多版本比对、UC-14 命题轮裁定、UC-15 关系轮裁定、UC-16 冻结定稿、
+//       UC-17 导出、UC-18 质量统计
+// 运行：npx playwright test runner/specs/c-adjudication.spec.js
+// 说明：依赖真实后端 + 前端 dev（http://localhost:5173）。
+//       C 域绝大部分用例（裁定、冻结、导出、统计）依赖真实业务数据与前置状态
+//       （已提交标注、冲突、冻结文书、导出记录、统计样本等），用 test.skip 标注前置条件；
+//       纯可达 / 渲染 / 角色类用例（队列加载、路由可达、越权拦截、页面渲染）用真实断言。
+//       角色：adjudicator/adjudicator123 访问 /adjudication*；admin/admin123 访问 /admin/exports、/admin/statistics。
+import { test, expect } from '@playwright/test';
+
+async function login(page, user, pass) {
+  await page.goto('/login');
+  await page.locator('input[name="loginName"]').fill(user);
+  await page.locator('input[name="password"]').fill(pass);
+  await page.locator('button.submit').click();
+  await expect(page).not.toHaveURL(/\/login/);
+}
+
+// ─────────────────────────────────────────────────────────────
+// UC-13 多版本比对与待裁定队列（B-105 ~ B-112）
+// ─────────────────────────────────────────────────────────────
+test.describe('UC-13 多版本比对与待裁定队列', () => {
+  test('B-105 /adjudication 待裁定队列：展示待裁定清单', async ({ page }) => {
+    await login(page, 'adjudicator', 'adjudicator123');
+    await page.goto('/adjudication');
+    await expect(page.locator('.queue-page')).toBeVisible();
+    await expect(page.getByRole('heading', { name: '待裁定文书队列' })).toBeVisible();
+    // 两个清单卡片均渲染：我负责的在办文书 + 待裁定清单
+    await expect(page.getByText('待裁定清单', { exact: false })).toBeVisible();
+    await expect(page.getByText('我负责的在办文书', { exact: false })).toBeVisible();
+  });
+
+  test('B-106 /adjudication 队列筛选：筛选任务/案号', async ({ page }) => {
+    await login(page, 'adjudicator', 'adjudicator123');
+    await page.goto('/adjudication');
+    const filterBar = page.locator('.filter-bar');
+    await expect(filterBar).toBeVisible();
+    // 任务 ID（数字）与案由/案号关键词两个筛选输入
+    const taskIdInput = page.locator('.filter-bar input[type="number"]');
+    await expect(taskIdInput).toBeVisible();
+    await expect(page.getByPlaceholder('如：买卖合同、苏01民初')).toBeVisible();
+    await taskIdInput.fill('1');
+    await page.getByPlaceholder('如：买卖合同、苏01民初').fill('买卖合同');
+    await page.getByRole('button', { name: '查询' }).click();
+    // 查询后仍停留在队列页
+    await expect(page).toHaveURL(/\/adjudication/);
+    await expect(page.locator('.queue-page')).toBeVisible();
+  });
+
+  test('B-107 /adjudication/:docId 比对页加载：左原文右并排版本', async ({ page }) => {
+    // 前置：并排版本比对需 docId 存在多标注提交；此处断言工作台可达与头部渲染
+    await login(page, 'adjudicator', 'adjudicator123');
+    await page.goto('/adjudication/1');
+    await expect(page.locator('.adj-page')).toBeVisible();
+    await expect(page.getByRole('heading', { name: /多版本比对与冲突裁定/ })).toBeVisible();
+    await expect(page.locator('.stage-stepper')).toBeVisible();
+  });
+
+  test('B-108 /adjudication/:docId 冲突项默认：默认只列冲突', async ({ page }) => {
+    // 前置：需 docId 存在含冲突的多版本比对数据，验证默认不勾选「显示一致条目」
+    test.skip();
+    await login(page, 'adjudicator', 'adjudicator123');
+    await page.goto('/adjudication/1');
+    await expect(page.locator('.toggle-unchanged input')).not.toBeChecked();
+  });
+
+  test('B-109 /adjudication/:docId 显示一致项：一致项列出可区分', async ({ page }) => {
+    // 前置：需 docId 同时存在冲突项与一致项，勾选「显示一致条目」后一致项以区分样式列出
+    test.skip();
+    await login(page, 'adjudicator', 'adjudicator123');
+    await page.goto('/adjudication/1');
+    await page.locator('.toggle-unchanged input').check();
+    await expect(page.locator('.item-stack')).toBeVisible();
+  });
+
+  test('B-110 /adjudication/:docId 阶段状态显示：当前阶段与剩余分歧', async ({ page }) => {
+    // 四阶段导航条始终渲染；「剩余分歧」计数需比对数据（见 B-108 系列 skip）
+    await login(page, 'adjudicator', 'adjudicator123');
+    await page.goto('/adjudication/1');
+    const steps = page.locator('.stage-stepper .step-btn');
+    await expect(steps).toHaveCount(4);
+    await expect(steps.nth(0)).toContainText('统一切分确认');
+    await expect(steps.nth(1)).toContainText('第一轮');
+    await expect(steps.nth(2)).toContainText('第二轮');
+    await expect(steps.nth(3)).toContainText('最终冻结');
+  });
+
+  test('B-111 /adjudication/:docId 越权访问：403/1002 拒绝', async ({ page }) => {
+    // 路由守卫：非 ADJUDICATOR（teacher）访问裁定页被拦回首页（denied=1）
+    await login(page, 'teacher', 'teacher123');
+    await page.goto('/adjudication/1');
+    await expect(page).toHaveURL(/denied=1/);
+  });
+
+  test('B-112 /adjudication/:docId 单版本不冲突：只显示一版本', async ({ page }) => {
+    // 前置：需 docId 仅存在单一标注版本、无冲突场景
+    test.skip();
+    await login(page, 'adjudicator', 'adjudicator123');
+    await page.goto('/adjudication/1');
+    await expect(page.locator('.item-stack')).toBeVisible();
+  });
+});
+
+// ─────────────────────────────────────────────────────────────
+// UC-14 命题轮裁定（B-113 ~ B-120）
+// ─────────────────────────────────────────────────────────────
+test.describe('UC-14 命题轮裁定', () => {
+  test('B-113 命题裁定 SELECT：SELECT_VERSION 需 sourceVersionId', async ({ page }) => {
+    // 前置：需命题轮冲突条目，选择某版本裁定（SELECT_VERSION 必填 sourceVersionId）
+    test.skip();
+    await login(page, 'adjudicator', 'adjudicator123');
+    await page.goto('/adjudication/1?round=1');
+    await expect(page.locator('.item-stack')).toBeVisible();
+  });
+
+  test('B-114 命题裁定 NEW：CREATE_NEW 新建', async ({ page }) => {
+    // 前置：需命题轮冲突条目，执行 CREATE_NEW 新建命题
+    test.skip();
+    await login(page, 'adjudicator', 'adjudicator123');
+    await page.goto('/adjudication/1?round=1');
+    await expect(page.locator('.item-stack')).toBeVisible();
+  });
+
+  test('B-115 命题裁定 MERGE：MERGE 合并重排序号', async ({ page }) => {
+    // 前置：需命题轮冲突条目，执行 MERGE 合并并重排命题序号
+    test.skip();
+    await login(page, 'adjudicator', 'adjudicator123');
+    await page.goto('/adjudication/1?round=1');
+    await expect(page.locator('.item-stack')).toBeVisible();
+  });
+
+  test('B-116 命题裁定 EXCLUDE：EXCLUDE 留 comment', async ({ page }) => {
+    // 前置：需命题轮冲突条目，执行 EXCLUDE 排除并填写 comment
+    test.skip();
+    await login(page, 'adjudicator', 'adjudicator123');
+    await page.goto('/adjudication/1?round=1');
+    await expect(page.locator('.item-stack')).toBeVisible();
+  });
+
+  test('B-117 裁定计数：decidedCount 增 remaining 减', async ({ page }) => {
+    // 前置：需命题轮冲突条目，提交裁定后验证已裁数增、剩余未决减
+    test.skip();
+    await login(page, 'adjudicator', 'adjudicator123');
+    await page.goto('/adjudication/1?round=1');
+    await expect(page.locator('.summary-grid')).toBeVisible();
+  });
+
+  test('B-118 命题定稿：返回 propSetVersionId 只读', async ({ page }) => {
+    // 前置：需第一轮分歧清零并满足区间完整性，确认命题定稿后返回 propSetVersionId 且转只读
+    test.skip();
+    await login(page, 'adjudicator', 'adjudicator123');
+    await page.goto('/adjudication/1?round=1');
+    await expect(page.locator('.round-handoff-card')).toBeVisible();
+  });
+
+  test('B-119 裁定缺参：缺 sourceVersionId 400/9002', async ({ page }) => {
+    // 前置：SELECT_VERSION 缺 sourceVersionId，后端 400/9002；前端无非法入口，实机走接口验证
+    test.skip();
+    await login(page, 'adjudicator', 'adjudicator123');
+    await page.goto('/adjudication/1?round=1');
+  });
+
+  test('B-120 裁定过期轮：expectedRound 过期 409/4002', async ({ page }) => {
+    // 前置：提交 expectedRound 与当前轮次不符，后端 409/4002；实机走接口验证
+    test.skip();
+    await login(page, 'adjudicator', 'adjudicator123');
+    await page.goto('/adjudication/1?round=1');
+  });
+});
+
+// ─────────────────────────────────────────────────────────────
+// UC-15 关系轮裁定（B-121 ~ B-126）
+// ─────────────────────────────────────────────────────────────
+test.describe('UC-15 关系轮裁定', () => {
+  test('B-121 关系裁定 SELECT：选版本', async ({ page }) => {
+    // 前置：需关系轮冲突条目，SELECT_VERSION 选某版本
+    test.skip();
+    await login(page, 'adjudicator', 'adjudicator123');
+    await page.goto('/adjudication/1?round=2');
+    await expect(page.locator('.item-stack')).toBeVisible();
+  });
+
+  test('B-122 关系裁定 NEW：CREATE_NEW 需 relationType 端点', async ({ page }) => {
+    // 前置：需关系轮冲突条目，CREATE_NEW 需 relationType 与端点（memberKeys）
+    test.skip();
+    await login(page, 'adjudicator', 'adjudicator123');
+    await page.goto('/adjudication/1?round=2');
+    await expect(page.locator('.item-stack')).toBeVisible();
+  });
+
+  test('B-123 I 类成员：memberKeys 至少 2 不重复', async ({ page }) => {
+    // 前置：I 类关系成员端点校验，memberKeys 至少 2 且不重复（接口校验）
+    test.skip();
+    await login(page, 'adjudicator', 'adjudicator123');
+    await page.goto('/adjudication/1?round=2');
+  });
+
+  test('B-124 关系成环拦截：400/3002', async ({ page }) => {
+    // 前置：构造成环关系提交，后端 400/3002；实机走接口验证
+    test.skip();
+    await login(page, 'adjudicator', 'adjudicator123');
+    await page.goto('/adjudication/1?round=2');
+  });
+
+  test('B-125 关系自环拦截：400/3002', async ({ page }) => {
+    // 前置：构造自环关系提交，后端 400/3002；实机走接口验证
+    test.skip();
+    await login(page, 'adjudicator', 'adjudicator123');
+    await page.goto('/adjudication/1?round=2');
+  });
+
+  test('B-126 关系悬空：端点不在命题集 400/3004', async ({ page }) => {
+    // 前置：端点不在已定稿命题集内，后端 400/3004；实机走接口验证
+    test.skip();
+    await login(page, 'adjudicator', 'adjudicator123');
+    await page.goto('/adjudication/1?round=2');
+  });
+});
+
+// ─────────────────────────────────────────────────────────────
+// UC-16 冻结定稿（B-127 ~ B-131）
+// ─────────────────────────────────────────────────────────────
+test.describe('UC-16 冻结定稿', () => {
+  test('B-127 冻结面板：冻结二次确认', async ({ page }) => {
+    // 前置：需第二轮关系裁定满足冻结条件（canFinalFreeze），点击「最终冻结定稿」弹出二次确认弹窗
+    test.skip();
+    await login(page, 'adjudicator', 'adjudicator123');
+    await page.goto('/adjudication/1?round=2');
+    await page.getByRole('button', { name: /最终冻结定稿/ }).click();
+    await expect(page.getByText('确认最终冻结并定稿？')).toBeVisible();
+  });
+
+  test('B-128 冻结成功：返回 FreezeVO 快照哈希', async ({ page }) => {
+    // 前置：需可冻结文书，确认冻结后返回 FreezeVO（含 snapshotHash）并进入只读视图
+    test.skip();
+    await login(page, 'adjudicator', 'adjudicator123');
+    await page.goto('/adjudication/1?round=2');
+    await expect(page.locator('.frozen-card')).toBeVisible();
+  });
+
+  test('B-129 冻结前置：有未裁定分歧 409/4002', async ({ page }) => {
+    // 前置：存在未裁定分歧时冻结被拒 409/4002；实机走接口验证
+    test.skip();
+    await login(page, 'adjudicator', 'adjudicator123');
+    await page.goto('/adjudication/1?round=2');
+  });
+
+  test('B-130 重复冻结：409/4002', async ({ page }) => {
+    // 前置：已冻结文书重复发起冻结被拒 409/4002；实机走接口验证
+    test.skip();
+    await login(page, 'adjudicator', 'adjudicator123');
+    await page.goto('/adjudication/1?round=2');
+  });
+
+  test('B-131 冻结后只读：工作台与比对只读', async ({ page }) => {
+    // 前置：需已冻结定稿文书，工作台与比对区转为只读（不可提交裁定/冻结）
+    test.skip();
+    await login(page, 'adjudicator', 'adjudicator123');
+    await page.goto('/adjudication/1');
+    await expect(page.locator('.adj-pill--frozen')).toBeVisible();
+  });
+});
+
+// ─────────────────────────────────────────────────────────────
+// UC-17 导出（B-132 ~ B-140）
+// ─────────────────────────────────────────────────────────────
+test.describe('UC-17 导出', () => {
+  test('B-132 /adjudication/:docId/export 单文书导出：选格式创建导出', async ({ page }) => {
+    // 路由可达 + 页面渲染；「选格式创建导出」需已冻结文书（见 B-133 系列 skip）
+    await login(page, 'adjudicator', 'adjudicator123');
+    await page.goto('/adjudication/1/export');
+    await expect(page.locator('.export-page')).toBeVisible();
+    await expect(page.getByRole('heading', { name: '单文书导出' })).toBeVisible();
+    await expect(page.getByText('导出定稿数据与图示')).toBeVisible();
+  });
+
+  test('B-133 导出格式选择：JSON/XLSX/SVG/PNG/JPG/ZIP', async ({ page }) => {
+    // 前置：需 docId 对应文书已最终冻结（summary 存在时才渲染格式选择区）
+    test.skip();
+    await login(page, 'adjudicator', 'adjudicator123');
+    await page.goto('/adjudication/1/export');
+    const formats = ['JSON', 'XLSX', 'SVG', 'PNG', 'JPG', 'ZIP'];
+    for (const fmt of formats) {
+      await expect(page.locator('.format-code', { hasText: fmt })).toBeVisible();
+    }
+  });
+
+  test('B-134 导出轮询：轮询到 DONE fileUrl/fileSize/sha256 非空', async ({ page }) => {
+    // 前置：需发起导出并轮询至 DONE，验证 fileUrl/fileSize/sha256 非空
+    test.skip();
+    await login(page, 'adjudicator', 'adjudicator123');
+    await page.goto('/adjudication/1/export');
+    await expect(page.locator('.exp-records')).toBeVisible();
+  });
+
+  test('B-135 导出下载：文件名正确', async ({ page }) => {
+    // 前置：需 DONE 导出记录且 fileUrl 有效，下载后文件名与记录一致
+    test.skip();
+    await login(page, 'adjudicator', 'adjudicator123');
+    await page.goto('/adjudication/1/export');
+    await expect(page.getByRole('button', { name: '下载导出文件' })).toBeVisible();
+  });
+
+  test('B-136 未冻结导出：409/4002', async ({ page }) => {
+    // 前置：未冻结文书发起导出被拒 409/4002（scope 核验失败）；实机走接口验证
+    test.skip();
+    await login(page, 'adjudicator', 'adjudicator123');
+    await page.goto('/adjudication/1/export');
+    await expect(page.locator('.exp-warn')).toBeVisible();
+  });
+
+  test('B-137 格式非法：formats 空或非法 400/9002', async ({ page }) => {
+    // 前置：formats 为空或含非法格式，后端 400/9002；前端无非法入口，实机走接口验证
+    test.skip();
+    await login(page, 'adjudicator', 'adjudicator123');
+    await page.goto('/adjudication/1/export');
+  });
+
+  test('B-138 /admin/exports 导出中心：展示导出中心', async ({ page }) => {
+    await login(page, 'admin', 'admin123');
+    await page.goto('/admin/exports');
+    await expect(page.getByRole('heading', { name: '导出中心' })).toBeVisible();
+    await expect(page.getByText('选择导出范围')).toBeVisible();
+    await expect(page.getByText('单文书 / 任务批量 / 统计报表')).toBeVisible();
+  });
+
+  test('B-139 批量导出：超 50 份分片', async ({ page }) => {
+    // 前置：需任务含 >50 份已冻结文书，批量导出按阈值自动分片
+    test.skip();
+    await login(page, 'admin', 'admin123');
+    await page.goto('/admin/exports');
+    await expect(page.locator('.parts-list')).toBeVisible();
+  });
+
+  test('B-140 分片下载：/parts/{partNo} 下载', async ({ page }) => {
+    // 前置：需 DONE 分片导出记录，点击「下载分片」走 /parts/{partNo}
+    test.skip();
+    await login(page, 'admin', 'admin123');
+    await page.goto('/admin/exports');
+    await expect(page.getByRole('button', { name: '下载分片' })).toBeVisible();
+  });
+});
+
+// ─────────────────────────────────────────────────────────────
+// UC-18 质量统计（B-141 ~ B-146）
+// ─────────────────────────────────────────────────────────────
+test.describe('UC-18 质量统计', () => {
+  test('B-141 /adjudication/statistics 裁定者统计：仅见本人负责文书', async ({ page }) => {
+    // 裁定者统计页渲染；范围声明「仅统计本人负责且已定稿的科研文书」由后端按分配范围限定
+    await login(page, 'adjudicator', 'adjudicator123');
+    await page.goto('/adjudication/statistics');
+    await expect(page.locator('.quality-page')).toBeVisible();
+    await expect(page.getByRole('heading', { name: /标注质量统计/ })).toBeVisible();
+    await expect(page.locator('.scope-banner')).toContainText('仅统计本人负责且已定稿的科研文书');
+  });
+
+  test('B-142 /admin/statistics 质量统计：选维度统计', async ({ page }) => {
+    await login(page, 'admin', 'admin123');
+    await page.goto('/admin/statistics');
+    await expect(page.getByRole('heading', { name: '质量统计' })).toBeVisible();
+    await expect(page.getByRole('button', { name: '查询' })).toBeVisible();
+    await expect(page.getByText('统计维度')).toBeVisible();
+  });
+
+  test('B-143 维度选择：TASK/DOC/ANNOTATOR', async ({ page }) => {
+    await login(page, 'admin', 'admin123');
+    await page.goto('/admin/statistics');
+    const dimSelect = page.locator('select').filter({ has: page.locator('option[value="TASK"]') });
+    await expect(dimSelect).toBeVisible();
+    await expect(dimSelect.locator('option')).toHaveCount(3);
+    await expect(dimSelect.locator('option').nth(0)).toHaveText('按任务');
+    await expect(dimSelect.locator('option').nth(1)).toHaveText('按文书');
+    await expect(dimSelect.locator('option').nth(2)).toHaveText('按标注员');
+  });
+
+  test('B-144 一致率展示：百分数两位小数', async ({ page }) => {
+    // 前置：需返回统计明细，一致率以百分比两位小数展示（如 87.50%）
+    test.skip();
+    await login(page, 'admin', 'admin123');
+    await page.goto('/admin/statistics');
+    await expect(page.locator('.adm-table')).toBeVisible();
+  });
+
+  test('B-145 样本不足：comparable=false 提示', async ({ page }) => {
+    // 前置：需样本量低于阈值（comparable=false），行内展示「样本不足」徽标
+    test.skip();
+    await login(page, 'admin', 'admin123');
+    await page.goto('/admin/statistics');
+    await expect(page.getByText('样本不足', { exact: false })).toBeVisible();
+  });
+
+  test('B-146 历史报表：生成新报表旧报表可查', async ({ page }) => {
+    // 前置：需已有归档历史报表，新查询自动归档且旧报表仍可查
+    test.skip();
+    await login(page, 'admin', 'admin123');
+    await page.goto('/admin/statistics');
+    await expect(page.getByText('历史报表')).toBeVisible();
+  });
+});

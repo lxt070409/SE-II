@@ -10,8 +10,9 @@ import { defineConfig, devices } from '@playwright/test';
 const baseURL = process.env.BASE_URL ?? 'http://localhost:5173';
 
 export default defineConfig({
-  testDir: '.',
-  testMatch: '*.spec.js',
+  testDir: '..',
+  testMatch: '**/*.spec.js',
+  testIgnore: '**/node_modules/**',
   timeout: 60_000,
   expect: { timeout: 10_000 },
   fullyParallel: false,
