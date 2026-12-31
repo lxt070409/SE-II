@@ -830,7 +830,9 @@ function attachPageDiagnostics(page, label) {
     check('A-06-02', '领取本人既有分配文书成功（不抢占）', claimResp.status === 200 && claimResp.code === 0);
     await page2.waitForURL('**/workbench/documents/' + docPasteId + '**', { timeout: 15000 });
     await page2.locator('.wb-page').waitFor({ timeout: 15000 });
-    check('A-06-02', '领取后进入工作台页面且显示该文书', (await page2.locator('.wb-page').innerText()).length > 20);
+    await page2.locator('.wb-columns').waitFor({ timeout: 15000 });
+    const wbText = await page2.locator('.wb-page').innerText();
+    check('A-06-02', '领取后进入工作台页面并完成文书载入', wbText.includes('Doc #' + docPasteId) && wbText.includes('命题轮（关系未开放）') && wbText.includes('一、裁判理由与切分') && !wbText.includes('正在按契约载入标注工作台'));
     await shot(page2, 'uc06-workbench.png');
 
     // 非 ADMIN 激活角色访问管理端页面被路由守卫拦截

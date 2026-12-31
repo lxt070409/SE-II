@@ -11,9 +11,9 @@
 1. MySQL 8 独立测试库依次导入 `backend/src/main/resources/db/schema.sql`、`backend/src/main/resources/db/seed.sql`。
 2. 启动后端：`cd backend && mvn spring-boot:run`（默认 `http://localhost:8080/api/v1`）；真实登录验收使用 prod profile（`SPRING_PROFILES_ACTIVE=prod`，关闭 mock token）。
 3. 启动前端真实接口模式：`cd frontend && VITE_USE_MOCK=false npm run dev`（`http://localhost:5173`，`/api` 代理到 8080）。
-4. 演示账号（seed）：`admin/admin123`（ADMIN+ANNOTATOR，登录时选「管理员」）、`annotator/annotator123`、`annotator2/annotator2pass`、`adjudicator/adjudicator123`、`teacher/teacher123`、`student/student123`。
+4. 演示账号（seed）：`admin/admin123`（ADMIN+ANNOTATOR，未指定角色时默认进入 ADMIN）、`annotator/annotator123`、`annotator2/annotator2pass`、`adjudicator/adjudicator123`、`teacher/teacher123`、`student/student123`。
 5. 标签默认 16 项：SF、GF、SM、SM-C、GM、GM-L、GM-I、GM-U、GM-M、GM-O、IS、AS、SS、JG、JD、Non-O；关系固定 S/A/J/M/I。
-6. 未特别说明时每个用例独立执行；含 `admin` 的操作均以激活角色 `ADMIN` 登录。若浏览器验收使用初始数据，请避免复用已存在的「案号 + 文书版本」组合。
+6. 未特别说明时每个用例独立执行；含 `admin` 的操作默认以激活角色 `ADMIN` 登录（现行登录页无登录时角色选择器）。若浏览器验收使用初始数据，请避免复用已存在的「案号 + 文书版本」组合。
 7. 浏览器自动化运行（PowerShell）：`$env:NODE_PATH = (npm root -g); node tests/e2e/admin-m5.playwright.cjs`。脚本使用 `fixtures/admin-m5/` 下 TXT/DOCX/PDF 样例，自动在独立验收库准备唯一时间戳数据并输出截图与 `run-log.json`；运行前请重置验仓库。
 8. 数据库方仅在本机环境变量中注入凭据，不写入脚本、日志、截图或文档。
 
