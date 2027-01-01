@@ -22,7 +22,7 @@ import java.util.List;
  * <p>教师制作/查看/固化教学样例；固化后样例版本可被 UC-20 发布为练习。</p>
  */
 @RestController
-@RequestMapping("/teach/samples")
+@RequestMapping("/teach")
 public class SampleController {
 
     private final SampleService sampleService;
@@ -37,7 +37,7 @@ public class SampleController {
     }
 
     /** 样例列表（operationId: teach.listSamples）。 */
-    @GetMapping
+    @GetMapping("/samples")
     public ApiResponse<PageVO<SampleVO.SampleSummary>> list(
             AuthUserContext context,
             @RequestParam(defaultValue = "1") int page,
@@ -49,7 +49,7 @@ public class SampleController {
     }
 
     /** 新建样例（operationId: teach.createSample）。 */
-    @PostMapping
+    @PostMapping("/samples")
     public ApiResponse<Long> create(
             AuthUserContext context,
             @Valid @RequestBody SampleRequest.CreateSample request) {
@@ -59,7 +59,7 @@ public class SampleController {
     }
 
     /** 从已冻结科研文书派生标准答案草稿（operationId: teach.createSampleFromFreeze）。 */
-    @PostMapping("/from-freeze")
+    @PostMapping("/samples/from-freeze")
     public ApiResponse<Long> createFromFreeze(
             AuthUserContext context,
             @Valid @RequestBody SampleRequest.FromFreeze request) {
@@ -98,7 +98,7 @@ public class SampleController {
     }
 
     /** 样例详情。 */
-    @GetMapping("/{sampleId}")
+    @GetMapping("/samples/{sampleId}")
     public ApiResponse<SampleVO.SampleDetail> detail(
             AuthUserContext context,
             @PathVariable long sampleId) {
@@ -107,7 +107,7 @@ public class SampleController {
     }
 
     /** 固化样例版本（置只读）。 */
-    @PostMapping("/{sampleId}/freeze")
+    @PostMapping("/samples/{sampleId}/freeze")
     public ApiResponse<Void> freeze(
             AuthUserContext context,
             @PathVariable long sampleId,
