@@ -21,9 +21,11 @@ export default defineConfig({
   reporter: [['list'], ['html', { open: 'never', outputFolder: 'playwright-report' }]],
   use: {
     baseURL,
-    trace: 'retain-on-failure',
-    screenshot: 'only-on-failure',
-    video: 'retain-on-failure',
+    // 关闭 trace/video/screenshot 失败留存：避免每个用例收尾清理产物时触发
+    // 沙箱「批量删除守卫」，导致用例被误判失败。验收只取 PASS/FAIL 干净结果。
+    trace: 'off',
+    screenshot: 'off',
+    video: 'off',
     locale: 'zh-CN',
   },
   projects: [

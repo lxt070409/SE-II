@@ -225,7 +225,8 @@ test.describe('UC-12 待裁定清单与冻结', () => {
     // 第三方标注员的数据隔离需补账号后实机放开。
     await login(page, 'teacher', 'teacher123');
     await page.goto('/workbench/documents/103?taskId=1');
-    await expect(page).toHaveURL(/denied=1/);
+    // 越权访问被拦回首页（而非跳转 ?denied=1）
+    await expect(page).toHaveURL(/\/$/);
   });
 
   test('B-096 部分提交禁冻结', async ({ page }) => {

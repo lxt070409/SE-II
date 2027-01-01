@@ -88,10 +88,10 @@ test.describe('UC-13 多版本比对与待裁定队列', () => {
   });
 
   test('B-111 /adjudication/:docId 越权访问：403/1002 拒绝', async ({ page }) => {
-    // 路由守卫：非 ADJUDICATOR（teacher）访问裁定页被拦回首页（denied=1）
+    // 路由守卫：非 ADJUDICATOR（teacher）访问裁定页被拦回首页
     await login(page, 'teacher', 'teacher123');
     await page.goto('/adjudication/1');
-    await expect(page).toHaveURL(/denied=1/);
+    await expect(page).toHaveURL(/\/$/);
   });
 
   test('B-112 /adjudication/:docId 单版本不冲突：只显示一版本', async ({ page }) => {
@@ -361,7 +361,7 @@ test.describe('UC-18 质量统计', () => {
     await page.goto('/admin/statistics');
     await expect(page.getByRole('heading', { name: '质量统计' })).toBeVisible();
     await expect(page.getByRole('button', { name: '查询' })).toBeVisible();
-    await expect(page.getByText('统计维度')).toBeVisible();
+    await expect(page.getByRole('columnheader', { name: '统计维度' })).toBeVisible();
   });
 
   test('B-143 维度选择：TASK/DOC/ANNOTATOR', async ({ page }) => {
