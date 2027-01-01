@@ -18,7 +18,7 @@
 
 | 编号 | 域 | 严重级 | 发现途径 | 描述 | 影响 | 状态 | 责任人 | 修复提交号 | 复测结论 | 备注 |
 | --- | --- | --- | --- | --- | --- | --- | --- | --- | --- | --- |
-| DEF-001 | D(契约/后端) | 高 | UC-19 实机验收 | `GET /teach/frozen-documents` 返回 404/9003，与 `contracts/openapi.yaml` 契约（`teach.listFrozenDocuments`）不一致。后端 `SampleController` 类级 `@RequestMapping("/teach/samples")` 将 `/frozen-documents`、`/frozen-documents/{docId}` 错误挂到 `/teach/samples/frozen-documents` 下。 | UC-19「定稿复制」from-freeze 派生功能在真实环境不可用：前端 `src/api/teach.ts#listFrozenDocuments()` 按契约调 `/teach/frozen-documents`，必然 404，冻结文书列表无法加载。 | 新建 | 待定（跨域：改契约 or 改后端，由 A 裁定） | — | 待复测 | 见下节证据 |
+| DEF-001 | D(契约/后端) | 高 | UC-19 实机验收 | `GET /teach/frozen-documents` 返回 404/9003，与 `contracts/openapi.yaml` 契约（`teach.listFrozenDocuments`）不一致。后端 `SampleController` 类级 `@RequestMapping("/teach/samples")` 将 `/frozen-documents`、`/frozen-documents/{docId}` 错误挂到 `/teach/samples/frozen-documents` 下。 | UC-19「定稿复制」from-freeze 派生功能在真实环境不可用：前端 `src/api/teach.ts#listFrozenDocuments()` 按契约调 `/teach/frozen-documents`，必然 404，冻结文书列表无法加载。 | 已修复 | D | 见下节（修复提交号） | 通过（接口 200 + D-19-04 复测通过） | 见下节证据 |
 | DEF-002 | D(后端/作答) | 中 | UC-22 实机验收 | 学生提交作答生成比对后，再点「保存草稿」会新建一条 `DRAFT` 作答（attemptNo+1），而 `getComparison` 用 `findLatestAnswer`（按轮次降序取「最新一条」）判断是否已提交，最新变为 DRAFT → 返回 5008「提交后可查看比对结果」，已提交的比对结果被草稿遮蔽。 | 学生提交后在下一轮保存草稿，将无法再查看上一轮的比对结果，直至草稿被提交。UC-21「保存草稿」与 UC-22「查看比对」产生数据互斥。 | 已修复 | D | 见下节（修复提交号） | 通过（接口 200 + UC-22 浏览器 2/2 通过） | 见下节证据 |
 
 ## 三、缺陷详情
@@ -37,6 +37,17 @@
   1. 改后端：将两个 frozen-documents 端点移出 `SampleController`，新建独立 `FrozenDocumentController` 挂 `/teach/frozen-documents`（对齐契约，改动最小、推荐）。
   2. 改契约：openapi 改为 `/teach/samples/frozen-documents`，前端生成代码同步（不推荐，路径语义弱）。
 - **范围合规**：按任务文档第 10 节「不改契约/schema，修复阻塞缺陷除外，须走原评审流程」，本缺陷是否定性「阻塞」待 A 判断；若判定阻塞则按原评审流程修复。
+
+### DEF-001 修复记录（2027-01-01）
+
+- **修复方案**：新建独立 `FrozenDocumentController`（类级 `@RequestMapping("/teach/frozen-documents")`），将 `listFrozenDocuments`、`getFrozenDocument` 两端点从 `SampleController` 挪出、对齐 openapi 契约。**未改动 openapi 契约、未改动前端**（契约与前端本就正确，仅后端映射错位）。
+- **改动文件**：
+  1. `backend/src/main/java/com/xilitai/teach/FrozenDocumentController.java`（新增）
+  2. `backend/src/main/java/com/xilitai/teach/SampleController.java`（删除两个 frozen-documents 端点 + 清理 FrozenSnapshotQueryService 依赖与 import）
+- **复测人**：D（2027-01-01）
+- **复测结果**：通过。接口层——`GET /teach/frozen-documents` 返回 200（含 1 条冻结文书 docId=1）；`GET /teach/frozen-documents/1` 返回 200（原文 + 2 命题 + 1 关系）；旧错误路径 `/teach/samples/frozen-documents` 已被 `/teach/samples/{sampleId}` 正确拒绝（400）。浏览器层——D-19-04 from-freeze 派生复测通过（1 passed）。
+- **数据准备**：本机原无冻结文书，Faust 按 `FrozenSnapshotQueryService.load` 的 payload 规范（见其单测）对 doc_id=1 构造了一条合法 `res_freeze_snapshot` seed（guideVersion v1.2，payload 含 schemaVersion/docId/guideVersion/propositions/relations），用于复测 D-19-04。
+- **待确认**：本缺陷为跨域契约缺陷，Faust 采用「改后端对齐契约」的处置方向（不动 openapi/前端）。请 A 确认此方向是否认可；若 A 倾向「改契约」，需同步 openapi + 前端生成代码，工作量更大。
 
 ### DEF-002 保存草稿遮蔽已提交比对结果
 

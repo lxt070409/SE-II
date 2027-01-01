@@ -68,14 +68,14 @@
 
 ## 正式验收记录（由验收人填写，未执行不勾选）
 
-> 验收方式：真实浏览器 Edge（Playwright 1.66.1）+ 真实前端/后端（`VITE_USE_MOCK=false`）+ 本机 MySQL 8。验收脚本 `tests/e2e/baseline-188/runner/specs/acceptance-teach.spec.js`（16 条：14 passed / 2 skipped）。执行日期 2027-01-01，提交 `f610792`，执行人 D。
+> 验收方式：真实浏览器 Edge（Playwright 1.66.1）+ 真实前端/后端（`VITE_USE_MOCK=false`）+ 本机 MySQL 8。验收脚本 `tests/e2e/baseline-188/runner/specs/acceptance-teach.spec.js`（16 条：15 passed / 1 skipped）。执行日期 2027-01-01，执行人 D。
 
 | UC | 执行用例编号 | 执行人 | 执行日期 | 结果（通过 / 阻塞） | 证据（截图 / 日志 / 记录） | 备注 |
 | --- | --- | --- | --- | --- | --- | --- |
-| UC-19 | D-19-01/02/03（D-19-04 skip） | D | 2027-01-01 | 通过（from-freeze 派生阻塞于 DEF-001 + 无冻结文书） | acceptance-teach.spec.js | D-19-04 依赖冻结文书且 DEF-001 契约缺陷未修，暂 skip |
+| UC-19 | D-19-01/02/03/04 | D | 2027-01-01 | 通过 | acceptance-teach.spec.js | from-freeze 派生已复测通过（DEF-001 已修复） |
 | UC-20 | D-20-01/02 | D | 2027-01-01 | 通过 | acceptance-teach.spec.js | 练习详情教师不泄露 explanation 已验证 |
 | UC-21 | D-21-01/02（D-21-03 已实测） | D | 2027-01-01 | 通过 | acceptance-teach.spec.js | D-21-03 保存草稿已实测通过；有数据副作用（见 DEF-002），默认 skip |
-| UC-22 | D-22-01/02 | D | 2027-01-01 | 通过 | acceptance-teach.spec.js | 学生 5 已提交比对（feedbackPolicy=F1），比对反馈区 + 逐条结论 + explanation 完整渲染 |
+| UC-22 | D-22-01/02 | D | 2027-01-01 | 通过 | acceptance-teach.spec.js | 学生 5 已提交比对（feedbackPolicy=F1）；DEF-002 修复后复测通过（比对不再被草稿遮蔽） |
 | UC-23 | D-23-01/02 | D | 2027-01-01 | 通过 | acceptance-teach.spec.js | 学情/跟进表单渲染验证 |
 | UC-24 | D-24-01/02/03 | D | 2027-01-01 | 通过 | acceptance-teach.spec.js | teacher/admin 登录 + 刷新保持登录态 |
 

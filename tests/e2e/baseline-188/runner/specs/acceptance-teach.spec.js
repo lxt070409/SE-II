@@ -65,14 +65,15 @@ test.describe('UC-19 制作标准答案', () => {
     await expect(page.getByText(/SOLIDIFIED|已固化|只读/).first()).toBeVisible();
   });
 
-  test('D-19-04 from-freeze 派生（依赖冻结文书，暂 skip）', async ({ page }) => {
-    // 前置：本机库存在已冻结定稿文书（res_freeze_snapshot 非空）
-    // 且 DEF-001（/teach/frozen-documents 404）修复后放开
-    test.skip();
+  test('D-19-04 from-freeze 派生（依赖冻结文书）', async ({ page }) => {
+    // 前置：DEF-001 已修复（/teach/frozen-documents 对齐契约），本机已插入冻结快照 seed（doc_id=1）
     await login(page, 'teacher', 'teacher123');
     await page.goto('/teach/samples/new');
     await page.locator('#sourceType').selectOption('F');
     await expect(page.getByText(/共 \d+ 份已冻结文书/)).toBeVisible();
+    // 来源文书下拉应能选到冻结文书 1（案号 1001 号）
+    await page.locator('#frozenDoc').selectOption('1');
+    await expect(page.getByText(/案号 \(2026\)京0105民初1001号/)).toBeVisible();
   });
 });
 
