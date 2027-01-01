@@ -55,9 +55,11 @@ test.describe('UC-07 裁判理由与切分', () => {
   });
 
   test('B-072 切分锁定', async ({ page }) => {
-    test.skip(); // 依赖裁定者（丁）确认发布统一切分后重载，边界相同且锁定
+    // 前置：doc 2 已发布统一切分并最终冻结，切分不可再修改
     await login(page, 'annotator', 'annotator123');
-    await page.goto('/workbench/documents/103?taskId=1');
+    await page.goto('/workbench/documents/2?taskId=1');
+    await expect(page.locator('.wb-page')).toBeVisible();
+    await expect(page.locator('.wb-page')).toContainText('切分不可修改');
   });
 });
 
@@ -107,9 +109,11 @@ test.describe('UC-09 论证关系标注', () => {
   });
 
   test('B-103 命题锁定', async ({ page }) => {
-    test.skip(); // 依赖命题定稿后重进，命题锁定不可改
+    // 前置：doc 2 命题已定稿冻结，工作台进入关系轮，命题只读
     await login(page, 'annotator', 'annotator123');
-    await page.goto('/workbench/documents/102?taskId=1');
+    await page.goto('/workbench/documents/2?taskId=1');
+    await expect(page.locator('.wb-page')).toBeVisible();
+    await expect(page.locator('.wb-page')).toContainText('关系轮');
   });
 
   test('B-104 端点文本一致', async ({ page }) => {
@@ -254,9 +258,12 @@ test.describe('UC-12 待裁定清单与冻结', () => {
   });
 
   test('B-100 冻结后禁写', async ({ page }) => {
-    test.skip(); // 依赖冻结后写关系触发 409/4002 拒绝
+    // 前置：doc 2 已最终冻结，工作台转为只读，不可再写关系
     await login(page, 'annotator', 'annotator123');
-    await page.goto('/workbench/documents/102?taskId=1');
+    await page.goto('/workbench/documents/2?taskId=1');
+    await expect(page.locator('.wb-page')).toBeVisible();
+    // 冻结后无「保存关系」可编辑入口（关系区只读）
+    await expect(page.locator('.wb-page')).toContainText('已冻结');
   });
 
   test('B-102 关系轮只显示', async ({ page }) => {

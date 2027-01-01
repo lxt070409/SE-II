@@ -255,10 +255,9 @@ test.describe('UC-16 冻结定稿', () => {
   });
 
   test('B-131 冻结后只读：工作台与比对只读', async ({ page }) => {
-    // 前置：需已冻结定稿文书，工作台与比对区转为只读（不可提交裁定/冻结）
-    test.skip();
+    // 前置：doc 2 已由 bc-data-prep 脚本最终冻结
     await login(page, 'adjudicator', 'adjudicator123');
-    await page.goto('/adjudication/1');
+    await page.goto('/adjudication/2');
     await expect(page.locator('.adj-pill--frozen')).toBeVisible();
   });
 });
