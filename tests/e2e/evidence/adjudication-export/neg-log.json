@@ -1,0 +1,269 @@
+{
+ "at": "2027-01-01T12:22:12.071Z",
+ "results": [
+  {
+   "id": "CP-07",
+   "label": "round=0 invalid",
+   "user": "adjudicator",
+   "method": "GET",
+   "path": "/documents/1/comparison?round=0",
+   "http": 400,
+   "code": 9002,
+   "message": "compare.round: must be greater than or equal to 1",
+   "ok": true
+  },
+  {
+   "id": "CP-08",
+   "label": "doc not found compare",
+   "user": "adjudicator",
+   "method": "GET",
+   "path": "/documents/999999/comparison",
+   "http": 404,
+   "code": 2004,
+   "message": "文书不存在",
+   "ok": true
+  },
+  {
+   "id": "DC-10",
+   "label": "decide after freeze rejected",
+   "user": "adjudicator",
+   "method": "POST",
+   "path": "/documents/1/adjudications",
+   "http": 409,
+   "code": 4002,
+   "message": "文书已定稿冻结，不可再裁定",
+   "ok": true
+  },
+  {
+   "id": "EX-04",
+   "label": "formats empty",
+   "user": "adjudicator",
+   "method": "POST",
+   "path": "/documents/1/exports",
+   "http": 400,
+   "code": 9002,
+   "message": "formats: must not be empty; formats: size must be between 1 and 6",
+   "ok": true
+  },
+  {
+   "id": "EX-04b",
+   "label": "formats invalid enum",
+   "user": "adjudicator",
+   "method": "POST",
+   "path": "/documents/1/exports",
+   "http": 400,
+   "code": 9002,
+   "message": "formats[0]: 不支持的导出格式",
+   "ok": true
+  },
+  {
+   "id": "EX-09",
+   "label": "export not found",
+   "user": "adjudicator",
+   "method": "GET",
+   "path": "/exports/999999",
+   "http": 404,
+   "code": 9003,
+   "message": "导出记录不存在",
+   "ok": true
+  },
+  {
+   "id": "EX-03",
+   "label": "export unfrozen doc",
+   "user": "adjudicator",
+   "method": "POST",
+   "path": "/documents/2/exports",
+   "http": 409,
+   "code": 4002,
+   "message": "文书尚未定稿冻结，不能导出",
+   "ok": true
+  },
+  {
+   "id": "EX-09b",
+   "label": "download not found",
+   "user": "adjudicator",
+   "method": "GET",
+   "path": "/exports/999999/file",
+   "http": 404,
+   "code": 9003,
+   "message": "导出记录不存在",
+   "ok": true
+  },
+  {
+   "id": "QS-07b",
+   "label": "from > to",
+   "user": "adjudicator",
+   "method": "GET",
+   "path": "/quality/stats?from=2027-01-05&to=2027-01-01",
+   "http": 400,
+   "code": 9002,
+   "message": "起始日期不能晚于截止日期",
+   "ok": true
+  },
+  {
+   "id": "QS-01",
+   "label": "dimension DOC",
+   "user": "adjudicator",
+   "method": "GET",
+   "path": "/quality/stats?dimension=DOC",
+   "http": 200,
+   "code": 0,
+   "message": "成功",
+   "ok": true
+  },
+  {
+   "id": "QS-02",
+   "label": "dimension ANNOTATOR",
+   "user": "adjudicator",
+   "method": "GET",
+   "path": "/quality/stats?dimension=ANNOTATOR",
+   "http": 200,
+   "code": 0,
+   "message": "成功",
+   "ok": true
+  },
+  {
+   "id": "QS-07",
+   "label": "time filter out of range -> empty",
+   "user": "adjudicator",
+   "method": "GET",
+   "path": "/quality/stats?from=2027-01-02&to=2027-01-03",
+   "http": 200,
+   "code": 0,
+   "message": "成功",
+   "ok": false
+  },
+  {
+   "id": "QS-01b",
+   "label": "dimension DOC + taskId",
+   "user": "adjudicator",
+   "method": "GET",
+   "path": "/quality/stats?dimension=DOC&taskId=1",
+   "http": 200,
+   "code": 0,
+   "message": "成功",
+   "ok": true
+  },
+  {
+   "id": "QS-x",
+   "label": "bad dimension",
+   "user": "adjudicator",
+   "method": "GET",
+   "path": "/quality/stats?dimension=BAD",
+   "http": 400,
+   "code": 9002,
+   "message": "dimension 只能为 DOC、TASK 或 ANNOTATOR",
+   "ok": true
+  },
+  {
+   "id": "QS-03",
+   "label": "annotatorId filter accepted",
+   "user": "adjudicator",
+   "method": "GET",
+   "path": "/quality/stats?dimension=ANNOTATOR&annotatorId=2",
+   "http": 200,
+   "code": 0,
+   "message": "成功",
+   "ok": true
+  },
+  {
+   "id": "SCOPE-x1",
+   "label": "scope-summary no params",
+   "user": "adjudicator",
+   "method": "GET",
+   "path": "/exports/scope-summary",
+   "http": 400,
+   "code": 9002,
+   "message": "scope-summary 需要且只能指定 docId 或 taskId 之一",
+   "ok": true
+  },
+  {
+   "id": "SCOPE-x2",
+   "label": "scope-summary both ids",
+   "user": "adjudicator",
+   "method": "GET",
+   "path": "/exports/scope-summary?docId=1&taskId=1",
+   "http": 400,
+   "code": 9002,
+   "message": "scope-summary 需要且只能指定 docId 或 taskId 之一",
+   "ok": true
+  },
+  {
+   "id": "PERM-18a",
+   "label": "annotator denied quality stats",
+   "user": "annotator",
+   "method": "GET",
+   "path": "/quality/stats",
+   "http": 403,
+   "code": 1002,
+   "message": "无权限执行该操作",
+   "ok": true
+  },
+  {
+   "id": "PERM-17",
+   "label": "annotator denied create export",
+   "user": "annotator",
+   "method": "POST",
+   "path": "/documents/1/exports",
+   "http": 403,
+   "code": 1002,
+   "message": "无权限执行该操作",
+   "ok": true
+  },
+  {
+   "id": "PERM-13",
+   "label": "annotator denied comparison",
+   "user": "annotator",
+   "method": "GET",
+   "path": "/documents/1/comparison",
+   "http": 403,
+   "code": 1002,
+   "message": "无权限执行该操作",
+   "ok": true
+  },
+  {
+   "id": "PERM-17b",
+   "label": "annotator denied export record",
+   "user": "annotator",
+   "method": "GET",
+   "path": "/exports/1",
+   "http": 403,
+   "code": 1002,
+   "message": "无权限执行该操作",
+   "ok": true
+  },
+  {
+   "id": "ADMIN-18",
+   "label": "admin quality stats allowed",
+   "user": "admin",
+   "method": "GET",
+   "path": "/quality/stats",
+   "http": 200,
+   "code": 0,
+   "message": "成功",
+   "ok": true
+  },
+  {
+   "id": "QS-09",
+   "label": "quality reports history",
+   "user": "adjudicator",
+   "method": "GET",
+   "path": "/quality/reports?dimension=TASK&page=1&size=20",
+   "http": 200,
+   "code": 0,
+   "message": "成功",
+   "ok": true
+  },
+  {
+   "id": "QS-10",
+   "label": "quality report detail",
+   "user": "adjudicator",
+   "method": "GET",
+   "path": "/quality/reports/1",
+   "http": 200,
+   "code": 0,
+   "message": "成功",
+   "ok": true
+  }
+ ]
+}

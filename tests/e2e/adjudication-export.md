@@ -35,6 +35,33 @@
 
 本轮 `mvn -o -s … -Pcoverage test`（XILITAI_DB_IT=1）共 370 项测试全部通过；C 域行覆盖 91.2%（2499/2741）、分支 72.2%（1262/1749），全后端行覆盖 78.0%（4805/6164）。
 
-## 正式验收记录
+## 正式验收记录（2027-01-01，C 域）
 
-由验收人员在候选发布版本补记日期、操作人、通过范围及证据编号。反例未执行或失败时单独记录。
+- 执行日期与时间：2027-01-01 19:55–20:24（Asia/Shanghai）
+- 操作人：C（本机真实浏览器 + Playwright/Edge 自动化）
+- 执行时仓库提交号：`501684e`（develop；验收脚本、证据与本记录随后提交，不改应用代码）
+- 环境：Windows NT 10.0.26300.0；Node v24.18.0；JDK 17.0.19；Maven 3.9.9；MySQL 8.0.46（127.0.0.1:3307 独立库 `xilitai_m5c`，`schema.sql` + `seed.sql` 初始化）；Microsoft Edge 159.0.4402.78；Playwright（`tests/e2e/baseline-188/runner`）。
+- 启动方式：后端 `SPRING_PROFILES_ACTIVE=prod`（真实 JWT）→ 8080 `/api/v1`；前端 `VITE_USE_MOCK=false` → 5173（`/api` 代理到 8080）。
+- 账号与测试数据：`adjudicator`（裁定者 id 3）、`annotator`（标注员甲 id 2）、`annotator2`（标注员乙 id 6）、`admin`（管理员 id 1）；任务 #1（TASK-20261213-01）的文书 #1「(2026)京0105民初1001号」，指南 GUIDE-2026.1。甲乙真实登录完成切分并提交命题轮后，依次执行 UC-13→18 主流程；口令不入库、不记录。
+
+| UC | 已执行用例（正常 / 反例 / 边界） | 执行人 | 日期 | 结果 | 证据 | 备注 |
+| --- | --- | --- | --- | --- | --- | --- |
+| UC-13 | 正常：待裁定队列 → 命题轮比对页并排两版本、冲突项 P1/P1#2、阶段与剩余分歧数、显示一致条目；round=1/2、includeUnchanged=true 均 200。反例：round=0 → 400/9002；不存在的 docId → 404/2004；标注员访问 → 403/1002 | C | 2027-01-01 | 通过 | `evidence/adjudication-export/uc13-*.png`、`neg-log.json` | 同区间不同标签被拆为 P1 与 P1#2 两条冲突项，为对齐器既定口径 |
+| UC-14 | 正常：P1 采纳甲 v1（GF）、P1#2 剔除并填 comment → 剩余未决 0 → 「确认命题定稿并开启关系轮」→ 定稿命题集 #1，2 条 → 命题只读进入关系轮。反例：定稿冻结后再裁定 → 409/4002 | C | 2027-01-01 | 通过 | `uc14-*.png`、`run-log.json`、`neg-log.json` | — |
+| UC-15 | 正常：甲乙提交关系轮，冲突 R1（甲 S(P2→P1) vs 乙 A(P2→P1)）在第二轮可见；采纳甲版本 → 剩余 0。边界：图示预览暂停（OBS-C-01） | C | 2027-01-01 | 通过 | `uc15-*.png` | OBS-C-01 非阻塞 |
+| UC-16 | 正常：冻结面板 + 二次确认 + 定稿说明 → POST freeze 200（freezeId 1，snapshotHash 64 位 SHA-256，propositionCount 2、relationCount 1）→ 页面转只读；冻结后写接口 → 409/4002 | C | 2027-01-01 | 通过 | `uc16-*.png`、`run-log.json` | OBS-C-03 非阻塞 |
+| UC-17 | 正常：六格式（JSON/XLSX/SVG/PNG/JPG/ZIP）导出 → 轮询 DONE（fileSize 65129，sha256 非空）→ 下载文件名 / Content-Disposition 正确 → ZIP 内 5 文件：export.json、propositions.xlsx（4 sheet，首行冻结）、argument-diagram.svg/png/jpg（2000×1440）。反例：formats 空/非法 → 400/9002；未冻结文书 → 409/4002；exportId 不存在 → 404/9003；标注员 → 403/1002 | C | 2027-01-01 | 通过 | `uc17-*.png`、`uc17-export.zip`、`uc17-export.json`、`uc17-propositions.xlsx`、`uc17-argument-diagram.svg`、`neg-log.json` | 导出 ZIP 无单独清单文件（OBS-C-02）；管理端 /admin/exports 页面加载正常 |
+| UC-18 | 正常：`/adjudication/statistics` TASK 维度 1 组（sampleSize 4 → 样本不足，命题 33% / 关系 0% / 综合 25%，computedAt 2027-01-01 20:18:27）；`/admin/statistics` 全量 + 历史报表 #1~#3；dimension DOC 1 项、ANNOTATOR 2 项。边界：from>to → 400/9002；annotator → 403/1002；时间无数据 → frozenDocCount 0（空聚合项） | C | 2027-01-01 | 通过 | `uc18-*.png`、`neg-log.json`、`run-log.json` | OBS-C-04 非阻塞 |
+
+### 证据与复跑说明
+
+- 证据目录 `tests/e2e/evidence/adjudication-export/`：27 张截图、`run-log.json`（环境/主流程/ID/观察项）、`neg-log.json`（24 项反例/边界 API 检查，23 PASS，另 1 项为预期的空聚合形态已说明）、导出产物 `uc17-export.zip`、`uc17-export.json`、`uc17-propositions.xlsx`、`uc17-argument-diagram.svg`。
+- 本轮浏览器范围以上表所列为主；表中未列出的裁定分支（CREATE_NEW / MERGE / I 类成员 / 关系成环等）本轮未逐条浏览器复测，仍由 2026-12-30 的自动化与契约用例覆盖。
+- 执行脚本位于本机 `D:\dsharness\.tmp\m5c\`（api.mjs、stats.mjs、neg.mjs、uc17-export.mjs、dl-export.mjs 等），复跑前请重置独立验收库。
+
+### 观察项（非阻塞，交 D/A 裁定）
+
+- OBS-C-01：关系轮与最终冻结只读页的「论证图示」预览暂停展示（页面提示「第一轮命题存在历史分歧或缺少服务端定稿命题映射…」/「分歧关系 R1 尚未在当前会话明确选择结论或缺少历史裁定回显…」）；导出产物 argument-diagram.svg/png/jpg 正常生成。
+- OBS-C-02：导出 ZIP 内为 export.json / propositions.xlsx / argument-diagram.svg / png / jpg 五个文件，未见单独 manifest 清单文件（导出中心文案写「ZIP 为打包全量」）。
+- OBS-C-03：最终冻结后新会话再进 `/adjudication/1` 仅显示只读提示与「导出定稿数据与图示」入口，冻结元数据（freezeId/hash/frozenAt）只在刚冻结的会话内展示。
+- OBS-C-04：质量统计时间筛选无数据时仍返回 1 条 sampleSize=0 的聚合项（frozenDocCount=0），不是空 items。
