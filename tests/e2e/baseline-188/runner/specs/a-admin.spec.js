@@ -76,11 +76,23 @@ test.describe('UC-01 任务管理（/admin/tasks、/admin/tasks/new）', () => {
 
 test.describe('UC-02 文书导入与提取确认（/admin/tasks/:id）', () => {
   test('B-026 任务详情页签', async ({ page }) => {
-    test.skip(); // 前置：需存在任务 taskId，进入详情验证文书/标签/分配/发布页签
+    await login(page, 'admin', 'admin123');
+    await page.goto('/admin/tasks/2'); // seed task2（DRAFT）
+    await expect(page.locator('.adm-tabs')).toBeVisible();
+    const tabs = page.locator('.adm-tab');
+    await expect(tabs).toHaveCount(4); // 文书/标签/分配/发布
+    await expect(tabs.nth(0)).toHaveText('文书与提取确认');
+    await expect(tabs.nth(1)).toHaveText('标签配置');
+    await expect(tabs.nth(2)).toHaveText('人员分配');
   });
 
   test('B-027 发布前置缺失提示', async ({ page }) => {
-    test.skip(); // 前置：需草稿任务且进入发布页签，验证未齐备时列出缺失项
+    await login(page, 'admin', 'admin123');
+    await page.goto('/admin/tasks/2'); // seed task2（DRAFT，零确认文书）
+    await page.locator('.adm-tab', { hasText: '发布' }).click();
+    // 缺文书/缺分配 → 列出缺失项
+    await expect(page.locator('.issues-box')).toBeVisible();
+    await expect(page.locator('.issues-box')).toContainText('发布前仍需完成');
   });
 
   test('B-028 发布任务', async ({ page }) => {
@@ -88,11 +100,19 @@ test.describe('UC-02 文书导入与提取确认（/admin/tasks/:id）', () => {
   });
 
   test('B-029 任务号格式', async ({ page }) => {
-    test.skip(); // 前置：需已发布任务，验证 TASK-YYYYMMDD-nn 格式
+    await login(page, 'admin', 'admin123');
+    await page.goto('/admin/tasks');
+    // seed task1 已发布，任务号 TASK-YYYYMMDD-nn
+    await expect(page.locator('.adm-table')).toContainText(/TASK-\d{8}-\d{2}/);
   });
 
   test('B-030 发布后标签只读', async ({ page }) => {
-    test.skip(); // 前置：需已发布（冻结）任务，验证整页只读
+    await login(page, 'admin', 'admin123');
+    await page.goto('/admin/tasks/1'); // seed task1（ACTIVE 已发布）
+    await page.locator('.adm-tab', { hasText: '标签配置' }).click();
+    await expect(page.locator('.adm-card').filter({ hasText: '标签配置（UC-03）' })).toContainText('已冻结（只读）');
+    // 标签输入框禁用
+    await expect(page.locator('.cell-input').first()).toBeDisabled();
   });
 
   test('B-031 导入文书-粘贴', async ({ page }) => {
@@ -138,7 +158,12 @@ test.describe('UC-02 文书导入与提取确认（/admin/tasks/:id）', () => {
 
 test.describe('UC-03 标签配置（/admin/tasks/:id）', () => {
   test('B-041 默认标签展示', async ({ page }) => {
-    test.skip(); // 前置：需任务详情标签页签，验证默认 16 项标签
+    await login(page, 'admin', 'admin123');
+    await page.goto('/admin/tasks/2'); // seed task2（DRAFT，含默认 16 标签）
+    await page.locator('.adm-tab', { hasText: '标签配置' }).click();
+    await expect(page.locator('.adm-table')).toBeVisible();
+    // 16 条默认标签（表头 1 行 + 16 数据行）
+    await expect(page.locator('.adm-table tbody tr')).toHaveCount(16);
   });
 
   test('B-042 标签指南版本选择', async ({ page }) => {
@@ -176,7 +201,12 @@ test.describe('UC-04 人员分配与发布（/admin/tasks/:id）', () => {
   });
 
   test('B-050 发布后分配只读', async ({ page }) => {
-    test.skip(); // 前置：需已发布任务，验证无调整入口只读
+    await login(page, 'admin', 'admin123');
+    await page.goto('/admin/tasks/1'); // seed task1（ACTIVE 已发布）
+    await page.locator('.adm-tab', { hasText: '人员分配' }).click();
+    await expect(page.locator('.adm-card').filter({ hasText: '当前生效分配' })).toBeVisible();
+    // 发布后无「替换」调整入口
+    await expect(page.getByRole('button', { name: '替换' })).toHaveCount(0);
   });
 });
 
@@ -205,7 +235,18 @@ test.describe('UC-05 用户与班级（/admin/users、/admin/classes）', () => 
   });
 
   test('B-053 登录名重复', async ({ page }) => {
-    test.skip(); // 前置：需已存在同名登录名，验证 409/2011 DUPLICATE_LOGIN_NAME
+    await login(page, 'admin', 'admin123');
+    await page.goto('/admin/users');
+    await page.getByRole('button', { name: '新建用户' }).click();
+    const dialog = page.getByRole('dialog', { name: '新建用户' });
+    await expect(dialog).toBeVisible();
+    await dialog.getByLabel(/登录名/).fill('admin'); // seed 已存在 admin
+    await dialog.getByLabel(/显示名/).fill('重复登录名测试');
+    await dialog.locator('.role-fieldset input[type="checkbox"]').first().check();
+    await dialog.getByRole('button', { name: '创建用户' }).click();
+    // 后端 409/2011 DUPLICATE_LOGIN_NAME → 表单内报错
+    await expect(dialog.locator('.adm-error')).toBeVisible();
+    await expect(dialog.locator('.adm-error')).toContainText('登录名已存在');
   });
 
   test('B-054 角色非法', async ({ page }) => {
@@ -233,7 +274,17 @@ test.describe('UC-05 用户与班级（/admin/users、/admin/classes）', () => 
   });
 
   test('B-059 新建班级', async ({ page }) => {
-    test.skip(); // 前置：需存在启用中的 TEACHER 账号，创建班级成功
+    await login(page, 'admin', 'admin123');
+    await page.goto('/admin/classes');
+    await page.getByRole('button', { name: '新建班级' }).click();
+    const dialog = page.getByRole('dialog', { name: '新建班级' });
+    await expect(dialog).toBeVisible();
+    const className = `验收班级_${Date.now()}`;
+    await dialog.getByLabel(/班级名称/).fill(className);
+    // 负责教师默认选中第一个 TEACHER（seed teacher 启用）
+    await dialog.getByRole('button', { name: '创建班级' }).click();
+    await expect(dialog).toBeHidden();
+    await expect(page.locator('.adm-table')).toContainText(className);
   });
 
   test('B-060 教师非法', async ({ page }) => {
@@ -241,7 +292,13 @@ test.describe('UC-05 用户与班级（/admin/users、/admin/classes）', () => 
   });
 
   test('B-061 管理成员', async ({ page }) => {
-    test.skip(); // 前置：需存在班级，进入成员列表正确展示
+    await login(page, 'admin', 'admin123');
+    await page.goto('/admin/classes');
+    // seed 班级 1 存在，点「管理成员」进入成员列表
+    await page.getByRole('button', { name: '管理成员' }).first().click();
+    await expect(page.locator('.adm-card-head')).toContainText('成员管理');
+    // 成员表（含「学生 ID」表头）
+    await expect(page.getByRole('table').filter({ hasText: '学生 ID' })).toBeVisible();
   });
 
   test('B-062 成员角色非法', async ({ page }) => {

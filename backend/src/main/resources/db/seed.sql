@@ -150,3 +150,41 @@ INSERT IGNORE INTO tch_comparison_item (cmp_item_id, comparison_id, item_type, a
   (3, 1, 'P', '3', '3', 'LD', '3'),
   (4, 1, 'P', NULL, '4', 'MI', '4'),
   (5, 1, 'R', NULL, '2', 'RM', NULL);
+
+-- ============================================================
+-- A 域验收数据（A，UC-01~04）——草稿任务 + 未确认文书
+-- 场景：task2 为 DRAFT 草稿（含默认 16 标签但零文书零分配），
+--       用于「发布前缺失」「标签编辑」「导入文书」「未确认禁止分配」等断言；
+--       doc3 为 PENDING 未确认文书，用于「确认提取」「重复导入」「越界」断言。
+-- ============================================================
+
+-- 草稿任务（不占任务号；task_no 为 NULL）
+INSERT IGNORE INTO res_task (task_id, task_no, title, cause, description, status, guide_version, label_snapshot, start_at, end_at, created_by) VALUES
+  (2, NULL, 'A 域验收草稿任务', '买卖合同纠纷', 'A 域 188 基线验收用草稿任务（DRAFT）', 'DRAFT', 'GUIDE-2026.1',
+   JSON_OBJECT('guideVersion', 'GUIDE-2026.1', 'codes', JSON_ARRAY('SF','GF','SM','SM-C','GM','GM-L','GM-I','GM-U','GM-M','GM-O','IS','AS','SS','JG','JD','Non-O')),
+   '2026-12-01 09:00:00.000', '2026-12-31 23:59:59.000', 1);
+
+-- task2 的默认 16 条标签（对齐 create() 的 insertDefaultLabels 口径）
+INSERT IGNORE INTO res_label_config (label_config_id, task_id, code, display_name, level, parent_code, category, sort_no) VALUES
+  (17, 2, 'SF', '个别事实判断', 1, NULL, 'PROPOSITION', 10),
+  (18, 2, 'GF', '一般事实判断', 1, NULL, 'PROPOSITION', 20),
+  (19, 2, 'SM', '实质理由', 1, NULL, 'PROPOSITION', 30),
+  (20, 2, 'SM-C', '合同及合同解释', 2, 'SM', 'PROPOSITION', 31),
+  (21, 2, 'GM', '形式理由', 1, NULL, 'PROPOSITION', 40),
+  (22, 2, 'GM-L', '法律条文', 2, 'GM', 'PROPOSITION', 41),
+  (23, 2, 'GM-I', '法律解释', 2, 'GM', 'PROPOSITION', 42),
+  (24, 2, 'GM-U', '习惯与行业惯例', 2, 'GM', 'PROPOSITION', 43),
+  (25, 2, 'GM-M', '道德与价值观念', 2, 'GM', 'PROPOSITION', 44),
+  (26, 2, 'GM-O', '其他', 2, 'GM', 'PROPOSITION', 45),
+  (27, 2, 'IS', '争议焦点', 1, NULL, 'NON_PROPOSITION', 50),
+  (28, 2, 'AS', '主张', 1, NULL, 'NON_PROPOSITION', 51),
+  (29, 2, 'SS', '支持性陈述', 1, NULL, 'NON_PROPOSITION', 52),
+  (30, 2, 'JG', '裁判结论', 1, NULL, 'NON_PROPOSITION', 53),
+  (31, 2, 'JD', '裁判理由说明', 1, NULL, 'NON_PROPOSITION', 54),
+  (32, 2, 'Non-O', '其他非论证单元', 1, NULL, 'NON_PROPOSITION', 55);
+
+-- task2 下的一份未确认（PENDING）文书，用于确认提取/重复导入/越界断言
+INSERT IGNORE INTO res_document (doc_id, task_id, case_no, cause, court, doc_version, source_format, raw_file_name, raw_file_path, file_size, text_snapshot, extract_status, char_start, char_end, extract_confidence, finalized_at, created_by) VALUES
+  (3, 2, '(2026)京0105民初2001号', '买卖合同纠纷', '北京市朝阳区人民法院', 'V1', 'TXT', 'case-2001.txt', 'seed/case-2001.txt', 256,
+   '本院认为，被告未按约支付货款，已构成违约。根据《中华人民共和国民法典》第五百七十九条，被告应承担继续履行、采取补救措施或者赔偿损失等违约责任。',
+   'PENDING', 0, 71, 0.9800, NULL, 1);
