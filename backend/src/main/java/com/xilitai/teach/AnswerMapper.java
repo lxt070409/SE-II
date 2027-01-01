@@ -17,9 +17,13 @@ public interface AnswerMapper {
 
     // ---- 作答 ----
 
-    /** 取某学生某练习的最新作答（按轮次降序）。 */
+    /** 取某学生某练习的最新作答（按轮次降序，不区分状态）。 */
     AnswerRow findLatestAnswer(@Param("exerciseId") long exerciseId,
                                @Param("studentId") long studentId);
+
+    /** 取某学生某练习的最新已提交作答（按轮次降序，仅 SUBMITTED，用于查看比对结果）。 */
+    AnswerRow findLatestSubmittedAnswer(@Param("exerciseId") long exerciseId,
+                                        @Param("studentId") long studentId);
 
     /** 取某学生某练习的已提交作答数。 */
     long countSubmitted(@Param("exerciseId") long exerciseId,

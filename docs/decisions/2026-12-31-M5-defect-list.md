@@ -19,7 +19,7 @@
 | 编号 | 域 | 严重级 | 发现途径 | 描述 | 影响 | 状态 | 责任人 | 修复提交号 | 复测结论 | 备注 |
 | --- | --- | --- | --- | --- | --- | --- | --- | --- | --- | --- |
 | DEF-001 | D(契约/后端) | 高 | UC-19 实机验收 | `GET /teach/frozen-documents` 返回 404/9003，与 `contracts/openapi.yaml` 契约（`teach.listFrozenDocuments`）不一致。后端 `SampleController` 类级 `@RequestMapping("/teach/samples")` 将 `/frozen-documents`、`/frozen-documents/{docId}` 错误挂到 `/teach/samples/frozen-documents` 下。 | UC-19「定稿复制」from-freeze 派生功能在真实环境不可用：前端 `src/api/teach.ts#listFrozenDocuments()` 按契约调 `/teach/frozen-documents`，必然 404，冻结文书列表无法加载。 | 新建 | 待定（跨域：改契约 or 改后端，由 A 裁定） | — | 待复测 | 见下节证据 |
-| DEF-002 | D(后端/作答) | 中 | UC-22 实机验收 | 学生提交作答生成比对后，再点「保存草稿」会新建一条 `DRAFT` 作答（attemptNo+1），而 `getComparison` 用 `findLatestAnswer`（按轮次降序取「最新一条」）判断是否已提交，最新变为 DRAFT → 返回 5008「提交后可查看比对结果」，已提交的比对结果被草稿遮蔽。 | 学生提交后在下一轮保存草稿，将无法再查看上一轮的比对结果，直至草稿被提交。UC-21「保存草稿」与 UC-22「查看比对」产生数据互斥。 | 新建 | 待定（D 域 owner 修复：`findLatestAnswer` 改为取「已提交的最新一轮」，或比对查询独立于草稿状态） | — | 待复测 | 见下节证据 |
+| DEF-002 | D(后端/作答) | 中 | UC-22 实机验收 | 学生提交作答生成比对后，再点「保存草稿」会新建一条 `DRAFT` 作答（attemptNo+1），而 `getComparison` 用 `findLatestAnswer`（按轮次降序取「最新一条」）判断是否已提交，最新变为 DRAFT → 返回 5008「提交后可查看比对结果」，已提交的比对结果被草稿遮蔽。 | 学生提交后在下一轮保存草稿，将无法再查看上一轮的比对结果，直至草稿被提交。UC-21「保存草稿」与 UC-22「查看比对」产生数据互斥。 | 已修复 | D | 见下节（修复提交号） | 通过（接口 200 + UC-22 浏览器 2/2 通过） | 见下节证据 |
 
 ## 三、缺陷详情
 
@@ -48,6 +48,17 @@
 - **根因**：`backend/src/main/java/com/xilitai/teach/AnswerService.java` `getComparison` L83 用 `answerMapper.findLatestAnswer`（按 attemptNo 降序，取最新作答，不论状态），未过滤「仅已提交作答」。草稿一旦成为最新轮次，即遮蔽已提交比对。
 - **影响**：UC-21「保存草稿」与 UC-22「查看比对」数据互斥——学生提交后进入下一轮草稿，即看不到上一轮比对结果。非数据丢失（提交后比对仍在），属交互/语义缺陷。
 - **处置建议**：`getComparison` 改为取「status=SUBMITTED 的最新一轮作答」，或新增 `findLatestSubmitted` 查询；草稿不应影响比对可见性。待 D 域 owner 评估是否阻塞（任务文档 M-08 标准）后修复。
+
+### DEF-002 修复记录（2027-01-01）
+
+- **修复方案**：新增 `AnswerMapper.findLatestSubmittedAnswer`（`WHERE status='SUBMITTED' ORDER BY attempt_no DESC LIMIT 1`），`getComparison` 改用该查询，比对可见性独立于草稿状态。`findLatestAnswer` 保留原语义（`saveAnswerInternal` 仍用它判断「新建轮次 vs 覆盖草稿」）。
+- **改动文件**：
+  1. `backend/src/main/java/com/xilitai/teach/AnswerMapper.java`（新增方法声明）
+  2. `backend/src/main/resources/mapper/teach/AnswerMapper.xml`（新增 `findLatestSubmittedAnswer` SQL）
+  3. `backend/src/main/java/com/xilitai/teach/AnswerService.java`（`getComparison` 改用新查询 + 注释说明）
+- **复测人**：D（2027-01-01）
+- **复测结果**：通过。接口层——保存草稿（`PUT /teach/exercises/1/answers`）制造 DRAFT 第 2 轮后，`GET /teach/exercises/1/comparison` 仍返回 200（`comparisonId=1`、`answerId=1`、propCounts OK×2/LD×1/MI×1、relCounts RM×1），不再 5008；浏览器层——UC-22 D-22-01/02 两条 Playwright 验收均通过（2 passed / 0 failed）。
+- **数据清理**：复测产生的草稿（answer_id=3）已删除，库恢复 seed 干净状态（仅 answer_id=1 SUBMITTED）。
 
 ## 四、待补充
 

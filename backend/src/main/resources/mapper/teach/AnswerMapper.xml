@@ -20,6 +20,24 @@
         LIMIT 1
     </select>
 
+    <select id="findLatestSubmittedAnswer" resultType="com.xilitai.teach.AnswerMapper$AnswerRow">
+        SELECT answer_id     AS answerId,
+               exercise_id   AS exerciseId,
+               student_id    AS studentId,
+               attempt_no    AS attemptNo,
+               status        AS status,
+               completeness  AS completeness,
+               submitted_at  AS submittedAt,
+               view_count    AS viewCount,
+               last_viewed_at AS lastViewedAt
+        FROM tch_answer
+        WHERE exercise_id = #{exerciseId}
+          AND student_id = #{studentId}
+          AND status = 'SUBMITTED'
+        ORDER BY attempt_no DESC
+        LIMIT 1
+    </select>
+
     <select id="countSubmitted" resultType="long">
         SELECT COUNT(*)
         FROM tch_answer
