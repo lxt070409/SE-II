@@ -26,3 +26,21 @@
 - 不伪造历史清单；每条映射为「当前系统页面 → 检查点」，原型侧无对应时在备注标注「原型清单缺失，按当前系统等价重建」。
 - 每条至少执行一次；失败项建立缺陷编号并进入修复/复测。
 - 真实浏览器（Edge）+ 本机 MySQL 8 + 真实前后端执行。
+
+## 2027-01-01 复跑与证据对接
+
+B 在 `e47f519` 上复跑。环境为本机 Edge 159.0.4402.72、Playwright 1.66.1、Node.js 26.8.2、MySQL 8.0.46、Spring Boot 和 Vite。关闭模拟认证与 MSW。时间均为北京时间。
+
+1. 在临时库导入 schema 和 seed，启动真实后端与前端。22:25 从仓库根目录按下方命令单独运行五组基线。限定文件以排除冒烟、教学专项和标注专项。Playwright 报告 188 条，54 通过、134 跳过、0 失败、0 重试。
+2. 通用脚本结束后，再按[工作台专项步骤](runner/annotation-README.md)导入虚构数据，使用新任务和空输出目录。22:25～22:26 两个测试均通过，B-067～B-104 共 38 个编号齐全。B-083、B-101 另核 SVG 和工作台各两枚箭头，均可见，终点距外框 4 个单位。数据库中主文书及两份 UC-15 交叉检查文书共 3 份冻结快照。UTF-16 和 UC-15 三项额外观测不计入 188。
+3. [逐项结果](results/e47f519-edge.csv)保留通用脚本声明行、实际执行状态、B 专项的观测和时间。脚本路径相对于本目录。按编号合并时，B-067、B-095 各计一次，新增 36 个通过编号。合并列的 `skipped` 仅表示本轮两组均未执行该项。其他域可按编号补充各自证据。原[截图与缺陷记录](results/annotation-B.md)属于 `21ba71e`，本轮另记结果，未替换原截图。
+
+```sh
+cd tests/e2e/baseline-188/runner
+npm ci
+BASE_URL=http://127.0.0.1:5173 node_modules/.bin/playwright test --project=edge \
+  specs/common.spec.js specs/a-admin.spec.js specs/b-workbench.spec.js \
+  specs/c-adjudication.spec.js specs/d-teach.spec.js --reporter=json
+```
+
+复核时按测试标题开头的编号匹配清单，读取每项的实际运行状态（`results[].status`）。跳过项也可能显示 `ok=true`，不可据此记为通过。B 专项按 `checks.jsonl` 中的 `key` 匹配，两个图示编号还需核对 `arrow-check.json` 和可见性测试结果。

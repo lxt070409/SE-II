@@ -83,7 +83,7 @@ SE-II/
 │  ├─ contract/                   [A] check_openapi.py / check_error_codes.py / check_mapper_sql.py / check_security.py / check_db_it_executed.py / annotation-m1-cases.md / adjudication-export-cases.md（已落地）
 │  ├─ unit/                       [各成员] 占位（.gitkeep）；当前后端单测位于 backend/src/test/
 │  ├─ integration/                [D 牵头] annotation-draft.md（B 标注域）、admin-m5.md（A 管理端/任务域，M5）、teach.md（D 教学/认证域，M5）
-│  └─ e2e/                        admin-m5.md（A 域 UC-01～06，含 Playwright 脚本、fixtures、证据与已填写验收记录）、annotation.md（B 域 UC-07～12）、adjudication-export.md（C 域 UC-13～18，含本地复测记录）、teach-login.md（D 域 UC-19～24）；当前覆盖 UC-01～24 全量，CDP 188 项基线待补
+│  └─ e2e/                        admin-m5.md（A 域 UC-01～06，含 Playwright 脚本、fixtures、证据与已填写验收记录）、annotation.md（B 域 UC-07～12）、adjudication-export.md（C 域 UC-13～18，含本地复测记录）、teach-login.md（D 域 UC-19～24）；当前覆盖 UC-01～24 全量，188 项基线见 baseline-188/
 ├─ .github/workflows/ci.yml       [A] CI：安全基线与契约/SQL 静态校验 → 后端 `mvn -B -Pcoverage test`（含 mysql service 上的 DB 集成测试）→ 门控真库用例执行断言 → 行覆盖率 ≥70% 门禁 → 前端生成客户端并构建 → 前端 npm test（114 项回归）
 ├─ .gitignore
 └─ README.md
@@ -158,7 +158,9 @@ npm run dev
 
 2026-12-30 A 域 M5：补齐解析、用户、班级、任务与分配的单元测试及 UC-01～06 真库门控 `AdminTaskFlowIT`；后端 47 类 416 tests（本地执行 373、门控跳过 43；为 A 分支提交时快照；合并 B/C M5 后当时 develop 全量为 53 类 502 tests（2027-01-01 当前为 54 类 507 tests，本地执行 462、门控跳过 45），当时前端 113 项（当前 114 项）与构建通过；新增管理端黑盒脚本 `tests/e2e/admin-m5.md`、集成说明 `tests/integration/admin-m5.md` 与记录 `docs/decisions/2026-12-30-A-M5-acceptance.md`。本地 MySQL root 口令非默认且 Docker daemon 未启动，真库门控以 CI 的 MySQL 8 服务执行结果为准；188 项基线、演示录屏与 M5 总结报告由 D 统一组织。2026-12-31 A 域冲刺：完成 UC-01～06 真实浏览器验收（`tests/e2e/admin-m5.playwright.cjs`，Playwright + 本机 Edge，17/17 用例、167/167 检查项，截图与日志见 `tests/e2e/evidence/admin-m5/`）、接入覆盖率 CI 门禁、同步 README 口径，并新增简版用户手册 `docs/user-guide.md`；记录见 `docs/decisions/2026-12-31-A-sprint-autonomy.md` 与 `docs/decisions/2026-12-31-A-M5-sprint.md`。
 
-2027-01-01 A 域待办收尾：裁定 DEF-001 为后端路由缺陷，`SampleController` 的冻结文书端点已对齐契约 `/teach/frozen-documents[/{docId}]` 并补 `FrozenDocumentRouteTest` 回归；OBS 处置（OBS-B-01/02 标已修复关闭，其余延期）与文档口径同步见 `docs/decisions/2027-01-01-A-m5-followup.md`。D 域 2027-01-01 的 `teach-login.md` 验收记录与 M5 报告/缺陷清单草稿已落盘（D 维护，报告尚待定稿；报告称 188 项基线 55/188 通过、135 条依赖数据项跳过）；188 项目前仅 B 域 38 项有已归档明细，其余待 D 汇总；M5 验收会与 v1.0 标签待 D 完成后由 A 主持。
+2027-01-01 A 域待办收尾：裁定 DEF-001 为后端路由缺陷，`SampleController` 的冻结文书端点已对齐契约 `/teach/frozen-documents[/{docId}]` 并补 `FrozenDocumentRouteTest` 回归；OBS 处置（OBS-B-01/02 标已修复关闭，其余延期）与文档口径同步见 `docs/decisions/2027-01-01-A-m5-followup.md`。D 域 2027-01-01 的 `teach-login.md` 验收记录与 M5 报告/缺陷清单草稿已落盘（D 维护，报告尚待定稿）。
+
+2027-01-01 B 域收尾：`e47f519` 前端构建、114 项测试及类型检查通过。五组通用浏览器脚本 54 项通过、134 项跳过。B 专项 38 项全部通过，其中 2 项编号与通用脚本重复。两组[按编号合并](tests/e2e/baseline-188/results/e47f519-edge.csv)后 90 项通过，另 98 项待对照其他专项证据或补测。详见 [M5 验收报告](docs/decisions/2026-12-31-M5-acceptance-report.md)。M5 验收会与 v1.0 标签待 D 完成后由 A 主持。
 
 单个 UC 的完成定义：代码合入 `develop` + 单测绿 + 黑盒用例脚本留档 + openapi 与文档同步 + 备份成员评审通过。
 
