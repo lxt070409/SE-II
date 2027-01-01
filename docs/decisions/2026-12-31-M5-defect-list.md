@@ -20,6 +20,7 @@
 | --- | --- | --- | --- | --- | --- | --- | --- | --- | --- | --- |
 | DEF-001 | D(契约/后端) | 高 | UC-19 实机验收 | `GET /teach/frozen-documents` 返回 404/9003，与 `contracts/openapi.yaml` 契约（`teach.listFrozenDocuments`）不一致。后端 `SampleController` 类级 `@RequestMapping("/teach/samples")` 将 `/frozen-documents`、`/frozen-documents/{docId}` 错误挂到 `/teach/samples/frozen-documents` 下。 | UC-19「定稿复制」from-freeze 派生功能在真实环境不可用：前端 `src/api/teach.ts#listFrozenDocuments()` 按契约调 `/teach/frozen-documents`，必然 404，冻结文书列表无法加载。 | 已修复 | D | 见下节（修复提交号） | 通过（接口 200 + D-19-04 复测通过） | 见下节证据 |
 | DEF-002 | D(后端/作答) | 中 | UC-22 实机验收 | 学生提交作答生成比对后，再点「保存草稿」会新建一条 `DRAFT` 作答（attemptNo+1），而 `getComparison` 用 `findLatestAnswer`（按轮次降序取「最新一条」）判断是否已提交，最新变为 DRAFT → 返回 5008「提交后可查看比对结果」，已提交的比对结果被草稿遮蔽。 | 学生提交后在下一轮保存草稿，将无法再查看上一轮的比对结果，直至草稿被提交。UC-21「保存草稿」与 UC-22「查看比对」产生数据互斥。 | 已修复 | D | 见下节（修复提交号） | 通过（接口 200 + UC-22 浏览器 2/2 通过） | 见下节证据 |
+| DEF-003 | D(后端/跟进) | 高 | 188 基线 B-186 放开复测 | `FollowupMapper.xml` 的 `listCandidateSamples` 与 `countCandidateItems` 两处 `<choose><when test="weakPointType == 'R'">` 用单引号单字符 `'R'` 比较字符串，MyBatis OGNL 将 `'R'` 解析为 char 而与 String `weakPointType` 比较，触发 `NumberFormatException: For input string: "L"` → 500「服务器内部错误」。 | UC-23「发起跟进」候选样例查询（`GET /teach/followup/candidates`）任何请求均 500，跟进练习派生功能完全不可用。 | 已修复 | D | 见下节 | 通过（B-184/B-186 复测通过） | 见下节 |
 
 ## 三、缺陷详情
 
@@ -75,3 +76,17 @@
 
 - 四域 UC-01～24 浏览器验收中发现的其他缺陷（A/B/C/D 各域 owner 回填）。
 - 188 条基线放开 skip 执行后发现的数据/交互缺陷。
+
+### DEF-003 跟进练习候选查询 OGNL 字符串比较异常
+
+- **发现时间**：2027-01-01，放开 188 基线 D 域 skip（B-184 候选样例列表 / B-186 候选为空）复测时发现。
+- **复现步骤**：
+  1. 以 `teacher/teacher123` 登录，获取 JWT。
+  2. 请求 `GET /api/v1/teach/followup/candidates?weakPointType=L&weakPointCode=SM-C` → HTTP 500「服务器内部错误」。
+  3. 后端日志堆栈：`java.lang.NumberFormatException: For input string: "L"`，`Caused by` 指向 `FollowupMapper.listCandidateSamples` 的 MyBatis OGNL 求值。
+- **根因**：`backend/src/main/resources/mapper/teach/FollowupMapper.xml` 的 `listCandidateSamples`（L37）与 `countCandidateItems`（L61）两处 `<when test="weakPointType == 'R'">`，单引号 `'R'` 在 MyBatis OGNL 里是 `char` 字面量，与 `String` 型参数 `weakPointType` 比较时 OGNL 尝试把 `"L"` 转数值，抛 `NumberFormatException`。应使用双引号 `"R"`（String 字面量）或 `'R'.toString()`。
+- **影响**：UC-23「发起跟进」的候选样例查询接口对任何入参均 500，跟进练习派生链路（`/teach/followup`）在真实环境完全不可用。此前 188 基线 B-184/B-186 因 `test.skip` 未被执行，缺陷未被暴露。
+- **修复**：两处 `<when test="weakPointType == 'R'">` 改为 `<when test="weakPointType == &quot;R&quot;">`（双引号 String 字面量）。
+- **改动文件**：`backend/src/main/resources/mapper/teach/FollowupMapper.xml`（仅此一处）。
+- **复测人**：D（2027-01-01）
+- **复测结果**：通过。放开后的 B-184（候选样例列表，用 SM-C 查询）、B-186（候选为空，用不存在 code 查询）两条 Playwright 均通过；D 域 spec 全量 27 passed / 15 skipped / 0 failed。

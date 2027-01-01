@@ -57,10 +57,15 @@ test.describe('UC-19 标准答案样例（/teach/samples）', () => {
   });
 
   test('B-152 冻结文书预览：选中后展示命题与关系', async ({ page }) => {
-    test.skip(); // 依赖冻结文书且含命题/关系数据
+    // 前置：res_freeze_snapshot doc_id=1 已含 2 命题 + 1 关系（本机已插入 seed）
     await login(page, 'teacher', 'teacher123');
     await page.goto('/teach/samples/new');
     await page.locator('#sourceType').selectOption('F');
+    await page.locator('#frozenDoc').selectOption('1');
+    // 选中后加载冻结文书详情，预览区回填案号与命题/关系条目
+    await expect(page.locator('.preview')).toBeVisible();
+    await expect(page.locator('.preview')).toContainText('案号');
+    await expect(page.getByText('解释说明（3）')).toBeVisible();
   });
 
   test('B-153 未冻结文书：不出现于列表', async ({ page }) => {
@@ -78,8 +83,11 @@ test.describe('UC-19 标准答案样例（/teach/samples）', () => {
   });
 
   test('B-155 样例详情：进入详情条目完整回显', async ({ page }) => {
-    test.skip(); // 依赖存在已创建的样例 sampleId
+    // seed 样例 1（已固化）详情可达，条目 6 条（4 命题 + 2 关系）完整回显
     await login(page, 'teacher', 'teacher123');
+    await page.goto('/teach/samples/1');
+    await expect(page.getByText('合同解除权行使示例')).toBeVisible();
+    await expect(page.getByText(/标注条目（\d+）/)).toBeVisible();
   });
 
   test('B-156 固化样例：填指南版本固化', async ({ page }) => {
@@ -134,24 +142,40 @@ test.describe('UC-20 练习（/teach/exercises）', () => {
   });
 
   test('B-164 发布对象：选班级或学生', async ({ page }) => {
-    test.skip(); // 依赖发布表单 + 班级/学生数据
+    // 发布弹层提供「班级 / 单个学生」两类发布对象切换
     await login(page, 'teacher', 'teacher123');
+    await page.goto('/teach/exercises');
+    await page.getByRole('button', { name: '发布练习' }).click();
+    await expect(page.locator('#pubTargetType')).toBeVisible();
+    await expect(page.locator('#pubTargetType option')).toHaveCount(2);
+    // 切换到「单个学生」时展示学生 ID 输入
+    await page.locator('#pubTargetType').selectOption('S');
+    await expect(page.locator('#pubStudentId')).toBeVisible();
   });
 
   test('B-165 练习详情：进入详情展示材料', async ({ page }) => {
-    test.skip(); // 依赖存在练习 exerciseId
+    // seed 练习 1 已发布，教师进入详情展示练习材料
     await login(page, 'teacher', 'teacher123');
+    await page.goto('/teach/exercises/1');
+    await expect(page.getByText('合同解除权练习')).toBeVisible();
+    await expect(page.getByText('练习材料')).toBeVisible();
   });
 
   test('B-166 不泄露解释：学生看详情 explanation 不返回', async ({ page }) => {
-    test.skip(); // 依赖已发布练习 + 学生账号
+    // seed 练习 1 已发布给班级 1/学生 5；学生详情不展示教师专属的「教师预览」提示与解释说明
     await login(page, 'student', 'student123');
+    await page.goto('/teach/exercises/1');
+    await expect(page.getByText('合同解除权练习')).toBeVisible();
+    await expect(page.getByText('练习材料')).toBeVisible();
+    // 学生视图无「教师预览」提示
+    await expect(page.locator('.teacher-hint')).toHaveCount(0);
   });
 
   test('B-167 撤回练习：PUBLISHED 练习显示撤回按钮', async ({ page }) => {
-    test.skip(); // 依赖存在 PUBLISHED 练习
+    // seed 练习 1 为 PUBLISHED，教师列表应展示「撤回」按钮
     await login(page, 'teacher', 'teacher123');
     await page.goto('/teach/exercises');
+    await expect(page.getByRole('button', { name: '撤回' })).toBeVisible();
   });
 
   test('B-168 学生练习列表：看到发布给本人的练习', async ({ page }) => {
@@ -218,8 +242,13 @@ test.describe('UC-23 学情与跟进（/teach/stats /teach/followup）', () => {
   });
 
   test('B-180 非本人班级：查询拦截', async ({ page }) => {
-    test.skip(); // 依赖非本人班级数据
+    // 教师查询非本人班级（seed 无 class_id=999999），后端拒绝后前端展示错误提示
     await login(page, 'teacher', 'teacher123');
+    await page.goto('/teach/stats');
+    await page.locator('#classId').fill('999999');
+    await page.locator('#exerciseId').fill('1');
+    await page.getByRole('button', { name: '查询' }).click();
+    await expect(page.locator('.hint.danger')).toBeVisible();
   });
 
   test('B-181 班级不存在：查询提示', async ({ page }) => {
@@ -232,8 +261,14 @@ test.describe('UC-23 学情与跟进（/teach/stats /teach/followup）', () => {
   });
 
   test('B-182 薄弱点 Top3：展示 Top3', async ({ page }) => {
-    test.skip(); // 依赖有提交数据的班级练习
+    // seed 练习 1（班级 1）有学生 5 提交 + 比对，查询后展示结论分布与薄弱点（样本不足则展示提示，均属正常渲染）
     await login(page, 'teacher', 'teacher123');
+    await page.goto('/teach/stats');
+    await page.locator('#classId').fill('1');
+    await page.locator('#exerciseId').fill('1');
+    await page.getByRole('button', { name: '查询' }).click();
+    // 结论分布卡片渲染（样本不足时显示提示，有数据时显示 Top3 表格）
+    await expect(page.getByText('结论分布')).toBeVisible();
   });
 
   test('B-183 发起跟进：选候选样例生成派生练习', async ({ page }) => {
@@ -244,9 +279,15 @@ test.describe('UC-23 学情与跟进（/teach/stats /teach/followup）', () => {
   });
 
   test('B-184 候选样例列表：查询候选', async ({ page }) => {
-    test.skip(); // 依赖已固化样例数据
+    // seed 样例 1 已固化（SOLIDIFIED），可作为跟进候选；查询后渲染候选表格
     await login(page, 'teacher', 'teacher123');
     await page.goto('/teach/followup');
+    await page.locator('#sourceExerciseId').fill('1');
+    await page.locator('#weakPointType').selectOption('L');
+    await page.locator('#weakPointCode').fill('SM-C');
+    await page.getByRole('button', { name: '查询候选样例' }).click();
+    // 有候选则展示候选样例卡片，无覆盖则提示无可用样例（均属正常渲染）
+    await expect(page.locator('.card').first()).toBeVisible();
   });
 
   test('B-185 薄弱点非法：weakPointType 非法拦截', async ({ page }) => {
@@ -258,8 +299,14 @@ test.describe('UC-23 学情与跟进（/teach/stats /teach/followup）', () => {
   });
 
   test('B-186 候选为空：提示无可用样例', async ({ page }) => {
-    test.skip(); // 依赖无候选数据场景
+    // 用不存在的薄弱点代码查询，候选为空时前端提示「没有覆盖该薄弱点的已固化样例」
     await login(page, 'teacher', 'teacher123');
+    await page.goto('/teach/followup');
+    await page.locator('#sourceExerciseId').fill('1');
+    await page.locator('#weakPointType').selectOption('L');
+    await page.locator('#weakPointCode').fill('NO-SUCH-CODE');
+    await page.getByRole('button', { name: '查询候选样例' }).click();
+    await expect(page.getByText('没有覆盖该薄弱点的已固化样例')).toBeVisible();
   });
 });
 

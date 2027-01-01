@@ -34,7 +34,7 @@
           AND v.frozen_at IS NOT NULL
           AND (
               <choose>
-                  <when test="weakPointType == 'R'">
+                  <when test="weakPointType == &quot;R&quot;">
                       i.item_type = 'R' AND i.rel_type = #{weakPointCode}
                   </when>
                   <otherwise>
@@ -58,7 +58,7 @@
           AND s.status = 'SOLIDIFIED'
           AND (
               <choose>
-                  <when test="weakPointType == 'R'">
+                  <when test="weakPointType == &quot;R&quot;">
                       i.item_type = 'R' AND i.rel_type = #{weakPointCode}
                   </when>
                   <otherwise>
