@@ -1,0 +1,74 @@
+{
+  "checkedAt": "2027-01-01T08:43:54.210Z",
+  "task": 2,
+  "docId": 3,
+  "edge": "159.0.4402.72",
+  "results": [
+    {
+      "id": "B-101",
+      "geometry": [
+        {
+          "end": [
+            380,
+            99.98304748535156
+          ],
+          "target": [
+            384,
+            24,
+            176,
+            74
+          ],
+          "clearance": 4,
+          "markerVisible": true
+        },
+        {
+          "end": [
+            421.1600036621094,
+            102
+          ],
+          "target": [
+            384,
+            24,
+            176,
+            74
+          ],
+          "clearance": 4,
+          "markerVisible": true
+        }
+      ]
+    },
+    {
+      "id": "B-083",
+      "geometry": [
+        {
+          "end": [
+            380,
+            99.98304748535156
+          ],
+          "target": [
+            384,
+            24,
+            176,
+            74
+          ],
+          "clearance": 4,
+          "markerVisible": true
+        },
+        {
+          "end": [
+            421.1600036621094,
+            102
+          ],
+          "target": [
+            384,
+            24,
+            176,
+            74
+          ],
+          "clearance": 4,
+          "markerVisible": true
+        }
+      ]
+    }
+  ]
+}
