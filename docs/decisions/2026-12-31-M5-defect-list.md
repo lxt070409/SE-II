@@ -19,6 +19,7 @@
 | 编号 | 域 | 严重级 | 发现途径 | 描述 | 影响 | 状态 | 责任人 | 修复提交号 | 复测结论 | 备注 |
 | --- | --- | --- | --- | --- | --- | --- | --- | --- | --- | --- |
 | DEF-001 | D(契约/后端) | 高 | UC-19 实机验收 | `GET /teach/frozen-documents` 返回 404/9003，与 `contracts/openapi.yaml` 契约（`teach.listFrozenDocuments`）不一致。后端 `SampleController` 类级 `@RequestMapping("/teach/samples")` 将 `/frozen-documents`、`/frozen-documents/{docId}` 错误挂到 `/teach/samples/frozen-documents` 下。 | UC-19「定稿复制」from-freeze 派生功能在真实环境不可用：前端 `src/api/teach.ts#listFrozenDocuments()` 按契约调 `/teach/frozen-documents`，必然 404，冻结文书列表无法加载。 | 新建 | 待定（跨域：改契约 or 改后端，由 A 裁定） | — | 待复测 | 见下节证据 |
+| DEF-002 | D(后端/作答) | 中 | UC-22 实机验收 | 学生提交作答生成比对后，再点「保存草稿」会新建一条 `DRAFT` 作答（attemptNo+1），而 `getComparison` 用 `findLatestAnswer`（按轮次降序取「最新一条」）判断是否已提交，最新变为 DRAFT → 返回 5008「提交后可查看比对结果」，已提交的比对结果被草稿遮蔽。 | 学生提交后在下一轮保存草稿，将无法再查看上一轮的比对结果，直至草稿被提交。UC-21「保存草稿」与 UC-22「查看比对」产生数据互斥。 | 新建 | 待定（D 域 owner 修复：`findLatestAnswer` 改为取「已提交的最新一轮」，或比对查询独立于草稿状态） | — | 待复测 | 见下节证据 |
 
 ## 三、缺陷详情
 
@@ -36,6 +37,17 @@
   1. 改后端：将两个 frozen-documents 端点移出 `SampleController`，新建独立 `FrozenDocumentController` 挂 `/teach/frozen-documents`（对齐契约，改动最小、推荐）。
   2. 改契约：openapi 改为 `/teach/samples/frozen-documents`，前端生成代码同步（不推荐，路径语义弱）。
 - **范围合规**：按任务文档第 10 节「不改契约/schema，修复阻塞缺陷除外，须走原评审流程」，本缺陷是否定性「阻塞」待 A 判断；若判定阻塞则按原评审流程修复。
+
+### DEF-002 保存草稿遮蔽已提交比对结果
+
+- **发现时间**：2027-01-01，提交 `f610792` 之后，UC-22 实机验收过程中。
+- **复现步骤**：
+  1. seed 数据：学生 5（`student/student123`）对练习 1（feedbackPolicy=F1）已提交第 1 轮（`tch_answer` answer_id=1，status=SUBMITTED），比对 `tch_comparison` 已生成。
+  2. 学生登录 → 练习 1 详情 → 点「保存草稿」→ 后端 `saveAnswerInternal` 见最新作答 status=SUBMITTED，新建 answer_id=2（attemptNo=2，status=DRAFT）。
+  3. 刷新或重新进入 → 前端调 `getComparison`，后端 `findLatestAnswer` 取「最新轮次」answer_id=2（DRAFT），判断 `status != SUBMITTED` → 抛 `5008 COMPARISON_NOT_READY`「提交后可查看比对结果」，比对反馈区不渲染。
+- **根因**：`backend/src/main/java/com/xilitai/teach/AnswerService.java` `getComparison` L83 用 `answerMapper.findLatestAnswer`（按 attemptNo 降序，取最新作答，不论状态），未过滤「仅已提交作答」。草稿一旦成为最新轮次，即遮蔽已提交比对。
+- **影响**：UC-21「保存草稿」与 UC-22「查看比对」数据互斥——学生提交后进入下一轮草稿，即看不到上一轮比对结果。非数据丢失（提交后比对仍在），属交互/语义缺陷。
+- **处置建议**：`getComparison` 改为取「status=SUBMITTED 的最新一轮作答」，或新增 `findLatestSubmitted` 查询；草稿不应影响比对可见性。待 D 域 owner 评估是否阻塞（任务文档 M-08 标准）后修复。
 
 ## 四、待补充
 
