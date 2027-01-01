@@ -201,9 +201,14 @@ test.describe('UC-11 提交与撤回', () => {
 
 test.describe('UC-12 待裁定清单与冻结', () => {
   test('B-091 待裁定清单', async ({ page }) => {
-    test.skip(); // 依赖甲已提交，裁定者（丁）查看待裁定清单显示 1/2
+    // 前置：doc 3/4（进行中态 + 冲突态）已提交命题轮，待裁定清单展示 2 条
     await login(page, 'adjudicator', 'adjudicator123');
     await page.goto('/adjudication');
+    await expect(page.locator('.queue-page')).toBeVisible();
+    await expect(page.getByText('待裁定清单', { exact: false })).toBeVisible();
+    // 「待裁定清单」表格（含「提交进度」列头）有 doc 3 与 doc 4 两行
+    const queueTable = page.locator('.queue-table').filter({ has: page.getByRole('columnheader', { name: '提交进度' }) });
+    await expect(queueTable.locator('tbody tr')).toHaveCount(2);
   });
 
   test('B-092 撤回移出清单', async ({ page }) => {
@@ -213,9 +218,15 @@ test.describe('UC-12 待裁定清单与冻结', () => {
   });
 
   test('B-093 两人提交显示', async ({ page }) => {
-    test.skip(); // 依赖甲乙均已提交，显示 2/2
+    // 前置：doc 3/4 甲乙均已提交，待裁定清单提交进度显示 2/2
     await login(page, 'adjudicator', 'adjudicator123');
     await page.goto('/adjudication');
+    await expect(page.locator('.queue-page')).toBeVisible();
+    // 定位「待裁定清单」表格（含「提交进度」列）里的进度徽标
+    const queueTable = page.locator('.queue-table').filter({ has: page.getByRole('columnheader', { name: '提交进度' }) });
+    const progressPill = queueTable.locator('.progress-pill').first();
+    await expect(progressPill).toHaveText('2 / 2');
+    await expect(progressPill).toHaveClass(/progress-pill--ready/);
   });
 
   test('B-094 无分歧定稿', async ({ page }) => {

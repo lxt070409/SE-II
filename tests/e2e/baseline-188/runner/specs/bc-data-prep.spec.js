@@ -53,6 +53,17 @@ test.describe('BC 数据准备（无冲突线）', () => {
     const DOC_ID = 2;
     const TASK_ID = 1;
 
+    // 幂等守卫：doc 2 已冻结则直接返回（重跑时跳过整条链路）
+    const freezeCheck = await api.get(API + `/documents/${DOC_ID}/comparison`, {
+      headers: authHeaders(dingToken),
+    });
+    const freezeBody = await freezeCheck.json();
+    if (freezeBody.code === 0 && freezeBody.data && freezeBody.data.stage === 'FROZEN') {
+      await api.dispose();
+      console.log('[bc-data-prep] doc 2 已冻结，跳过构造');
+      return;
+    }
+
     // 甲乙切分（expectedVersion=0 首次建草稿）
     for (const [name, token] of [['jia', jiaToken], ['yi', yiToken]]) {
       const resp = await api.put(API + `/documents/${DOC_ID}/segments`, {

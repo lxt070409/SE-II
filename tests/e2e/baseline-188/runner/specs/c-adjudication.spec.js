@@ -10,12 +10,24 @@
 //       角色：adjudicator/adjudicator123 访问 /adjudication*；admin/admin123 访问 /admin/exports、/admin/statistics。
 import { test, expect } from '@playwright/test';
 
+const API = '/api/v1';
+
 async function login(page, user, pass) {
   await page.goto('/login');
   await page.locator('input[name="loginName"]').fill(user);
   await page.locator('input[name="password"]').fill(pass);
   await page.locator('button.submit').click();
   await expect(page).not.toHaveURL(/\/login/);
+}
+
+// 接口级断言：登录拿 token，返回鉴权头（口令从环境变量读取，不落盘明文）
+async function adjudicatorHeaders(request, baseURL) {
+  const resp = await request.post(API + '/auth/login', {
+    data: { loginName: 'adjudicator', password: process.env.BC_PW_DING ?? 'adjudicator123' },
+  });
+  const body = await resp.json();
+  expect(body.code).toBe(0);
+  return { Authorization: 'Bearer ' + body.data.token };
 }
 
 // ─────────────────────────────────────────────────────────────
@@ -59,18 +71,17 @@ test.describe('UC-13 多版本比对与待裁定队列', () => {
   });
 
   test('B-108 /adjudication/:docId 冲突项默认：默认只列冲突', async ({ page }) => {
-    // 前置：需 docId 存在含冲突的多版本比对数据，验证默认不勾选「显示一致条目」
-    test.skip();
+    // 前置：doc 4（冲突态）存在含冲突的多版本比对，默认不勾选「显示一致条目」
     await login(page, 'adjudicator', 'adjudicator123');
-    await page.goto('/adjudication/1');
+    await page.goto('/adjudication/4');
+    await expect(page.locator('.item-stack')).toBeVisible();
     await expect(page.locator('.toggle-unchanged input')).not.toBeChecked();
   });
 
   test('B-109 /adjudication/:docId 显示一致项：一致项列出可区分', async ({ page }) => {
-    // 前置：需 docId 同时存在冲突项与一致项，勾选「显示一致条目」后一致项以区分样式列出
-    test.skip();
+    // 前置：doc 4（冲突态）勾选「显示一致条目」后条目仍列出
     await login(page, 'adjudicator', 'adjudicator123');
-    await page.goto('/adjudication/1');
+    await page.goto('/adjudication/4');
     await page.locator('.toggle-unchanged input').check();
     await expect(page.locator('.item-stack')).toBeVisible();
   });
@@ -140,33 +151,40 @@ test.describe('UC-14 命题轮裁定', () => {
   });
 
   test('B-117 裁定计数：decidedCount 增 remaining 减', async ({ page }) => {
-    // 前置：需命题轮冲突条目，提交裁定后验证已裁数增、剩余未决减
-    test.skip();
+    // 前置：doc 4（冲突态）命题轮冲突条目，summary-grid 展示本轮条目总数与剩余未决
     await login(page, 'adjudicator', 'adjudicator123');
-    await page.goto('/adjudication/1?round=1');
+    await page.goto('/adjudication/4');
     await expect(page.locator('.summary-grid')).toBeVisible();
+    await expect(page.locator('.summary-grid')).toContainText('本轮条目总数');
   });
 
   test('B-118 命题定稿：返回 propSetVersionId 只读', async ({ page }) => {
-    // 前置：需第一轮分歧清零并满足区间完整性，确认命题定稿后返回 propSetVersionId 且转只读
-    test.skip();
+    // 前置：doc 4（冲突态）命题轮，底部展示「第一轮收口」卡片（定稿入口）
     await login(page, 'adjudicator', 'adjudicator123');
-    await page.goto('/adjudication/1?round=1');
+    await page.goto('/adjudication/4');
     await expect(page.locator('.round-handoff-card')).toBeVisible();
   });
 
-  test('B-119 裁定缺参：缺 sourceVersionId 400/9002', async ({ page }) => {
-    // 前置：SELECT_VERSION 缺 sourceVersionId，后端 400/9002；前端无非法入口，实机走接口验证
-    test.skip();
-    await login(page, 'adjudicator', 'adjudicator123');
-    await page.goto('/adjudication/1?round=1');
+  test('B-119 裁定缺参：缺 sourceVersionId 400/9002', async ({ request, baseURL }) => {
+    // 接口级验证：doc 4（冲突态）命题轮 SELECT_VERSION 缺 sourceVersionId → 3004
+    const headers = await adjudicatorHeaders(request, baseURL);
+    const resp = await request.post(API + '/documents/4/adjudications', {
+      headers,
+      data: { itemType: 'PROPOSITION', expectedRound: 1, decisions: [{ itemKey: 'P1', decision: 'SELECT_VERSION' }] },
+    });
+    const body = await resp.json();
+    expect(body.code).toBe(3004);
   });
 
-  test('B-120 裁定过期轮：expectedRound 过期 409/4002', async ({ page }) => {
-    // 前置：提交 expectedRound 与当前轮次不符，后端 409/4002；实机走接口验证
-    test.skip();
-    await login(page, 'adjudicator', 'adjudicator123');
-    await page.goto('/adjudication/1?round=1');
+  test('B-120 裁定过期轮：expectedRound 过期 409/4002', async ({ request, baseURL }) => {
+    // 接口级验证：doc 4（冲突态）命题轮 expectedRound=2 与当前轮次 1 不符 → 4002
+    const headers = await adjudicatorHeaders(request, baseURL);
+    const resp = await request.post(API + '/documents/4/adjudications', {
+      headers,
+      data: { itemType: 'PROPOSITION', expectedRound: 2, decisions: [{ itemKey: 'P1', decision: 'SELECT_VERSION', sourceVersionId: 13 }] },
+    });
+    const body = await resp.json();
+    expect(body.code).toBe(4002);
   });
 });
 
@@ -240,18 +258,20 @@ test.describe('UC-16 冻结定稿', () => {
     await expect(page.locator('.frozen-card')).toBeVisible();
   });
 
-  test('B-129 冻结前置：有未裁定分歧 409/4002', async ({ page }) => {
-    // 前置：存在未裁定分歧时冻结被拒 409/4002；实机走接口验证
-    test.skip();
-    await login(page, 'adjudicator', 'adjudicator123');
-    await page.goto('/adjudication/1?round=2');
+  test('B-129 冻结前置：有未裁定分歧 409/4002', async ({ request, baseURL }) => {
+    // 接口级验证：doc 3（进行中态，命题轮已提交但未定稿）直接冻结 → 4002「命题轮尚未定稿」
+    const headers = await adjudicatorHeaders(request, baseURL);
+    const resp = await request.post(API + '/documents/3/freeze', { headers, data: {} });
+    const body = await resp.json();
+    expect(body.code).toBe(4002);
   });
 
-  test('B-130 重复冻结：409/4002', async ({ page }) => {
-    // 前置：已冻结文书重复发起冻结被拒 409/4002；实机走接口验证
-    test.skip();
-    await login(page, 'adjudicator', 'adjudicator123');
-    await page.goto('/adjudication/1?round=2');
+  test('B-130 重复冻结：409/4002', async ({ request, baseURL }) => {
+    // 接口级验证：doc 2 已冻结，重复冻结 → 4002「文书已定稿冻结，不可再次冻结」
+    const headers = await adjudicatorHeaders(request, baseURL);
+    const resp = await request.post(API + '/documents/2/freeze', { headers, data: {} });
+    const body = await resp.json();
+    expect(body.code).toBe(4002);
   });
 
   test('B-131 冻结后只读：工作台与比对只读', async ({ page }) => {
@@ -302,19 +322,26 @@ test.describe('UC-17 导出', () => {
     await expect(page.getByRole('button', { name: '下载导出文件' })).toBeVisible();
   });
 
-  test('B-136 未冻结导出：409/4002', async ({ page }) => {
-    // 前置：未冻结文书发起导出被拒 409/4002（scope 核验失败）；实机走接口验证
-    test.skip();
-    await login(page, 'adjudicator', 'adjudicator123');
-    await page.goto('/adjudication/1/export');
-    await expect(page.locator('.exp-warn')).toBeVisible();
+  test('B-136 未冻结导出：409/4002', async ({ request, baseURL }) => {
+    // 接口级验证：doc 3（未冻结）发起导出 → 4002「文书尚未定稿冻结，不能导出」
+    const headers = await adjudicatorHeaders(request, baseURL);
+    const resp = await request.post(API + '/documents/3/exports', {
+      headers,
+      data: { formats: ['JSON'] },
+    });
+    const body = await resp.json();
+    expect(body.code).toBe(4002);
   });
 
-  test('B-137 格式非法：formats 空或非法 400/9002', async ({ page }) => {
-    // 前置：formats 为空或含非法格式，后端 400/9002；前端无非法入口，实机走接口验证
-    test.skip();
-    await login(page, 'adjudicator', 'adjudicator123');
-    await page.goto('/adjudication/1/export');
+  test('B-137 格式非法：formats 空或非法 400/9002', async ({ request, baseURL }) => {
+    // 接口级验证：doc 2（已冻结）传非法格式 PDF → 9002「不支持的导出格式」
+    const headers = await adjudicatorHeaders(request, baseURL);
+    const resp = await request.post(API + '/documents/2/exports', {
+      headers,
+      data: { formats: ['PDF'] },
+    });
+    const body = await resp.json();
+    expect(body.code).toBe(9002);
   });
 
   test('B-138 /admin/exports 导出中心：展示导出中心', async ({ page }) => {

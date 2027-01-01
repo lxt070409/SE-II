@@ -77,7 +77,7 @@ test.describe('UC-01 任务管理（/admin/tasks、/admin/tasks/new）', () => {
 test.describe('UC-02 文书导入与提取确认（/admin/tasks/:id）', () => {
   test('B-026 任务详情页签', async ({ page }) => {
     await login(page, 'admin', 'admin123');
-    await page.goto('/admin/tasks/2'); // seed task2（DRAFT）
+    await page.goto('/admin/tasks/3'); // seed task3（DRAFT，零文书）
     await expect(page.locator('.adm-tabs')).toBeVisible();
     const tabs = page.locator('.adm-tab');
     await expect(tabs).toHaveCount(4); // 文书/标签/分配/发布
@@ -88,7 +88,7 @@ test.describe('UC-02 文书导入与提取确认（/admin/tasks/:id）', () => {
 
   test('B-027 发布前置缺失提示', async ({ page }) => {
     await login(page, 'admin', 'admin123');
-    await page.goto('/admin/tasks/2'); // seed task2（DRAFT，零确认文书）
+    await page.goto('/admin/tasks/3'); // seed task3（DRAFT，零确认文书）
     await page.locator('.adm-tab', { hasText: '发布' }).click();
     // 缺文书/缺分配 → 列出缺失项
     await expect(page.locator('.issues-box')).toBeVisible();
@@ -159,7 +159,7 @@ test.describe('UC-02 文书导入与提取确认（/admin/tasks/:id）', () => {
 test.describe('UC-03 标签配置（/admin/tasks/:id）', () => {
   test('B-041 默认标签展示', async ({ page }) => {
     await login(page, 'admin', 'admin123');
-    await page.goto('/admin/tasks/2'); // seed task2（DRAFT，含默认 16 标签）
+    await page.goto('/admin/tasks/3'); // seed task3（DRAFT，含默认 16 标签）
     await page.locator('.adm-tab', { hasText: '标签配置' }).click();
     await expect(page.locator('.adm-table')).toBeVisible();
     // 16 条默认标签（表头 1 行 + 16 数据行）
