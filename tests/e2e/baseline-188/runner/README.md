@@ -26,9 +26,27 @@ npm run smoke
 # 登录冒烟（需真实后端 + SMOKE_FULL=1）
 SMOKE_FULL=1 npm run smoke
 
-# 运行全部基线脚本（后续逐步接入 baseline-188.csv 逐条 spec）
+# 运行全部 188 条基线 + 冒烟
 npm test
+
+# 按域运行（公共 / A 管理 / B 工作台 / C 裁定 / D 教学）
+npx playwright test specs/common.spec.js
+npx playwright test specs/a-admin.spec.js
+npx playwright test specs/b-workbench.spec.js
+npx playwright test specs/c-adjudication.spec.js
+npx playwright test specs/d-teach.spec.js
+
+# 按编号过滤（示例：跑 D 域某条）
+npx playwright test specs/d-teach.spec.js --grep "B-160"
 ```
+
+## 188 条 spec 说明
+
+- 5 个 spec 文件对应 `baseline-188.csv` 的 5 个域：`specs/common.spec.js`（公共 18）、`a-admin`（A 域 48）、`b-workbench`（B 域 38）、`c-adjudication`（C 域 42）、`d-teach`（D 域 42）。
+- 编号 B-001 ~ B-188 与 CSV 一一对应，连续无重复。
+- **可自动化断言**（页面可达、表单渲染、角色拦截、登录/登出/导航等）用真实 `expect` 断言。
+- **依赖真实业务数据**（已发布任务、已导入文书、冻结快照、多账号协作等）的用例用 `test.skip()` 标注前置条件，实机验收时按 CSV 的「操作步骤」准备数据后，去掉对应 `test.skip()` 放开执行。
+- 每条测试标题即 `B-编号 检查点名`，与 CSV 的「交互检查点」列一致。
 
 ## 环境变量
 
@@ -48,10 +66,13 @@ npm test
 - `playwright.config.mjs` — 配置（Edge channel、baseURL、报告输出）
 - `helpers/login.js` — 登录辅助 + 演示账号表
 - `smoke.spec.js` — 冒烟
+- `specs/` — 188 条基线分域 spec（common/a-admin/b-workbench/c-adjudication/d-teach）
 - `state/` — 登录态文件（gitignore）
 - `playwright-report/` — 报告（gitignore）
+- `test-results/` — 失败用例截图/录像/trace（gitignore）
 
 ## 本轮范围
 
 - 本轮不进 CI 门禁（M5 决策 M-04）。
-- 仅骨架 + 冒烟；188 条逐条 spec 在 D2 按 `baseline-188.csv` 逐步接入。
+- 188 条基线已接入 spec；真实数据依赖项以 `test.skip()` 标注，D2 实机验收时按需放开。
+- 结果按 `../acceptance-template.md` 第四节回填到 `../results/`，证据落 `../evidence/`。
