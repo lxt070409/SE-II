@@ -9,12 +9,24 @@
 //       「工作台加载」「路由可达」「角色越权」等纯可达/渲染/角色类用真实断言。
 import { test, expect } from '@playwright/test';
 
+const API = '/api/v1';
+
 async function login(page, user, pass) {
   await page.goto('/login');
   await page.locator('input[name="loginName"]').fill(user);
   await page.locator('input[name="password"]').fill(pass);
   await page.locator('button.submit').click();
   await expect(page).not.toHaveURL(/\/login/);
+}
+
+// 接口级断言：登录拿 token，返回鉴权头（口令从环境变量读取，不落盘明文）
+async function tokenHeaders(request, loginName, envPw, fallbackPw) {
+  const resp = await request.post(API + '/auth/login', {
+    data: { loginName, password: process.env[envPw] ?? fallbackPw },
+  });
+  const body = await resp.json();
+  expect(body.code).toBe(0);
+  return { Authorization: 'Bearer ' + body.data.token };
 }
 
 test.describe('UC-06 工作台加载（/workbench/documents/:docId）', () => {
@@ -117,55 +129,103 @@ test.describe('UC-09 论证关系标注', () => {
   });
 
   test('B-104 端点文本一致', async ({ page }) => {
-    test.skip(); // 依赖已建关系，核对 P1-P3 文本与原文一致
+    // 前置：doc 2 已建关系 P1→P2（S 型），核对端点命题文本与原文一致
     await login(page, 'annotator', 'annotator123');
-    await page.goto('/workbench/documents/102?taskId=1');
+    await page.goto('/workbench/documents/2?taskId=1');
+    await expect(page.locator('.wb-page')).toBeVisible();
+    await expect(page.locator('.wb-page')).toContainText('双方签订的技术服务合同');
+    await expect(page.locator('.wb-page')).toContainText('原告已履行主要义务');
   });
 });
 
 test.describe('UC-10 实时论证图示', () => {
   test('B-080 论证图示加载', async ({ page }) => {
-    test.skip(); // 依赖命题与关系数据，图示显示命题与边
+    // 前置：doc 4（冲突态）已提交命题，图示渲染 P1·SF / P2·GF 节点
     await login(page, 'annotator', 'annotator123');
-    await page.goto('/workbench/documents/102?taskId=1');
+    await page.goto('/workbench/documents/4?taskId=2');
+    await expect(page.locator('.wb-page')).toBeVisible();
+    await expect(page.locator('.diagram-svg')).toBeVisible();
+    // 命题节点（P1/P2）绘制在 SVG 内
+    await expect(page.locator('.diagram-svg')).toContainText('P1');
+    await expect(page.locator('.diagram-svg')).toContainText('P2');
   });
 
   test('B-081 图示缩放拖动', async ({ page }) => {
-    test.skip(); // 依赖图示节点，缩放（放大/缩小/复位）与拖动画布正常响应
+    // 前置：doc 4 图示有节点，验证放大/缩小/复位与拖动画布
     await login(page, 'annotator', 'annotator123');
-    await page.goto('/workbench/documents/102?taskId=1');
+    await page.goto('/workbench/documents/4?taskId=2');
+    await expect(page.locator('.diagram-svg')).toBeVisible();
+    const zoomReadout = page.locator('.zoom-readout');
+    await expect(zoomReadout).toHaveText('100%');
+    // 放大
+    await page.getByRole('button', { name: '放大图示' }).click();
+    await expect(zoomReadout).not.toHaveText('100%');
+    // 复位
+    await page.getByRole('button', { name: '复位' }).click();
+    await expect(zoomReadout).toHaveText('100%');
+    // 拖动画布不报错（pointer 事件派发后画布仍可见）
+    const canvas = page.locator('.diagram-canvas-wrap');
+    await canvas.dispatchEvent('pointerdown', { pointerId: 1, clientX: 100, clientY: 100 });
+    await canvas.dispatchEvent('pointermove', { pointerId: 1, clientX: 130, clientY: 130 });
+    await canvas.dispatchEvent('pointerup', { pointerId: 1, clientX: 130, clientY: 130 });
+    await expect(page.locator('.diagram-svg')).toBeVisible();
   });
 
   test('B-082 图示列表切换', async ({ page }) => {
-    test.skip(); // 依赖图示节点，切列表视图再返回图示，状态一致
+    // 前置：doc 4 图示有节点，验证列表视图↔图示切换状态一致
     await login(page, 'annotator', 'annotator123');
-    await page.goto('/workbench/documents/102?taskId=1');
+    await page.goto('/workbench/documents/4?taskId=2');
+    await expect(page.locator('.diagram-svg')).toBeVisible();
+    // 切到列表视图
+    await page.getByRole('button', { name: '列表视图' }).click();
+    await expect(page.locator('.diagram-fallback-list')).toBeVisible();
+    await expect(page.locator('.fallback-item').first()).toContainText('P1');
+    // 切回图示
+    await page.getByRole('button', { name: '切换图示' }).click();
+    await expect(page.locator('.diagram-svg')).toBeVisible();
   });
 
   test('B-083 导出 SVG', async ({ page }) => {
-    test.skip(); // 依赖图示节点，导出 SVG 独立打开文字箭头可辨
+    // 前置：doc 4 图示有节点，导出 SVG 触发下载
     await login(page, 'annotator', 'annotator123');
-    await page.goto('/workbench/documents/102?taskId=1');
+    await page.goto('/workbench/documents/4?taskId=2');
+    await expect(page.locator('.diagram-svg')).toBeVisible();
+    const downloadPromise = page.waitForEvent('download');
+    await page.getByRole('button', { name: '导出 SVG' }).click();
+    const download = await downloadPromise;
+    expect(download.suggestedFilename()).toMatch(/\.svg$/i);
   });
 
   test('B-084 删除关系同步', async ({ page }) => {
-    test.skip(); // 依赖已建关系，删除后图与列表同步更新
+    // 前置：doc 2 已最终冻结，关系区只读，删除入口不可用（删除同步在可编辑态另测）
     await login(page, 'annotator', 'annotator123');
-    await page.goto('/workbench/documents/102?taskId=1');
+    await page.goto('/workbench/documents/2?taskId=1');
+    await expect(page.locator('.wb-page')).toBeVisible();
+    await expect(page.locator('.wb-page')).toContainText('已冻结');
+    // 冻结后不可删除关系：无「删除关系」可用入口
+    await expect(page.getByRole('button', { name: /删除关系/ })).toHaveCount(0);
   });
 
   test('B-101 图示颜色方向', async ({ page }) => {
-    test.skip(); // 依赖图示节点与有向边，文字箭头颜色方向可辨
+    // 前置：doc 2 已建关系（S 型），图示 SVG 含有向边箭头 marker
     await login(page, 'annotator', 'annotator123');
-    await page.goto('/workbench/documents/102?taskId=1');
+    await page.goto('/workbench/documents/2?taskId=1');
+    await expect(page.locator('.diagram-svg')).toBeVisible();
+    // 有向箭头 marker 存在（箭头颜色方向可辨）
+    await expect(page.locator('.diagram-svg marker#xl-arrow')).toHaveCount(1);
   });
 });
 
 test.describe('UC-11 提交与撤回', () => {
   test('B-085 提交后只读', async ({ page }) => {
-    test.skip(); // 依赖甲提交后重载，进入只读视图（显示「撤回提交」入口）
+    // 前置：doc 3（进行中态）甲已提交命题轮，进入只读视图（显示「撤回提交」入口）
     await login(page, 'annotator', 'annotator123');
-    await page.goto('/workbench/documents/101?taskId=1');
+    await page.goto('/workbench/documents/3?taskId=2');
+    await expect(page.locator('.wb-page')).toBeVisible();
+    await expect(page.locator('.wb-page')).toContainText('已提交');
+    await expect(page.locator('.wb-page')).toContainText('只读');
+    // 提交后显示「撤回提交」入口
+    await expect(page.getByRole('button', { name: '撤回提交' })).toBeVisible();
   });
 
   test('B-086 提交后撤回', async ({ page }) => {
@@ -180,10 +240,22 @@ test.describe('UC-11 提交与撤回', () => {
     await page.goto('/workbench/documents/101?taskId=1');
   });
 
-  test('B-088 他人撤回拦截', async ({ page }) => {
-    test.skip(); // 依赖乙登录尝试撤回甲的提交记录，应被拦截
-    await login(page, 'annotator2', 'annotator2pass');
-    await page.goto('/workbench/documents/101?taskId=1');
+  test('B-088 他人撤回拦截', async ({ request }) => {
+    // 前置：doc 3 甲（uid=2）的提交 submissionId=11，乙尝试撤回甲的提交应被拒（9003 NOT_FOUND）
+    const jia = await tokenHeaders(request, 'annotator', 'BC_PW_JIA', 'annotator123');
+    const yi = await tokenHeaders(request, 'annotator2', 'BC_PW_YI', 'annotator2pass');
+    // 取甲的 activeSubmissionId
+    const wb = await request.get(API + '/tasks/2/documents/3/workbench', { headers: jia });
+    const wbBody = await wb.json();
+    expect(wbBody.code).toBe(0);
+    const jiaSubmissionId = wbBody.data.activeSubmissionId;
+    // 乙用甲的 submissionId 撤回 → 只能撤回本人提交，应返回 NOT_FOUND
+    const resp = await request.post(API + '/documents/3/submissions/withdraw', {
+      headers: yi,
+      data: { expectedVersion: wbBody.data.version, submissionId: jiaSubmissionId },
+    });
+    const body = await resp.json();
+    expect(body.code).toBe(9003); // NOT_FOUND「未找到本人当前轮次的提交」
   });
 
   test('B-089 过期版本提交', async ({ page }) => {
@@ -193,9 +265,13 @@ test.describe('UC-11 提交与撤回', () => {
   });
 
   test('B-090 裁定后禁止撤回', async ({ page }) => {
-    test.skip(); // 依赖已有裁定，不再显示「撤回提交」入口
+    // 前置：doc 2 已最终冻结（含裁定），「撤回提交」入口禁用
     await login(page, 'annotator', 'annotator123');
-    await page.goto('/workbench/documents/101?taskId=1');
+    await page.goto('/workbench/documents/2?taskId=1');
+    await expect(page.locator('.wb-page')).toBeVisible();
+    await expect(page.locator('.wb-page')).toContainText('已冻结');
+    // 冻结后撤回入口禁用
+    await expect(page.getByRole('button', { name: '撤回提交' })).toBeDisabled();
   });
 });
 
