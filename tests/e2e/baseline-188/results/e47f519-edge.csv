@@ -1,0 +1,189 @@
+﻿编号,关联UC,通用脚本,声明行,通用结果,通用开始时间,B专项结果,B专项记录时间,B专项观测,合并结果
+B-001,UC-24,runner/specs/common.spec.js,20,passed,2027-01-01T22:25:20.828+08:00,,,,passed
+B-002,UC-24,runner/specs/common.spec.js,27,passed,2027-01-01T22:25:20.955+08:00,,,,passed
+B-003,UC-24,runner/specs/common.spec.js,35,passed,2027-01-01T22:25:21.147+08:00,,,,passed
+B-004,UC-24,runner/specs/common.spec.js,42,passed,2027-01-01T22:25:21.348+08:00,,,,passed
+B-005,UC-24,runner/specs/common.spec.js,48,skipped,,,,,skipped
+B-006,UC-24,runner/specs/common.spec.js,58,passed,2027-01-01T22:25:21.617+08:00,,,,passed
+B-007,UC-24,runner/specs/common.spec.js,63,passed,2027-01-01T22:25:21.900+08:00,,,,passed
+B-008,UC-24,runner/specs/common.spec.js,70,passed,2027-01-01T22:25:22.182+08:00,,,,passed
+B-009,UC-24,runner/specs/common.spec.js,79,passed,2027-01-01T22:25:22.498+08:00,,,,passed
+B-010,UC-24,runner/specs/common.spec.js,84,passed,2027-01-01T22:25:22.634+08:00,,,,passed
+B-011,UC-24,runner/specs/common.spec.js,93,passed,2027-01-01T22:25:22.942+08:00,,,,passed
+B-012,UC-24,runner/specs/common.spec.js,100,passed,2027-01-01T22:25:23.076+08:00,,,,passed
+B-013,UC-24,runner/specs/common.spec.js,105,passed,2027-01-01T22:25:23.365+08:00,,,,passed
+B-014,UC-24,runner/specs/common.spec.js,112,passed,2027-01-01T22:25:26.620+08:00,,,,passed
+B-015,UC-24,runner/specs/common.spec.js,122,passed,2027-01-01T22:25:29.916+08:00,,,,passed
+B-016,UC-24,runner/specs/common.spec.js,131,skipped,,,,,skipped
+B-017,UC-24,runner/specs/common.spec.js,136,skipped,,,,,skipped
+B-018,UC-24,runner/specs/common.spec.js,140,passed,2027-01-01T22:25:30.264+08:00,,,,passed
+B-019,UC-01,runner/specs/a-admin.spec.js,21,passed,2027-01-01T22:25:03.746+08:00,,,,passed
+B-020,UC-01,runner/specs/a-admin.spec.js,29,passed,2027-01-01T22:25:05.612+08:00,,,,passed
+B-021,UC-01,runner/specs/a-admin.spec.js,40,passed,2027-01-01T22:25:06.076+08:00,,,,passed
+B-022,UC-01,runner/specs/a-admin.spec.js,51,passed,2027-01-01T22:25:06.415+08:00,,,,passed
+B-023,UC-01,runner/specs/a-admin.spec.js,59,passed,2027-01-01T22:25:06.787+08:00,,,,passed
+B-024,UC-01,runner/specs/a-admin.spec.js,68,skipped,,,,,skipped
+B-025,UC-01,runner/specs/a-admin.spec.js,72,skipped,,,,,skipped
+B-026,UC-01,runner/specs/a-admin.spec.js,78,skipped,,,,,skipped
+B-027,UC-01,runner/specs/a-admin.spec.js,82,skipped,,,,,skipped
+B-028,UC-06,runner/specs/a-admin.spec.js,86,skipped,,,,,skipped
+B-029,UC-06,runner/specs/a-admin.spec.js,90,skipped,,,,,skipped
+B-030,UC-03,runner/specs/a-admin.spec.js,94,skipped,,,,,skipped
+B-031,UC-02,runner/specs/a-admin.spec.js,98,skipped,,,,,skipped
+B-032,UC-02,runner/specs/a-admin.spec.js,102,skipped,,,,,skipped
+B-033,UC-02,runner/specs/a-admin.spec.js,106,skipped,,,,,skipped
+B-034,UC-02,runner/specs/a-admin.spec.js,110,skipped,,,,,skipped
+B-035,UC-02,runner/specs/a-admin.spec.js,114,skipped,,,,,skipped
+B-036,UC-02,runner/specs/a-admin.spec.js,118,skipped,,,,,skipped
+B-037,UC-02,runner/specs/a-admin.spec.js,122,skipped,,,,,skipped
+B-038,UC-02,runner/specs/a-admin.spec.js,126,skipped,,,,,skipped
+B-039,UC-02,runner/specs/a-admin.spec.js,130,skipped,,,,,skipped
+B-040,UC-02,runner/specs/a-admin.spec.js,134,skipped,,,,,skipped
+B-041,UC-03,runner/specs/a-admin.spec.js,140,skipped,,,,,skipped
+B-042,UC-03,runner/specs/a-admin.spec.js,144,skipped,,,,,skipped
+B-043,UC-03,runner/specs/a-admin.spec.js,148,skipped,,,,,skipped
+B-044,UC-03,runner/specs/a-admin.spec.js,152,skipped,,,,,skipped
+B-045,UC-03,runner/specs/a-admin.spec.js,156,skipped,,,,,skipped
+B-046,UC-04,runner/specs/a-admin.spec.js,162,skipped,,,,,skipped
+B-047,UC-04,runner/specs/a-admin.spec.js,166,skipped,,,,,skipped
+B-048,UC-04,runner/specs/a-admin.spec.js,170,skipped,,,,,skipped
+B-049,UC-04,runner/specs/a-admin.spec.js,174,skipped,,,,,skipped
+B-050,UC-04,runner/specs/a-admin.spec.js,178,skipped,,,,,skipped
+B-051,UC-05,runner/specs/a-admin.spec.js,184,passed,2027-01-01T22:25:09.032+08:00,,,,passed
+B-052,UC-05,runner/specs/a-admin.spec.js,192,passed,2027-01-01T22:25:09.365+08:00,,,,passed
+B-053,UC-05,runner/specs/a-admin.spec.js,207,skipped,,,,,skipped
+B-054,UC-05,runner/specs/a-admin.spec.js,211,skipped,,,,,skipped
+B-055,UC-05,runner/specs/a-admin.spec.js,215,skipped,,,,,skipped
+B-056,UC-05,runner/specs/a-admin.spec.js,219,skipped,,,,,skipped
+B-057,UC-05,runner/specs/a-admin.spec.js,223,skipped,,,,,skipped
+B-058,UC-05,runner/specs/a-admin.spec.js,227,passed,2027-01-01T22:25:10.513+08:00,,,,passed
+B-059,UC-05,runner/specs/a-admin.spec.js,235,skipped,,,,,skipped
+B-060,UC-05,runner/specs/a-admin.spec.js,239,skipped,,,,,skipped
+B-061,UC-05,runner/specs/a-admin.spec.js,243,skipped,,,,,skipped
+B-062,UC-05,runner/specs/a-admin.spec.js,247,skipped,,,,,skipped
+B-063,UC-06,runner/specs/a-admin.spec.js,253,passed,2027-01-01T22:25:11.131+08:00,,,,passed
+B-064,UC-06,runner/specs/a-admin.spec.js,260,passed,2027-01-01T22:25:11.440+08:00,,,,passed
+B-065,UC-06,runner/specs/a-admin.spec.js,267,skipped,,,,,skipped
+B-066,UC-06,runner/specs/a-admin.spec.js,271,skipped,,,,,skipped
+B-067,UC-06,runner/specs/b-workbench.spec.js,21,passed,2027-01-01T22:25:11.910+08:00,passed,2027-01-01T22:25:58.487+08:00,甲乙从我的任务领取文书 3 并进入工作台,passed
+B-068,UC-07,runner/specs/b-workbench.spec.js,33,skipped,,passed,2027-01-01T22:25:58.585+08:00,工作台 GET version=0，命题为空,passed
+B-069,UC-07,runner/specs/b-workbench.spec.js,39,skipped,,passed,2027-01-01T22:26:01.799+08:00,"双方保存后重载区间 [0,10)、[10,16)、[16,24)，引号内分号保留",passed
+B-070,UC-07,runner/specs/b-workbench.spec.js,45,skipped,,passed,2027-01-01T22:25:58.898+08:00,引号内偏移 6 按钮禁用，切分 PUT 400/3003,passed
+B-071,UC-07,runner/specs/b-workbench.spec.js,51,skipped,,passed,2027-01-01T22:26:01.442+08:00,两个 v0 窗口同时保存，仅一次 200，另一次 409/3001，冲突窗口保留三段草稿,passed
+B-072,UC-07,runner/specs/b-workbench.spec.js,57,skipped,,passed,2027-01-01T22:26:02.168+08:00,丁发布甲的候选，甲乙重载一致，切分锁定,passed
+B-073,UC-08,runner/specs/b-workbench.spec.js,65,skipped,,passed,2027-01-01T22:26:02.847+08:00,SF、SF、GF 保存重载，三段文本完全相同,passed
+B-074,UC-08,runner/specs/b-workbench.spec.js,71,skipped,,passed,2027-01-01T22:26:02.637+08:00,GM 缺二级允许保存，提交 400/3004，issues 定位命题,passed
+B-075,UC-08,runner/specs/b-workbench.spec.js,77,skipped,,passed,2027-01-01T22:26:02.490+08:00,双方重载后第一段分别为 GM、SF，互不覆盖,passed
+B-076,UC-08,runner/specs/b-workbench.spec.js,83,skipped,,passed,2027-01-01T22:26:02.984+08:00,命题提交成功，ID 1,passed
+B-077,UC-09,runner/specs/b-workbench.spec.js,91,skipped,,passed,2027-01-01T22:26:08.017+08:00,两条 S 关系重载后仍为 P1→P3 和 P2→P3,passed
+B-078,UC-09,runner/specs/b-workbench.spec.js,97,skipped,,passed,2027-01-01T22:26:08.153+08:00,"反向 A(P3,P1) 触发循环提示，服务端仍只有两条关系",passed
+B-079,UC-09,runner/specs/b-workbench.spec.js,103,skipped,,passed,2027-01-01T22:26:08.517+08:00,"I(P1,P2) 保存，反序添加拦截，库中只有一条 I",passed
+B-080,UC-10,runner/specs/b-workbench.spec.js,123,skipped,,passed,2027-01-01T22:26:08.706+08:00,三个命题节点、两个关系节点、四段连线,passed
+B-081,UC-10,runner/specs/b-workbench.spec.js,129,skipped,,passed,2027-01-01T22:26:09.049+08:00,放大后拖拽改变视图变换，复位前保留缩放,passed
+B-082,UC-10,runner/specs/b-workbench.spec.js,135,skipped,,passed,2027-01-01T22:26:09.222+08:00,列表保留 P1～P3、R1～R2,passed
+B-083,UC-10,runner/specs/b-workbench.spec.js,141,skipped,,passed,2027-01-01T22:26:09.546+08:00,独立打开 SVG，文字与连线数据可读，箭头可见性另测，SHA-256 0080dfafbfa85284969b01babdb755f20bd558a50c6bbe10e75dbf73742f5b9c。另核两枚箭头可见，终点距目标外框 4 单位,passed
+B-084,UC-10,runner/specs/b-workbench.spec.js,147,skipped,,passed,2027-01-01T22:26:09.724+08:00,移除第二条关系后图和列表只剩一条,passed
+B-085,UC-11,runner/specs/b-workbench.spec.js,161,skipped,,passed,2027-01-01T22:26:03.148+08:00,重载只读，可撤回 ID 1,passed
+B-086,UC-11,runner/specs/b-workbench.spec.js,167,skipped,,passed,2027-01-01T22:26:03.905+08:00,甲撤回本人提交后恢复编辑,passed
+B-087,UC-11,runner/specs/b-workbench.spec.js,173,skipped,,passed,2027-01-01T22:26:06.605+08:00,重新提交生成新 ID 2，原 ID 1,passed
+B-088,UC-11,runner/specs/b-workbench.spec.js,179,skipped,,passed,2027-01-01T22:26:03.772+08:00,乙撤回甲的提交被拒绝，甲的记录仍有效,passed
+B-089,UC-11,runner/specs/b-workbench.spec.js,185,skipped,,passed,2027-01-01T22:26:03.251+08:00,过期提交返回 HTTP 409/3001，与契约一致,passed
+B-090,UC-11,runner/specs/b-workbench.spec.js,191,skipped,,passed,2027-01-01T22:26:11.916+08:00,已有裁定，activeSubmissionId 为空，撤回入口隐藏，接口 409/4002,passed
+B-091,UC-12,runner/specs/b-workbench.spec.js,199,skipped,,passed,2027-01-01T22:26:03.447+08:00,按任务号和案号筛选，命题进度 1/2,passed
+B-092,UC-12,runner/specs/b-workbench.spec.js,205,skipped,,passed,2027-01-01T22:26:04.097+08:00,撤回唯一提交后命题轮移出队列,passed
+B-093,UC-12,runner/specs/b-workbench.spec.js,211,skipped,,passed,2027-01-01T22:26:06.869+08:00,两人命题提交后进度 2/2,passed
+B-094,UC-12,runner/specs/b-workbench.spec.js,217,skipped,,passed,2027-01-01T22:26:07.117+08:00,零分歧显式命题定稿，3 条命题，未最终冻结,passed
+B-095,UC-12,runner/specs/b-workbench.spec.js,223,passed,2027-01-01T22:25:14.463+08:00,passed,2027-01-01T22:26:03.654+08:00,未分配的裁定者按同一条件查询为空,passed
+B-096,UC-12,runner/specs/b-workbench.spec.js,232,skipped,,passed,2027-01-01T22:26:10.339+08:00,关系轮仅 1/2 时冻结禁用，直接请求也拒绝,passed
+B-097,UC-12,runner/specs/b-workbench.spec.js,238,skipped,,passed,2027-01-01T22:26:10.930+08:00,两人关系一致，显式冻结后文书移出队列,passed
+B-098,UC-12,runner/specs/b-workbench.spec.js,244,skipped,,passed,2027-01-01T22:26:07.296+08:00,命题定稿后、关系提交前队列为空,passed
+B-099,UC-12,runner/specs/b-workbench.spec.js,250,skipped,,passed,2027-01-01T22:26:10.101+08:00,第一位标注员提交关系后关系轮入队,passed
+B-100,UC-12,runner/specs/b-workbench.spec.js,256,skipped,,passed,2027-01-01T22:26:11.097+08:00,最终冻结后只读，关系写入 409/4002,passed
+B-101,UC-10,runner/specs/b-workbench.spec.js,153,skipped,,passed,2027-01-01T22:26:09.373+08:00,切回图示，文字与底色不同，P1、P2 指向 P3，箭头标记存在。另核两枚箭头可见，终点距目标外框 4 单位,passed
+B-102,UC-12,runner/specs/b-workbench.spec.js,262,skipped,,passed,2027-01-01T22:26:10.619+08:00,仅出现第二轮，进度 2/2,passed
+B-103,UC-09,runner/specs/b-workbench.spec.js,109,skipped,,passed,2027-01-01T22:26:07.519+08:00,第二轮两人共用定稿命题，标签不可编辑,passed
+B-104,UC-09,runner/specs/b-workbench.spec.js,115,skipped,,passed,2027-01-01T22:26:07.624+08:00,P1～P3 逐段核对原始文本一致,passed
+B-105,UC-13,runner/specs/c-adjudication.spec.js,25,passed,2027-01-01T22:25:15.185+08:00,,,,passed
+B-106,UC-13,runner/specs/c-adjudication.spec.js,35,passed,2027-01-01T22:25:15.520+08:00,,,,passed
+B-107,UC-13,runner/specs/c-adjudication.spec.js,52,passed,2027-01-01T22:25:15.886+08:00,,,,passed
+B-108,UC-13,runner/specs/c-adjudication.spec.js,61,skipped,,,,,skipped
+B-109,UC-13,runner/specs/c-adjudication.spec.js,69,skipped,,,,,skipped
+B-110,UC-13,runner/specs/c-adjudication.spec.js,78,passed,2027-01-01T22:25:16.413+08:00,,,,passed
+B-111,UC-13,runner/specs/c-adjudication.spec.js,90,passed,2027-01-01T22:25:16.755+08:00,,,,passed
+B-112,UC-13,runner/specs/c-adjudication.spec.js,97,skipped,,,,,skipped
+B-113,UC-14,runner/specs/c-adjudication.spec.js,110,skipped,,,,,skipped
+B-114,UC-14,runner/specs/c-adjudication.spec.js,118,skipped,,,,,skipped
+B-115,UC-14,runner/specs/c-adjudication.spec.js,126,skipped,,,,,skipped
+B-116,UC-14,runner/specs/c-adjudication.spec.js,134,skipped,,,,,skipped
+B-117,UC-14,runner/specs/c-adjudication.spec.js,142,skipped,,,,,skipped
+B-118,UC-14,runner/specs/c-adjudication.spec.js,150,skipped,,,,,skipped
+B-119,UC-14,runner/specs/c-adjudication.spec.js,158,skipped,,,,,skipped
+B-120,UC-14,runner/specs/c-adjudication.spec.js,165,skipped,,,,,skipped
+B-121,UC-15,runner/specs/c-adjudication.spec.js,177,skipped,,,,,skipped
+B-122,UC-15,runner/specs/c-adjudication.spec.js,185,skipped,,,,,skipped
+B-123,UC-15,runner/specs/c-adjudication.spec.js,193,skipped,,,,,skipped
+B-124,UC-15,runner/specs/c-adjudication.spec.js,200,skipped,,,,,skipped
+B-125,UC-15,runner/specs/c-adjudication.spec.js,207,skipped,,,,,skipped
+B-126,UC-15,runner/specs/c-adjudication.spec.js,214,skipped,,,,,skipped
+B-127,UC-16,runner/specs/c-adjudication.spec.js,226,skipped,,,,,skipped
+B-128,UC-16,runner/specs/c-adjudication.spec.js,235,skipped,,,,,skipped
+B-129,UC-16,runner/specs/c-adjudication.spec.js,243,skipped,,,,,skipped
+B-130,UC-16,runner/specs/c-adjudication.spec.js,250,skipped,,,,,skipped
+B-131,UC-16,runner/specs/c-adjudication.spec.js,257,skipped,,,,,skipped
+B-132,UC-17,runner/specs/c-adjudication.spec.js,270,passed,2027-01-01T22:25:18.401+08:00,,,,passed
+B-133,UC-17,runner/specs/c-adjudication.spec.js,279,skipped,,,,,skipped
+B-134,UC-17,runner/specs/c-adjudication.spec.js,290,skipped,,,,,skipped
+B-135,UC-17,runner/specs/c-adjudication.spec.js,298,skipped,,,,,skipped
+B-136,UC-17,runner/specs/c-adjudication.spec.js,306,skipped,,,,,skipped
+B-137,UC-17,runner/specs/c-adjudication.spec.js,314,skipped,,,,,skipped
+B-138,UC-17,runner/specs/c-adjudication.spec.js,321,passed,2027-01-01T22:25:19.070+08:00,,,,passed
+B-139,UC-17,runner/specs/c-adjudication.spec.js,329,skipped,,,,,skipped
+B-140,UC-17,runner/specs/c-adjudication.spec.js,337,skipped,,,,,skipped
+B-141,UC-18,runner/specs/c-adjudication.spec.js,350,passed,2027-01-01T22:25:19.601+08:00,,,,passed
+B-142,UC-18,runner/specs/c-adjudication.spec.js,359,passed,2027-01-01T22:25:19.942+08:00,,,,passed
+B-143,UC-18,runner/specs/c-adjudication.spec.js,367,passed,2027-01-01T22:25:20.281+08:00,,,,passed
+B-144,UC-18,runner/specs/c-adjudication.spec.js,378,skipped,,,,,skipped
+B-145,UC-18,runner/specs/c-adjudication.spec.js,386,skipped,,,,,skipped
+B-146,UC-18,runner/specs/c-adjudication.spec.js,394,skipped,,,,,skipped
+B-147,UC-19,runner/specs/d-teach.spec.js,18,passed,2027-01-01T22:25:30.582+08:00,,,,passed
+B-148,UC-19,runner/specs/d-teach.spec.js,26,passed,2027-01-01T22:25:30.907+08:00,,,,passed
+B-149,UC-19,runner/specs/d-teach.spec.js,34,passed,2027-01-01T22:25:31.267+08:00,,,,passed
+B-150,UC-19,runner/specs/d-teach.spec.js,41,passed,2027-01-01T22:25:31.604+08:00,,,,passed
+B-151,UC-19,runner/specs/d-teach.spec.js,48,passed,2027-01-01T22:25:31.938+08:00,,,,passed
+B-152,UC-19,runner/specs/d-teach.spec.js,59,skipped,,,,,skipped
+B-153,UC-19,runner/specs/d-teach.spec.js,66,passed,2027-01-01T22:25:32.337+08:00,,,,passed
+B-154,UC-19,runner/specs/d-teach.spec.js,74,skipped,,,,,skipped
+B-155,UC-19,runner/specs/d-teach.spec.js,80,skipped,,,,,skipped
+B-156,UC-19,runner/specs/d-teach.spec.js,85,skipped,,,,,skipped
+B-157,UC-19,runner/specs/d-teach.spec.js,90,skipped,,,,,skipped
+B-158,UC-19,runner/specs/d-teach.spec.js,95,passed,2027-01-01T22:25:32.934+08:00,,,,passed
+B-159,UC-19,runner/specs/d-teach.spec.js,101,passed,2027-01-01T22:25:33.261+08:00,,,,passed
+B-160,UC-19,runner/specs/d-teach.spec.js,108,passed,2027-01-01T22:25:33.591+08:00,,,,passed
+B-161,UC-20,runner/specs/d-teach.spec.js,118,passed,2027-01-01T22:25:33.904+08:00,,,,passed
+B-162,UC-20,runner/specs/d-teach.spec.js,125,skipped,,,,,skipped
+B-163,UC-20,runner/specs/d-teach.spec.js,131,skipped,,,,,skipped
+B-164,UC-20,runner/specs/d-teach.spec.js,136,skipped,,,,,skipped
+B-165,UC-20,runner/specs/d-teach.spec.js,141,skipped,,,,,skipped
+B-166,UC-20,runner/specs/d-teach.spec.js,146,skipped,,,,,skipped
+B-167,UC-20,runner/specs/d-teach.spec.js,151,skipped,,,,,skipped
+B-168,UC-21,runner/specs/d-teach.spec.js,157,passed,2027-01-01T22:25:34.654+08:00,,,,passed
+B-169,UC-21,runner/specs/d-teach.spec.js,163,skipped,,,,,skipped
+B-170,UC-21,runner/specs/d-teach.spec.js,168,skipped,,,,,skipped
+B-171,UC-21,runner/specs/d-teach.spec.js,173,skipped,,,,,skipped
+B-172,UC-21,runner/specs/d-teach.spec.js,178,skipped,,,,,skipped
+B-173,UC-22,runner/specs/d-teach.spec.js,185,skipped,,,,,skipped
+B-174,UC-22,runner/specs/d-teach.spec.js,189,skipped,,,,,skipped
+B-175,UC-22,runner/specs/d-teach.spec.js,193,skipped,,,,,skipped
+B-176,UC-22,runner/specs/d-teach.spec.js,197,skipped,,,,,skipped
+B-177,UC-22,runner/specs/d-teach.spec.js,201,skipped,,,,,skipped
+B-178,UC-22,runner/specs/d-teach.spec.js,205,skipped,,,,,skipped
+B-179,UC-23,runner/specs/d-teach.spec.js,212,passed,2027-01-01T22:25:35.652+08:00,,,,passed
+B-180,UC-23,runner/specs/d-teach.spec.js,220,skipped,,,,,skipped
+B-181,UC-23,runner/specs/d-teach.spec.js,225,passed,2027-01-01T22:25:36.039+08:00,,,,passed
+B-182,UC-23,runner/specs/d-teach.spec.js,234,skipped,,,,,skipped
+B-183,UC-23,runner/specs/d-teach.spec.js,239,passed,2027-01-01T22:25:36.503+08:00,,,,passed
+B-184,UC-23,runner/specs/d-teach.spec.js,246,skipped,,,,,skipped
+B-185,UC-23,runner/specs/d-teach.spec.js,252,passed,2027-01-01T22:25:36.887+08:00,,,,passed
+B-186,UC-23,runner/specs/d-teach.spec.js,260,skipped,,,,,skipped
+B-187,UC-19,runner/specs/d-teach.spec.js,267,passed,2027-01-01T22:25:37.273+08:00,,,,passed
+B-188,UC-21,runner/specs/d-teach.spec.js,277,passed,2027-01-01T22:25:37.598+08:00,,,,passed
