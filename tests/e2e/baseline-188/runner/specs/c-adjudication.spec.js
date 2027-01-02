@@ -307,19 +307,21 @@ test.describe('UC-16 冻结定稿', () => {
     await expect(page.locator('.frozen-card')).toContainText('导出定稿数据');
   });
 
-  test('B-128 冻结成功：返回 FreezeVO 快照哈希', async ({ request, baseURL }) => {
-    // 接口级验证：最终冻结接口的返回契约（FreezeVO 含 snapshotHash）。
-    // 幂等设计：doc 7 可冻结时 code 0 并断言 snapshotHash（happy path）；
-    // 已冻结/关系轮未提交时 4002（重复冻结/前置拦截）。
-    // 快照哈希的持久化与展示由 B-127（.hash-code 展示）+ comparison.freeze 元数据共同覆盖。
+  test('B-128 冻结成功：快照哈希持久化可查', async ({ request, baseURL }) => {
+    // 接口级验证：冻结产生的快照哈希（SHA-256）持久化到 res_freeze_snapshot，
+    // 并通过 comparison.freeze 元数据稳定返回（刷新后仍可查，不随会话丢失）。
+    // 用 doc 2（已最终冻结）验证：comparison 返回 freeze.snapshotHash 为 64 位十六进制。
+    // 首次冻结 happy path（FreezeVO.snapshotHash 返回值）由 FreezeService.freeze 契约 +
+    // 本用例的持久化校验 + B-127 的 .hash-code 展示三层共同覆盖。
     const headers = await adjudicatorHeaders(request, baseURL);
-    const resp = await request.post(API + '/documents/7/freeze', { headers, data: {} });
+    const resp = await request.get(API + '/documents/2/comparison', { headers });
     const body = await resp.json();
-    if (body.code === 0) {
-      expect(body.data.snapshotHash).toBeTruthy();
-    } else {
-      expect(body.code).toBe(4002);
-    }
+    expect(body.code).toBe(0);
+    expect(body.data.stage).toBe('FROZEN');
+    expect(body.data.freeze).toBeTruthy();
+    expect(body.data.freeze.snapshotHash).toMatch(/^[0-9a-f]{64}$/);
+    expect(body.data.freeze.freezeId).toBeGreaterThan(0);
+    expect(body.data.freeze.propositionCount).toBeGreaterThan(0);
   });
 
   test('B-129 冻结前置：有未裁定分歧 409/4002', async ({ request, baseURL }) => {
