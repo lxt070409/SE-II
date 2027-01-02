@@ -15,6 +15,7 @@ import {
   ComparisonFormVO,
   ComparisonItemVO,
   ComparisonVO,
+  FreezeSummaryVO,
   FreezeVO,
   IntervalIssueVO,
   type ComparisonSummaryVO,
@@ -102,6 +103,7 @@ export interface NormalizedComparison {
   items: NormalizedComparisonItem[];
   summary: NormalizedComparisonSummary;
   computedAt: string;
+  freeze: NormalizedFreezeResult | null;
 }
 
 export interface NormalizedAdjudicationRound {
@@ -203,6 +205,8 @@ function normalizeComparison(raw: ComparisonVO, fallbackDocId: number): Normaliz
       ? raw.remainingCount
       : null;
 
+  const freeze = normalizeFreezeSummary(raw.freeze);
+
   return {
     docId: Number(raw.docId ?? fallbackDocId),
     docNo: raw.docNo ?? null,
@@ -220,6 +224,7 @@ function normalizeComparison(raw: ComparisonVO, fallbackDocId: number): Normaliz
       relationConflicts: Number(rawSummary.relationConflicts ?? 0),
     },
     computedAt: raw.computedAt ?? '',
+    freeze,
   };
 }
 
@@ -265,6 +270,22 @@ function normalizeFreezeResult(raw: FreezeVO, fallbackDocId: number): Normalized
     relationCount: Number(raw.relationCount ?? 0),
     frozenAt: raw.frozenAt ?? '',
     taskStatus: raw.taskStatus ?? null,
+  };
+}
+
+/** 把比对结果携带的冻结摘要（FreezeSummaryVO）映射为统一的 NormalizedFreezeResult。 */
+function normalizeFreezeSummary(raw: FreezeSummaryVO | null | undefined): NormalizedFreezeResult | null {
+  if (!raw) return null;
+  const status = raw.taskStatus as FreezeVO.taskStatus | null | undefined;
+  return {
+    freezeId: Number(raw.freezeId ?? 0),
+    docId: 0,
+    round: 2,
+    snapshotHash: String(raw.snapshotHash ?? ''),
+    propositionCount: Number(raw.propositionCount ?? 0),
+    relationCount: Number(raw.relationCount ?? 0),
+    frozenAt: raw.frozenAt ?? '',
+    taskStatus: status ?? null,
   };
 }
 

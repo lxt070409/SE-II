@@ -3,6 +3,7 @@ package com.xilitai.adjudication;
 import com.xilitai.adjudication.mapper.AdjudicationMapper;
 import com.xilitai.adjudication.mapper.AdjudicationMapper.PublishedSegment;
 import com.xilitai.adjudication.mapper.AdjudicationMapper.SubmissionRow;
+import com.xilitai.adjudication.mapper.FrozenSnapshotMapper;
 import com.xilitai.adjudication.service.ComparisonAligner;
 import com.xilitai.adjudication.service.ComparisonService;
 import com.xilitai.adjudication.vo.ComparisonVO;
@@ -67,12 +68,15 @@ class ComparisonServiceTest {
     private AssignmentService assignmentService;
     @Mock
     private SecurityService securityService;
+    @Mock
+    private FrozenSnapshotMapper frozenSnapshotMapper;
 
     private ComparisonService service;
 
     @BeforeEach
     void setUp() {
-        service = new ComparisonService(adjudicationMapper, documentMapper, assignmentService, securityService);
+        service = new ComparisonService(adjudicationMapper, documentMapper, assignmentService, securityService,
+                frozenSnapshotMapper);
     }
 
     private static DocumentRecord document(long docId, long taskId, String caseNo) {

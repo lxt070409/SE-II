@@ -36,7 +36,9 @@ class FrozenDocumentRouteTest {
     private final SampleService sampleService = mock(SampleService.class);
     private final FrozenSnapshotQueryService frozenService = mock(FrozenSnapshotQueryService.class);
     private final MockMvc mvc = MockMvcBuilders
-            .standaloneSetup(new SampleController(sampleService, new SecurityService(), frozenService))
+            .standaloneSetup(
+                    new FrozenDocumentController(new SecurityService(), frozenService),
+                    new SampleController(sampleService, new SecurityService()))
             .setControllerAdvice(new GlobalExceptionHandler())
             .setMessageConverters(new MappingJackson2HttpMessageConverter())
             .addInterceptors(new JwtAuthInterceptor(TOKEN_PROVIDER, false))

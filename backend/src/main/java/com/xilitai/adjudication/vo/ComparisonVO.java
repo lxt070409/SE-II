@@ -19,6 +19,7 @@ import java.util.List;
  * @param items          条目集合；includeUnchanged=false 时只含分歧条目
  * @param summary        条目统计
  * @param computedAt     比对计算时间
+ * @param freeze         已冻结文书的快照元数据摘要；未冻结时为 null
  */
 public record ComparisonVO(
         long docId,
@@ -31,7 +32,8 @@ public record ComparisonVO(
         List<ComparisonVersionVO> versions,
         List<ComparisonItemVO> items,
         ComparisonSummaryVO summary,
-        LocalDateTime computedAt) {
+        LocalDateTime computedAt,
+        FreezeSummaryVO freeze) {
 
     public ComparisonVO {
         versions = versions == null ? List.of() : List.copyOf(versions);

@@ -7,6 +7,7 @@ import com.xilitai.adjudication.dto.AdjudicationRequests.ItemType;
 import com.xilitai.adjudication.dto.AdjudicationRequests.RelationType;
 import com.xilitai.adjudication.mapper.AdjudicationMapper;
 import com.xilitai.adjudication.mapper.AdjudicationMapper.SubmissionRow;
+import com.xilitai.adjudication.mapper.FrozenSnapshotMapper;
 import com.xilitai.adjudication.service.AdjudicationService;
 import com.xilitai.adjudication.service.ComparisonService;
 import com.xilitai.adjudication.vo.AdjudicationRoundVO;
@@ -107,13 +108,16 @@ class AdjudicationServiceTest {
     private AssignmentService assignmentService;
     @Mock
     private SecurityService securityService;
+    @Mock
+    private FrozenSnapshotMapper frozenSnapshotMapper;
 
     private AdjudicationService service;
 
     @BeforeEach
     void setUp() {
         ComparisonService comparisonService =
-                new ComparisonService(adjudicationMapper, documentMapper, assignmentService, securityService);
+                new ComparisonService(adjudicationMapper, documentMapper, assignmentService, securityService,
+                        frozenSnapshotMapper);
         service = new AdjudicationService(adjudicationMapper, documentMapper, assignmentService,
                 securityService, comparisonService);
     }

@@ -65,14 +65,15 @@ test.describe('UC-19 制作标准答案', () => {
     await expect(page.getByText(/SOLIDIFIED|已固化|只读/).first()).toBeVisible();
   });
 
-  test('D-19-04 from-freeze 派生（依赖冻结文书，暂 skip）', async ({ page }) => {
-    // 前置：本机库存在已冻结定稿文书（res_freeze_snapshot 非空）
-    // 且 DEF-001（/teach/frozen-documents 404）修复后放开
-    test.skip();
+  test('D-19-04 from-freeze 派生（依赖冻结文书）', async ({ page }) => {
+    // 前置：DEF-001 已修复（/teach/frozen-documents 对齐契约），本机已插入冻结快照 seed（doc_id=1）
     await login(page, 'teacher', 'teacher123');
     await page.goto('/teach/samples/new');
     await page.locator('#sourceType').selectOption('F');
     await expect(page.getByText(/共 \d+ 份已冻结文书/)).toBeVisible();
+    // 来源文书下拉应能选到冻结文书 1（案号 1001 号）
+    await page.locator('#frozenDoc').selectOption('1');
+    await expect(page.getByText(/案号 \(2026\)京0105民初1001号/)).toBeVisible();
   });
 });
 
@@ -111,8 +112,11 @@ test.describe('UC-21 作答练习', () => {
     await expect(page.getByRole('button', { name: '提交作答' })).toBeVisible();
   });
 
-  test('D-21-03 学生保存草稿（会写库，实机按需放开）', async ({ page }) => {
-    // 保存草稿会写入答案草稿，实机验收时放开执行并记录
+  test('D-21-03 学生保存草稿（已实测通过；有数据副作用，单跑）', async ({ page }) => {
+    // 说明：保存草稿功能已实测通过（点「保存草稿」→ 断言「草稿已保存」，真实写库新建 attemptNo=2 DRAFT）。
+    // 副作用：saveAnswerInternal 会在已提交后新建一条 DRAFT，成为「最新作答」，
+    //         遮蔽已提交比对（findLatestAnswer 取最新轮次）→ 见 DEF-002。
+    // 因此本用例与 D-22 数据互斥，默认 skip，实机验收单独跑并清理。
     test.skip();
     await login(page, 'student', 'student123');
     await page.goto('/teach/exercises/1');
@@ -122,12 +126,32 @@ test.describe('UC-21 作答练习', () => {
 });
 
 test.describe('UC-22 查看比对结果', () => {
-  test('D-22-01 学生提交后比对反馈区（依赖已提交，暂 skip）', async ({ page }) => {
-    // 前置：学生已对练习 1 提交作答且生成 SUBMITTED 比对
-    test.skip();
+  test('D-22-01 学生提交后比对反馈区渲染（feedbackPolicy=F1）', async ({ page }) => {
+    // seed：学生 5 已提交第 1 轮并生成比对（tch_comparison），练习 1 feedbackPolicy=F1 完整反馈
     await login(page, 'student', 'student123');
     await page.goto('/teach/exercises/1');
     await expect(page.getByText('比对反馈')).toBeVisible();
+  });
+
+  test('D-22-02 比对汇总与逐条结论内容（F1 完整反馈）', async ({ page }) => {
+    // 预期（seed tch_comparison）：命题 OK×2 + LD×1 + MI×1；关系 RM×1
+    // 注意：propCounts/relCounts 含 count=0 项（MU/RD/RR/RT/RX），前端仍渲染 chip，
+    //       故不断言 chip 总数，只断言非零结论内容与汇总数字。
+    await login(page, 'student', 'student123');
+    await page.goto('/teach/exercises/1');
+    await expect(page.getByText('比对反馈')).toBeVisible();
+    // 汇总统计数字（命题结论=4，关系差异=1）
+    const stats = page.locator('.stat-num');
+    await expect(stats).toHaveCount(2);
+    await expect(stats.first()).toHaveText('4'); // 命题结论
+    await expect(stats.nth(1)).toHaveText('1'); // 关系差异
+    // 非零结论 chips
+    await expect(page.getByText('一致 2')).toBeVisible();
+    await expect(page.getByText('漏标 1')).toBeVisible();
+    await expect(page.getByText('标签不一致 1')).toBeVisible();
+    await expect(page.getByText('关系缺失 1')).toBeVisible();
+    // 逐条比对表格（F 策略含 explanation，5 条结论）
+    await expect(page.locator('.table tbody tr')).toHaveCount(5);
   });
 });
 

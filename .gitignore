@@ -35,3 +35,4 @@ application-local.properties
 .vscode/
 .DS_Store
 Thumbs.db
+backend/data/

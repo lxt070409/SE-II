@@ -80,7 +80,9 @@ public class AnswerService {
     /** 查看比对结果：校验范围、已提交与反馈策略，按 N/S/F 与 1/2 时点裁剪。 */
     public AnswerVO.ComparisonDetail getComparison(long studentId, long exerciseId) {
         var exercise = requireExerciseAccessForStudent(exerciseId, studentId, false);
-        var answer = answerMapper.findLatestAnswer(exerciseId, studentId);
+        // 取「已提交」的最新一轮：学生提交后再保存草稿会新建 DRAFT 轮次，
+        // 若按 findLatestAnswer（不区分状态）取，会被草稿遮蔽导致比对误判为「未提交」。
+        var answer = answerMapper.findLatestSubmittedAnswer(exerciseId, studentId);
         if (answer == null || !TeachStatus.ANSWER_SUBMITTED.equals(answer.status())) {
             throw new BusinessException(ErrorCode.COMPARISON_NOT_READY, "提交后可查看比对结果");
         }

@@ -4,11 +4,14 @@ import com.xilitai.adjudication.mapper.AdjudicationMapper;
 import com.xilitai.adjudication.mapper.AdjudicationMapper.DecisionRow;
 import com.xilitai.adjudication.mapper.AdjudicationMapper.PublishedSegment;
 import com.xilitai.adjudication.mapper.AdjudicationMapper.SubmissionRow;
+import com.xilitai.adjudication.mapper.FrozenSnapshotMapper;
+import com.xilitai.adjudication.mapper.FrozenSnapshotMapper.FreezeSummaryRow;
 import com.xilitai.adjudication.vo.ComparisonFormVO;
 import com.xilitai.adjudication.vo.ComparisonItemVO;
 import com.xilitai.adjudication.vo.ComparisonSummaryVO;
 import com.xilitai.adjudication.vo.ComparisonVO;
 import com.xilitai.adjudication.vo.ComparisonVersionVO;
+import com.xilitai.adjudication.vo.FreezeSummaryVO;
 import com.xilitai.adjudication.vo.IntervalCheckVO;
 import com.xilitai.adjudication.vo.IntervalIssueVO;
 import com.xilitai.common.security.AuthUserContext;
@@ -50,13 +53,16 @@ public class ComparisonService {
     private final DocumentMapper documentMapper;
     private final AssignmentService assignmentService;
     private final SecurityService securityService;
+    private final FrozenSnapshotMapper frozenSnapshotMapper;
 
     public ComparisonService(AdjudicationMapper adjudicationMapper, DocumentMapper documentMapper,
-                             AssignmentService assignmentService, SecurityService securityService) {
+                             AssignmentService assignmentService, SecurityService securityService,
+                             FrozenSnapshotMapper frozenSnapshotMapper) {
         this.adjudicationMapper = adjudicationMapper;
         this.documentMapper = documentMapper;
         this.assignmentService = assignmentService;
         this.securityService = securityService;
+        this.frozenSnapshotMapper = frozenSnapshotMapper;
     }
 
     /** 一轮比对的内部结果，供裁定服务复用而不重复解析快照。 */
@@ -155,10 +161,19 @@ public class ComparisonService {
                 ? intervalCheck(docId, alignedRound.aligned().propositions())
                 : null;
 
+        FreezeSummaryVO freeze = null;
+        if (frozen) {
+            FreezeSummaryRow row = frozenSnapshotMapper.findFreezeSummary(docId);
+            if (row != null) {
+                freeze = new FreezeSummaryVO(row.freezeId(), row.snapshotHash(), row.propositionCount(),
+                        row.relationCount(), row.frozenAt(), row.taskStatus());
+            }
+        }
+
         return new ComparisonVO(docId, doc.getCaseNo(), targetRound, stage, adjudicable, remainingCount,
                 intervalCheck, versions, itemVOs,
                 new ComparisonSummaryVO(items.size(), conflictItems, propositionConflicts, relationConflicts),
-                LocalDateTime.now());
+                LocalDateTime.now(), freeze);
     }
 
     /**

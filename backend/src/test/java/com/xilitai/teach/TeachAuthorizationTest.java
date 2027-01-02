@@ -45,10 +45,9 @@ class TeachAuthorizationTest {
     private final AnswerService answerService = mock(AnswerService.class);
     private final StatService statService = mock(StatService.class);
     private final FollowupService followupService = mock(FollowupService.class);
-    private final FrozenSnapshotQueryService frozenSnapshotQueryService = mock(FrozenSnapshotQueryService.class);
 
     private final SampleController sampleController =
-            new SampleController(sampleService, securityService, frozenSnapshotQueryService);
+            new SampleController(sampleService, securityService);
     private final ExerciseController exerciseController =
             new ExerciseController(exerciseService, securityService);
     private final AnswerController answerController =
