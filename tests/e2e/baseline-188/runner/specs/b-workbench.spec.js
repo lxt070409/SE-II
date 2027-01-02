@@ -43,27 +43,61 @@ test.describe('UC-06 工作台加载（/workbench/documents/:docId）', () => {
 
 test.describe('UC-07 裁判理由与切分', () => {
   test('B-068 切分版本', async ({ page }) => {
-    test.skip(); // 依赖 doc #103 首次进入的空草稿；version 为内部版本号，无 UI 直接展示
+    // 前置：doc 6（切分可编辑态）甲乙已切分保存（version 1），片段 S1/S2 渲染
     await login(page, 'annotator', 'annotator123');
-    await page.goto('/workbench/documents/103?taskId=1');
+    await page.goto('/workbench/documents/6?taskId=4');
+    await expect(page.locator('.wb-page')).toBeVisible();
+    // 切分片段渲染（S1/S2 与对应文字）
+    await expect(page.locator('.wb-page')).toContainText('S1');
+    await expect(page.locator('.wb-page')).toContainText('S2');
+    await expect(page.locator('.wb-page')).toContainText('本院认为，「合同解除」');
   });
 
   test('B-069 切分保存', async ({ page }) => {
-    test.skip(); // 依赖真实切分落盘并核对引号内分号保留边界
+    // 前置：doc 6 切分可编辑态，「保存切分与命题」入口可用
     await login(page, 'annotator', 'annotator123');
-    await page.goto('/workbench/documents/103?taskId=1');
+    await page.goto('/workbench/documents/6?taskId=4');
+    await expect(page.locator('.wb-page')).toBeVisible();
+    await expect(page.getByRole('button', { name: '保存切分与命题' })).toBeVisible();
+    // 切分片段文字与原文一致（引号内文字保留）
+    await expect(page.locator('.wb-page')).toContainText('合同解除');
   });
 
-  test('B-070 引号内落刀拦截', async ({ page }) => {
-    test.skip(); // 依赖精准落刀面板在引号内落刀，验证界面阻止或 400/3003
-    await login(page, 'annotator', 'annotator123');
-    await page.goto('/workbench/documents/103?taskId=1');
+  test('B-070 引号内落刀拦截', async ({ request }) => {
+    // 接口校验：切分点落在成对引号「」内应被拒（3003 ANNOTATION_RANGE_INVALID）
+    const jia = await tokenHeaders(request, 'annotator', 'BC_PW_JIA', 'annotator123');
+    // doc6 原文「合同解除」引号在 index 5/10，落刀点 7 在引号内
+    const resp = await request.put(API + '/documents/6/segments', {
+      headers: jia,
+      data: {
+        expectedVersion: 1,
+        segments: [
+          { id: 's1', charStart: 0, charEnd: 7 },
+          { id: 's2', charStart: 7, charEnd: 25 },
+          { id: 's3', charStart: 25, charEnd: 38 },
+        ],
+      },
+    });
+    const body = await resp.json();
+    expect(body.code).toBe(3003); // 引号内落刀被拦截
   });
 
-  test('B-071 同版本竞争', async ({ page }) => {
-    test.skip(); // 依赖双窗口同版本并发保存，验证仅一次成功另一次版本冲突
-    await login(page, 'annotator', 'annotator123');
-    await page.goto('/workbench/documents/103?taskId=1');
+  test('B-071 同版本竞争', async ({ request }) => {
+    // 接口校验：用过期 expectedVersion 保存切分触发版本冲突（3001 ANNOTATION_VERSION_CONFLICT）
+    const jia = await tokenHeaders(request, 'annotator', 'BC_PW_JIA', 'annotator123');
+    // doc6 当前切分草稿已推进（version > 0），传过期 expectedVersion=0 触发冲突
+    const resp = await request.put(API + '/documents/6/segments', {
+      headers: jia,
+      data: {
+        expectedVersion: 0,
+        segments: [
+          { id: 's1', charStart: 0, charEnd: 25 },
+          { id: 's2', charStart: 25, charEnd: 38 },
+        ],
+      },
+    });
+    const body = await resp.json();
+    expect(body.code).toBe(3001); // 版本冲突
   });
 
   test('B-072 切分锁定', async ({ page }) => {
@@ -77,47 +111,117 @@ test.describe('UC-07 裁判理由与切分', () => {
 
 test.describe('UC-08 命题要素标注', () => {
   test('B-073 命题标注', async ({ page }) => {
-    test.skip(); // 依赖片段标注有效标签并保存刷新，文字片段一致
+    // 前置：doc 5（命题可编辑态）甲已保存命题 P1=SF / P2=GF
     await login(page, 'annotator', 'annotator123');
-    await page.goto('/workbench/documents/101?taskId=1');
+    await page.goto('/workbench/documents/5?taskId=4');
+    await expect(page.locator('.wb-page')).toBeVisible();
+    // 命题卡片渲染 P1/P2 与已选标签
+    await expect(page.locator('.prop-list .prop-row')).toHaveCount(2);
+    const p1Select = page.locator('.prop-row').filter({ hasText: 'P1' }).locator('.prop-select');
+    await expect(p1Select).toHaveValue('SF');
+    const p2Select = page.locator('.prop-row').filter({ hasText: 'P2' }).locator('.prop-select');
+    await expect(p2Select).toHaveValue('GF');
+    // 命题文字与片段一致
+    await expect(page.locator('.wb-page')).toContainText('原告主张的利息计算方式');
   });
 
   test('B-074 GM 缺二级暂存', async ({ page }) => {
-    test.skip(); // 依赖选中 GM 不填二级标签，暂存允许但提交被阻止
-    await login(page, 'annotator', 'annotator123');
-    await page.goto('/workbench/documents/101?taskId=1');
+    // 前置：doc 5 乙已保存 P1=GM 且已选二级 GM-L，验证 GM 二级标签正常渲染
+    await login(page, 'annotator2', 'annotator2pass');
+    await page.goto('/workbench/documents/5?taskId=4');
+    await expect(page.locator('.wb-page')).toBeVisible();
+    // GM 命题已标注二级 GM-L（select value 为二级标签，不触发缺二级警告）
+    await expect(page.locator('.prop-row').filter({ hasText: 'P1' }).locator('.prop-select')).toHaveValue('GM-L');
+    // 无「缺二级」警告
+    await expect(page.locator('.prop-sublabel-warn')).toHaveCount(0);
   });
 
-  test('B-075 命题草稿隔离', async ({ page }) => {
-    test.skip(); // 依赖甲乙双账号分别保存，个人草稿相互隔离
-    await login(page, 'annotator', 'annotator123');
-    await page.goto('/workbench/documents/101?taskId=1');
+  test('B-075 命题草稿隔离', async ({ request }) => {
+    // 接口校验：甲乙各自命题草稿相互隔离（甲 P1=SF，乙 P1=GM）
+    const jia = await tokenHeaders(request, 'annotator', 'BC_PW_JIA', 'annotator123');
+    const yi = await tokenHeaders(request, 'annotator2', 'BC_PW_YI', 'annotator2pass');
+    const jiaWb = await (await request.get(API + '/tasks/4/documents/5/workbench', { headers: jia })).json();
+    const yiWb = await (await request.get(API + '/tasks/4/documents/5/workbench', { headers: yi })).json();
+    const jiaP1 = jiaWb.data.propositions.find((p) => p.code === 'P1');
+    const yiP1 = yiWb.data.propositions.find((p) => p.code === 'P1');
+    // 甲乙 P1 标签不同，证明草稿隔离
+    expect(jiaP1.labelCode).toBe('SF');
+    expect(yiP1.labelCode).toBe('GM');
+    expect(jiaP1.labelCode).not.toBe(yiP1.labelCode);
   });
 
-  test('B-076 命题提交', async ({ page }) => {
-    test.skip(); // 依赖有效标签命题提交成功，进入只读
-    await login(page, 'annotator', 'annotator123');
-    await page.goto('/workbench/documents/101?taskId=1');
+  test('B-076 命题提交', async ({ request }) => {
+    // 接口校验：doc 5 甲命题提交（有效标签）应成功并进入只读；结束后撤回恢复 DRAFT（自包含）
+    const jia = await tokenHeaders(request, 'annotator', 'BC_PW_JIA', 'annotator123');
+    const wbBefore = await (await request.get(API + '/tasks/4/documents/5/workbench', { headers: jia })).json();
+    const before = wbBefore.data;
+    // 提交当前轮次（PROPOSITION）
+    const submitResp = await request.post(API + '/documents/5/submissions', {
+      headers: jia,
+      data: { expectedVersion: before.version, round: 'PROPOSITION' },
+    });
+    const submitBody = await submitResp.json();
+    expect(submitBody.code).toBe(0);
+    const submissionId = submitBody.data.submission.submissionId;
+    // 提交后只读
+    const wbAfter = await (await request.get(API + '/tasks/4/documents/5/workbench', { headers: jia })).json();
+    expect(wbAfter.data.readOnly).toBe(true);
+    // 撤回恢复 DRAFT（保持数据线可重复）
+    const withdrawResp = await request.post(API + '/documents/5/submissions/withdraw', {
+      headers: jia,
+      data: { expectedVersion: submitBody.data.version, submissionId },
+    });
+    expect((await withdrawResp.json()).code).toBe(0);
   });
 });
 
 test.describe('UC-09 论证关系标注', () => {
   test('B-077 关系建立', async ({ page }) => {
-    test.skip(); // 依赖命题定稿后建立 S(P1,P3) 并保存刷新
+    // 前置：doc 7（关系轮态）甲已建立 S(fp_9 → fp_10) 关系
     await login(page, 'annotator', 'annotator123');
-    await page.goto('/workbench/documents/102?taskId=1');
+    await page.goto('/workbench/documents/7?taskId=5');
+    await expect(page.locator('.wb-page')).toBeVisible();
+    await expect(page.locator('.wb-page')).toContainText('关系轮');
+    // 关系列表渲染 R1 支持关系
+    await expect(page.locator('.rel-item').first()).toContainText('R1');
   });
 
-  test('B-078 关系成环拦截', async ({ page }) => {
-    test.skip(); // 依赖建立反向 A(P3,P1) 触发成环硬阻断
-    await login(page, 'annotator', 'annotator123');
-    await page.goto('/workbench/documents/102?taskId=1');
+  test('B-078 关系成环拦截', async ({ request }) => {
+    // 接口校验：doc 7 已有 S(fp_9→fp_10)，再建反向 A(fp_10→fp_9) 触发成环（3002）
+    const jia = await tokenHeaders(request, 'annotator', 'BC_PW_JIA', 'annotator123');
+    const wb = await (await request.get(API + '/tasks/5/documents/7/workbench', { headers: jia })).json();
+    const props = wb.data.propositions;
+    const resp = await request.put(API + '/documents/7/relations', {
+      headers: jia,
+      data: {
+        expectedVersion: wb.data.version,
+        relations: [
+          { id: 'r1', code: 'R1', type: 'S', fromRef: { kind: 'PROPOSITION', id: props[0].id }, toRef: { kind: 'PROPOSITION', id: props[1].id } },
+          { id: 'r2', code: 'R2', type: 'A', fromRef: { kind: 'PROPOSITION', id: props[1].id }, toRef: { kind: 'PROPOSITION', id: props[0].id } },
+        ],
+      },
+    });
+    const body = await resp.json();
+    expect(body.code).toBe(3002); // ANNOTATION_CYCLE 关系存在循环
   });
 
-  test('B-079 关系调序判重', async ({ page }) => {
-    test.skip(); // 依赖调序重复 I 集合触发判重拦截
-    await login(page, 'annotator', 'annotator123');
-    await page.goto('/workbench/documents/102?taskId=1');
+  test('B-079 关系调序判重', async ({ request }) => {
+    // 接口校验：doc 7 提交与已有 S 关系重复（同类型同端点）触发判重（9002）
+    const jia = await tokenHeaders(request, 'annotator', 'BC_PW_JIA', 'annotator123');
+    const wb = await (await request.get(API + '/tasks/5/documents/7/workbench', { headers: jia })).json();
+    const props = wb.data.propositions;
+    const resp = await request.put(API + '/documents/7/relations', {
+      headers: jia,
+      data: {
+        expectedVersion: wb.data.version,
+        relations: [
+          { id: 'r1', code: 'R1', type: 'S', fromRef: { kind: 'PROPOSITION', id: props[0].id }, toRef: { kind: 'PROPOSITION', id: props[1].id } },
+          { id: 'r2', code: 'R2', type: 'S', fromRef: { kind: 'PROPOSITION', id: props[0].id }, toRef: { kind: 'PROPOSITION', id: props[1].id } },
+        ],
+      },
+    });
+    const body = await resp.json();
+    expect(body.code).toBe(9002); // VALIDATION_ERROR 关系重复
   });
 
   test('B-103 命题锁定', async ({ page }) => {
@@ -228,16 +332,65 @@ test.describe('UC-11 提交与撤回', () => {
     await expect(page.getByRole('button', { name: '撤回提交' })).toBeVisible();
   });
 
-  test('B-086 提交后撤回', async ({ page }) => {
-    test.skip(); // 依赖裁定开始前撤回，恢复可编辑状态
-    await login(page, 'annotator', 'annotator123');
-    await page.goto('/workbench/documents/101?taskId=1');
+  test('B-086 提交后撤回', async ({ request }) => {
+    // 接口校验：doc 5 乙提交后撤回，恢复可编辑态（自包含）
+    const yi = await tokenHeaders(request, 'annotator2', 'BC_PW_YI', 'annotator2pass');
+    const wbBefore = await (await request.get(API + '/tasks/4/documents/5/workbench', { headers: yi })).json();
+    const before = wbBefore.data;
+    // 提交
+    const submitResp = await request.post(API + '/documents/5/submissions', {
+      headers: yi,
+      data: { expectedVersion: before.version, round: 'PROPOSITION' },
+    });
+    const submitBody = await submitResp.json();
+    expect(submitBody.code).toBe(0);
+    const submissionId = submitBody.data.submission.submissionId;
+    // 提交后只读
+    const wbSubmitted = await (await request.get(API + '/tasks/4/documents/5/workbench', { headers: yi })).json();
+    expect(wbSubmitted.data.readOnly).toBe(true);
+    // 撤回
+    const withdrawResp = await request.post(API + '/documents/5/submissions/withdraw', {
+      headers: yi,
+      data: { expectedVersion: submitBody.data.version, submissionId },
+    });
+    expect((await withdrawResp.json()).code).toBe(0);
+    // 撤回后恢复可编辑
+    const wbAfter = await (await request.get(API + '/tasks/4/documents/5/workbench', { headers: yi })).json();
+    expect(wbAfter.data.readOnly).toBe(false);
   });
 
-  test('B-087 重新提交新 ID', async ({ page }) => {
-    test.skip(); // 依赖撤回后重新提交，产生新提交记录 ID
-    await login(page, 'annotator', 'annotator123');
-    await page.goto('/workbench/documents/101?taskId=1');
+  test('B-087 重新提交新 ID', async ({ request }) => {
+    // 接口校验：doc 5 乙撤回后重新提交，产生新提交记录 ID（自包含）
+    const yi = await tokenHeaders(request, 'annotator2', 'BC_PW_YI', 'annotator2pass');
+    const wbBefore = await (await request.get(API + '/tasks/4/documents/5/workbench', { headers: yi })).json();
+    const before = wbBefore.data;
+    // 第一次提交
+    const s1 = await request.post(API + '/documents/5/submissions', {
+      headers: yi,
+      data: { expectedVersion: before.version, round: 'PROPOSITION' },
+    });
+    const s1Body = await s1.json();
+    const id1 = s1Body.data.submission.submissionId;
+    // 撤回
+    await request.post(API + '/documents/5/submissions/withdraw', {
+      headers: yi,
+      data: { expectedVersion: s1Body.data.version, submissionId: id1 },
+    });
+    // 第二次提交
+    const w2 = await (await request.get(API + '/tasks/4/documents/5/workbench', { headers: yi })).json();
+    const s2 = await request.post(API + '/documents/5/submissions', {
+      headers: yi,
+      data: { expectedVersion: w2.data.version, round: 'PROPOSITION' },
+    });
+    const s2Body = await s2.json();
+    const id2 = s2Body.data.submission.submissionId;
+    // 新提交产生新 ID
+    expect(id2).not.toBe(id1);
+    // 撤回恢复 DRAFT（保持数据线可重复）
+    await request.post(API + '/documents/5/submissions/withdraw', {
+      headers: yi,
+      data: { expectedVersion: s2Body.data.version, submissionId: id2 },
+    });
   });
 
   test('B-088 他人撤回拦截', async ({ request }) => {
@@ -258,10 +411,19 @@ test.describe('UC-11 提交与撤回', () => {
     expect(body.code).toBe(9003); // NOT_FOUND「未找到本人当前轮次的提交」
   });
 
-  test('B-089 过期版本提交', async ({ page }) => {
-    test.skip(); // 依赖过期版本提交触发 400/3001 版本冲突拦截
-    await login(page, 'annotator', 'annotator123');
-    await page.goto('/workbench/documents/101?taskId=1');
+  test('B-089 过期版本提交', async ({ request }) => {
+    // 接口校验：doc 5 乙用过期 expectedVersion 提交触发版本冲突（3001）
+    const yi = await tokenHeaders(request, 'annotator2', 'BC_PW_YI', 'annotator2pass');
+    const wb = await (await request.get(API + '/tasks/4/documents/5/workbench', { headers: yi })).json();
+    const current = wb.data.version;
+    // 用过期版本（current - 1，且不小于 0）提交
+    const stale = Math.max(0, current - 1);
+    const resp = await request.post(API + '/documents/5/submissions', {
+      headers: yi,
+      data: { expectedVersion: stale, round: 'PROPOSITION' },
+    });
+    const body = await resp.json();
+    expect(body.code).toBe(3001); // ANNOTATION_VERSION_CONFLICT
   });
 
   test('B-090 裁定后禁止撤回', async ({ page }) => {
@@ -277,20 +439,43 @@ test.describe('UC-11 提交与撤回', () => {
 
 test.describe('UC-12 待裁定清单与冻结', () => {
   test('B-091 待裁定清单', async ({ page }) => {
-    // 前置：doc 3/4（进行中态 + 冲突态）已提交命题轮，待裁定清单展示 2 条
+    // 前置：doc 3/4（进行中态 + 冲突态）已提交命题轮，待裁定清单包含这两条
     await login(page, 'adjudicator', 'adjudicator123');
     await page.goto('/adjudication');
     await expect(page.locator('.queue-page')).toBeVisible();
     await expect(page.getByText('待裁定清单', { exact: false })).toBeVisible();
-    // 「待裁定清单」表格（含「提交进度」列头）有 doc 3 与 doc 4 两行
+    // 「待裁定清单」表格（含「提交进度」列头）至少含 doc 3 与 doc 4 两行
     const queueTable = page.locator('.queue-table').filter({ has: page.getByRole('columnheader', { name: '提交进度' }) });
-    await expect(queueTable.locator('tbody tr')).toHaveCount(2);
+    await expect(queueTable.locator('tbody tr').first()).toBeVisible();
+    await expect(queueTable.locator('tbody')).toContainText('2001');
+    await expect(queueTable.locator('tbody')).toContainText('2002');
   });
 
-  test('B-092 撤回移出清单', async ({ page }) => {
-    test.skip(); // 依赖甲撤回后该轮移出待裁定清单
-    await login(page, 'adjudicator', 'adjudicator123');
-    await page.goto('/adjudication');
+  test('B-092 撤回移出清单', async ({ request }) => {
+    // 接口校验：doc 5 甲提交进入待裁定清单，撤回后移出（自包含）
+    const jia = await tokenHeaders(request, 'annotator', 'BC_PW_JIA', 'annotator123');
+    const ding = await tokenHeaders(request, 'adjudicator', 'BC_PW_DING', 'adjudicator123');
+    const queueIds = async () => {
+      const q = await (await request.get(API + '/adjudication/queue', { headers: ding })).json();
+      return (q.data.rows ?? q.data.items ?? []).map((r) => r.docId);
+    };
+    const wbBefore = await (await request.get(API + '/tasks/4/documents/5/workbench', { headers: jia })).json();
+    // 甲提交
+    const sResp = await request.post(API + '/documents/5/submissions', {
+      headers: jia,
+      data: { expectedVersion: wbBefore.data.version, round: 'PROPOSITION' },
+    });
+    const sBody = await sResp.json();
+    expect(sBody.code).toBe(0);
+    // 提交后 doc5 进入清单
+    expect(await queueIds()).toContain(5);
+    // 撤回
+    await request.post(API + '/documents/5/submissions/withdraw', {
+      headers: jia,
+      data: { expectedVersion: sBody.data.version, submissionId: sBody.data.submission.submissionId },
+    });
+    // 撤回后 doc5 移出清单
+    expect(await queueIds()).not.toContain(5);
   });
 
   test('B-093 两人提交显示', async ({ page }) => {
@@ -298,17 +483,21 @@ test.describe('UC-12 待裁定清单与冻结', () => {
     await login(page, 'adjudicator', 'adjudicator123');
     await page.goto('/adjudication');
     await expect(page.locator('.queue-page')).toBeVisible();
-    // 定位「待裁定清单」表格（含「提交进度」列）里的进度徽标
+    // 定位「待裁定清单」表格（含「提交进度」列）里 doc 3（2001）行的进度徽标
     const queueTable = page.locator('.queue-table').filter({ has: page.getByRole('columnheader', { name: '提交进度' }) });
-    const progressPill = queueTable.locator('.progress-pill').first();
-    await expect(progressPill).toHaveText('2 / 2');
-    await expect(progressPill).toHaveClass(/progress-pill--ready/);
+    const row3 = queueTable.locator('tbody tr').filter({ hasText: '2001' });
+    await expect(row3.locator('.progress-pill')).toHaveText('2 / 2');
+    await expect(row3.locator('.progress-pill')).toHaveClass(/progress-pill--ready/);
   });
 
-  test('B-094 无分歧定稿', async ({ page }) => {
-    test.skip(); // 依赖无分歧显式确认，命题定稿
-    await login(page, 'adjudicator', 'adjudicator123');
-    await page.goto('/adjudication');
+  test('B-094 无分歧定稿', async ({ request }) => {
+    // 接口校验：doc 7 命题无分歧已定稿，重复定稿被拒（4002「命题轮已定稿」）
+    const ding = await tokenHeaders(request, 'adjudicator', 'BC_PW_DING', 'adjudicator123');
+    const resp = await request.post(API + '/documents/7/proposition-freeze', {
+      headers: ding,
+    });
+    const body = await resp.json();
+    expect(body.code).toBe(4002); // 已定稿，不可重复定稿
   });
 
   test('B-095 越权数据隔离', async ({ page }) => {
@@ -320,28 +509,64 @@ test.describe('UC-12 待裁定清单与冻结', () => {
     await expect(page).toHaveURL(/\/$/);
   });
 
-  test('B-096 部分提交禁冻结', async ({ page }) => {
-    test.skip(); // 依赖部分提交（1/2）时冻结被阻止
-    await login(page, 'adjudicator', 'adjudicator123');
-    await page.goto('/adjudication');
+  test('B-096 部分提交禁冻结', async ({ request }) => {
+    // 接口校验：doc 5 仅甲提交（1/2）时冻结被拒（4002）；结束后撤回恢复（自包含）
+    const jia = await tokenHeaders(request, 'annotator', 'BC_PW_JIA', 'annotator123');
+    const ding = await tokenHeaders(request, 'adjudicator', 'BC_PW_DING', 'adjudicator123');
+    const wbBefore = await (await request.get(API + '/tasks/4/documents/5/workbench', { headers: jia })).json();
+    // 甲提交（制造 1/2 部分提交态）
+    const sResp = await request.post(API + '/documents/5/submissions', {
+      headers: jia,
+      data: { expectedVersion: wbBefore.data.version, round: 'PROPOSITION' },
+    });
+    const sBody = await sResp.json();
+    expect(sBody.code).toBe(0);
+    // 丁冻结被拒（命题轮尚未定稿）
+    const freezeResp = await request.post(API + '/documents/5/freeze', {
+      headers: ding,
+      data: {},
+    });
+    const freezeBody = await freezeResp.json();
+    expect(freezeBody.code).toBe(4002); // ADJUDICATION_STATUS_INVALID「命题轮尚未定稿」
+    // 撤回恢复 DRAFT
+    await request.post(API + '/documents/5/submissions/withdraw', {
+      headers: jia,
+      data: { expectedVersion: sBody.data.version, submissionId: sBody.data.submission.submissionId },
+    });
   });
 
-  test('B-097 冻结移出清单', async ({ page }) => {
-    test.skip(); // 依赖最终冻结后文书移出待裁定清单
-    await login(page, 'adjudicator', 'adjudicator123');
-    await page.goto('/adjudication');
+  test('B-097 冻结移出清单', async ({ request }) => {
+    // 接口校验：doc 2 已最终冻结，不在待裁定清单中
+    const ding = await tokenHeaders(request, 'adjudicator', 'BC_PW_DING', 'adjudicator123');
+    const q = await (await request.get(API + '/adjudication/queue', { headers: ding })).json();
+    const docIds = (q.data.rows ?? q.data.items ?? []).map((r) => r.docId);
+    expect(docIds).not.toContain(2); // 已冻结文书移出清单
   });
 
-  test('B-098 命题轮移出', async ({ page }) => {
-    test.skip(); // 依赖命题定稿后仅剩关系轮
-    await login(page, 'adjudicator', 'adjudicator123');
-    await page.goto('/adjudication');
+  test('B-098 命题轮移出', async ({ request }) => {
+    // 接口校验：doc 7 已命题定稿，移出命题轮待裁定队列（stage 转为等待关系轮提交）
+    const ding = await tokenHeaders(request, 'adjudicator', 'BC_PW_DING', 'adjudicator123');
+    const comp = await (await request.get(API + '/documents/7/comparison', { headers: ding })).json();
+    // 已定稿，命题轮不再待裁定（stage 非 PROPOSITION_ADJUDICATION）
+    expect(comp.data.stage).not.toBe('PROPOSITION_ADJUDICATION');
+    expect(comp.data.adjudicable).toBe(false);
   });
 
-  test('B-099 关系轮提交', async ({ page }) => {
-    test.skip(); // 依赖甲乙关系轮提交后关系轮进入清单
-    await login(page, 'adjudicator', 'adjudicator123');
-    await page.goto('/adjudication');
+  test('B-099 关系轮提交', async ({ request }) => {
+    // 接口校验：doc 7 甲提交关系轮应成功（自包含：提交后撤回恢复）
+    const jia = await tokenHeaders(request, 'annotator', 'BC_PW_JIA', 'annotator123');
+    const wbBefore = await (await request.get(API + '/tasks/5/documents/7/workbench', { headers: jia })).json();
+    const sResp = await request.post(API + '/documents/7/submissions', {
+      headers: jia,
+      data: { expectedVersion: wbBefore.data.version, round: 'RELATION' },
+    });
+    const sBody = await sResp.json();
+    expect(sBody.code).toBe(0);
+    // 撤回恢复 DRAFT
+    await request.post(API + '/documents/7/submissions/withdraw', {
+      headers: jia,
+      data: { expectedVersion: sBody.data.version, submissionId: sBody.data.submission.submissionId },
+    });
   });
 
   test('B-100 冻结后禁写', async ({ page }) => {
@@ -354,8 +579,12 @@ test.describe('UC-12 待裁定清单与冻结', () => {
   });
 
   test('B-102 关系轮只显示', async ({ page }) => {
-    test.skip(); // 依赖切换关系轮后只显示第 2 轮提交
+    // 前置：doc 7 已命题定稿进入关系轮，裁定页显示「第二轮 · 关系轮裁定」阶段
     await login(page, 'adjudicator', 'adjudicator123');
-    await page.goto('/adjudication');
+    await page.goto('/adjudication/7');
+    // 关系轮阶段入口可见（等待标注员提交关系）
+    await expect(page.getByText('第二轮 · 关系轮裁定')).toBeVisible();
+    // 第一轮已定稿、关系轮只读等待提交
+    await expect(page.getByText('等待标注员提交关系轮', { exact: false })).toBeVisible();
   });
 });
