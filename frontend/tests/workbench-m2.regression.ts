@@ -1514,3 +1514,37 @@ test('终审2：DEV+MSW 恢复失败时阻断业务请求透传代理、定时�
   assert.equal(await store.savePropositions(), true);
   assert.equal(networkHits, 2);
 });
+
+test('M5 UC-10：支持和反对箭头停在目标外沿，嵌套目标与无向连线保持各自形态', () => {
+  const props = ['p1', 'p2', 'p3'].map((id, i) => ({
+    id, code: 'P' + (i + 1), segmentId: 's' + i, text: id, labelCode: 'SF', subLabelCode: null,
+  }));
+  const prop = (id: string) => ({ kind: AnnotationRef.kind.PROPOSITION, id });
+  const rel = (id: string) => ({ kind: AnnotationRef.kind.RELATION, id });
+  const { S, A, J, M } = DirectedAnnotationRelation.type;
+  const relations: AnnotationRelation[] = [
+    { id: 's', code: 'R1', type: S, fromRef: prop('p1'), toRef: prop('p3') },
+    { id: 'a', code: 'R2', type: A, fromRef: prop('p2'), toRef: prop('p3') },
+    { id: 'j', code: 'R3', type: J, fromRef: prop('p1'), toRef: prop('p2') },
+    { id: 'm', code: 'R4', type: M, fromRef: prop('p1'), toRef: rel('j') },
+    { id: 'i', code: 'R5', type: IdentityAnnotationRelation.type.I, memberRefs: [prop('p1'), prop('p2')] },
+    { id: 'nested', code: 'R6', type: S, fromRef: prop('p3'), toRef: rel('j') },
+    { id: 'set', code: 'R7', type: A, fromRef: prop('p2'), toRef: rel('i') },
+  ];
+  const { nodes, edges } = computeArgumentDiagramLayout(props, relations, new Set());
+  const arrows = edges.filter((edge) => edge.arrow);
+  assert.deepEqual(arrows.map((edge) => edge.relId), ['s', 'a', 'nested', 'set']);
+  for (const edge of arrows) {
+    const target = nodes.find((n) => n.key === edge.toKey)!;
+    const dx = edge.x2 - target.x;
+    const dy = edge.y2 - target.y;
+    const clearance = target.kind === 'PROPOSITION'
+      ? Math.max(Math.abs(dx) - target.w / 2, Math.abs(dy) - target.h / 2)
+      : target.relType === 'I'
+        ? Math.max(Math.abs(dx) - 16, Math.abs(dy) - 13)
+        : Math.hypot(dx, dy) - 15;
+    assert.ok(clearance >= 3 && clearance <= 10, edge.id);
+    assert.ok(Math.abs(dx * (edge.y1 - target.y) - dy * (edge.x1 - target.x)) < 1e-6);
+    assert.ok(dy * (edge.y1 - target.y) > 0);
+  }
+});

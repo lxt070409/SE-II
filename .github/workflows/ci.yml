@@ -68,12 +68,15 @@ jobs:
           DB_URL: jdbc:mysql://127.0.0.1:3306/xilitai?useUnicode=true&characterEncoding=utf8&serverTimezone=Asia/Shanghai&allowPublicKeyRetrieval=true&useSSL=false
           DB_USERNAME: root
           DB_PASSWORD: root
-        run: mvn -B test
+        run: mvn -B -Pcoverage test
       - name: Assert gated DB integration tests executed
         # 收紧「job 绿＝真库断言跑过」的口径：XILITAI_DB_IT=1 时若有门控类缺报告或被 skipped 即失败
         env:
           XILITAI_DB_IT: "1"
         run: python tests/contract/check_db_it_executed.py
+      - name: Enforce backend line coverage (>= 70%)
+        # 覆盖率门禁：解析 backend/target/site/jacoco/jacoco.xml，全后端行覆盖率 >= 70% 才通过；分支覆盖率仅作参考
+        run: python tests/contract/check_coverage.py
 
   frontend:
     name: Frontend

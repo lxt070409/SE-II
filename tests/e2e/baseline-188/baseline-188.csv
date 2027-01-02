@@ -75,8 +75,8 @@ B-073,B域,/workbench,命题标注,给片段标注有效标签,保存刷新文�
 B-074,B域,/workbench,GM 缺二级暂存,选 GM 不填二级,允许暂存提交被阻止,UC-08
 B-075,B域,/workbench,命题草稿隔离,甲乙分别保存,个人草稿相互隔离,UC-08
 B-076,B域,/workbench,命题提交,有效标签提交,提交成功,UC-08
-B-077,B域,/workbench,关系建立,定稿后建 S(P1,P3),保存刷新端点类型不变,UC-09
-B-078,B域,/workbench,关系成环拦截,建反向 A(P3,P1),保存被阻止,UC-09
+B-077,B域,/workbench,关系建立,"定稿后建 S(P1,P3)",保存刷新端点类型不变,UC-09
+B-078,B域,/workbench,关系成环拦截,"建反向 A(P3,P1)",保存被阻止,UC-09
 B-079,B域,/workbench,关系调序判重,调序重复 I 集合,判重拦截,UC-09
 B-080,B域,/workbench,论证图示加载,关系轮看图,显示命题与边,UC-10
 B-081,B域,/workbench,图示缩放拖动,缩放拖动图,视图正常响应,UC-10
@@ -87,7 +87,7 @@ B-085,B域,/workbench,提交后只读,甲提交后重载,进入只读视图,UC-1
 B-086,B域,/workbench,提交后撤回,裁定开始前撤回,恢复编辑,UC-11
 B-087,B域,/workbench,重新提交新 ID,重新提交,产生新记录 ID,UC-11
 B-088,B域,/workbench,他人撤回拦截,乙撤回甲记录,不能撤回,UC-11
-B-089,B域,/workbench,过期版本提交,过期版本提交,400/3001 拦截,UC-11
+B-089,B域,/workbench,过期版本提交,过期版本提交,409/3001 拦截,UC-11
 B-090,B域,/workbench,裁定后禁止撤回,已有裁定再撤回,不再显示撤回入口,UC-11
 B-091,B域,/workbench,待裁定清单,丁查任务,显示提交进度 1/2 等,UC-12
 B-092,B域,/workbench,撤回移出清单,甲撤回后,该轮移出清单,UC-12
@@ -145,7 +145,7 @@ B-143,C域,/admin/statistics,维度选择,选 TASK/DOC/ANNOTATOR,正确统计,UC
 B-144,C域,/admin/statistics,一致率展示,看表格,一致率百分数两位小数,UC-18
 B-145,C域,/admin/statistics,样本不足,样本小于阈值,comparable=false 提示,UC-18
 B-146,C域,/admin/statistics,历史报表,再次统计,生成新报表旧报表可查,UC-18
-B-147,D域,/teach/samples/new,新建样例-自编,选自编 sourceType=A,填写条目提交,生成 DRAFT 样例,UC-19
+B-147,D域,/teach/samples/new,新建样例-自编,"选自编 sourceType=A,填写条目提交",生成 DRAFT 样例,UC-19
 B-148,D域,/teach/samples/new,样例名空校验,样例名为空,400/9002,UC-19
 B-149,D域,/teach/samples/new,条目类型校验,itemType 非法,400/9002,UC-19
 B-150,D域,/teach/samples/new,from-freeze 派生,选定稿复制选冻结文书,生成派生样例,UC-19

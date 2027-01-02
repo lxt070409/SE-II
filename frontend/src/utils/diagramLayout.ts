@@ -131,6 +131,27 @@ function computePropositionRoles(
   return roles;
 }
 
+/** 连线先于节点绘制。把 S/A 的箭头放在目标轮廓外，为描边和 marker 尖端留出间距。 */
+function arrowEnd(source: DiagramLayoutNode, target: DiagramLayoutNode) {
+  const dx = source.x - target.x;
+  const dy = source.y - target.y;
+  const gap = 4;
+  let scale: number;
+  if (target.kind === 'RELATION' && target.relType !== 'I') {
+    // 嵌套关系的布局宽度还包括文字，实际圆形半径见 ArgumentDiagram.vue。
+    const radius = target.relType === 'J' || target.relType === 'M' ? 15 : 14;
+    scale = (radius + gap) / Math.hypot(dx, dy);
+  } else {
+    // 从目标中心沿来线反向求矩形交点，主结论外框比命题框宽出 4。
+    const pad = gap + (target.role === 'conclusion' ? 4 : 0);
+    const halfW = target.kind === 'RELATION' ? 16 : target.w / 2;
+    const halfH = target.kind === 'RELATION' ? 13 : target.h / 2;
+    scale = 1 / Math.max(Math.abs(dx) / (halfW + pad), Math.abs(dy) / (halfH + pad));
+  }
+  const t = Math.min(1, scale);
+  return { x: target.x + dx * t, y: target.y + dy * t };
+}
+
 export function computeArgumentDiagramLayout(
   propositions: AnnotationProposition[],
   relations: AnnotationRelation[],
@@ -292,6 +313,7 @@ export function computeArgumentDiagramLayout(
       }
       if (toNode) {
         const isJointConstituent = r.type === 'J' || r.type === 'M';
+        const end = isJointConstituent ? relNode : arrowEnd(relNode, toNode);
         edges.push({
           id: `${r.id}-to`,
           fromKey: isJointConstituent ? toKey : relKey,
@@ -299,8 +321,8 @@ export function computeArgumentDiagramLayout(
           relId: r.id,
           x1: isJointConstituent ? toNode.x : relNode.x,
           y1: isJointConstituent ? toNode.y : relNode.y,
-          x2: isJointConstituent ? relNode.x : toNode.x,
-          y2: isJointConstituent ? relNode.y : toNode.y,
+          x2: end.x,
+          y2: end.y,
           relType: r.type,
           dashed: r.type === 'A',
           arrow: !isJointConstituent,

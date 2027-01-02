@@ -1,0 +1,63 @@
+{
+  "runId": "C-M5-20270101",
+  "operator": "C",
+  "executedAt": "2027-01-01T19:55:00+08:00",
+  "finishedAt": "2027-01-01T20:24:00+08:00",
+  "repo": {
+    "branch": "feat-c-m5-browser-acceptance",
+    "head": "501684e",
+    "note": "develop 501684e；验收脚本、证据与本记录随后提交，未改应用代码"
+  },
+  "environment": {
+    "os": "Microsoft Windows NT 10.0.26300.0",
+    "node": "v24.18.0",
+    "jdk": "17.0.19",
+    "maven": "3.9.9",
+    "mysql": "8.0.46 (127.0.0.1:3307, database xilitai_m5c, initialized from schema.sql + seed.sql)",
+    "edge": "159.0.4402.78",
+    "playwright": "tests/e2e/baseline-188/runner node_modules (@playwright/test, channel msedge)",
+    "backend": "SPRING_PROFILES_ACTIVE=prod, port 8080, context-path /api/v1, real JWT",
+    "frontend": "VITE_USE_MOCK=false, vite dev port 5173, /api proxy -> 8080"
+  },
+  "accounts": ["adjudicator（裁定者，id 3）", "annotator（标注员甲，id 2）", "annotator2（标注员乙，id 6）", "admin（管理员，id 1）"],
+  "data": {
+    "taskId": 1,
+    "taskNo": "TASK-20261213-01",
+    "docId": 1,
+    "caseNo": "(2026)京0105民初1001号",
+    "guideVersion": "GUIDE-2026.1",
+    "segmentVersionId": 1,
+    "propSetVersionId": 1,
+    "freezeId": 1,
+    "exportId": 1,
+    "reportId": 1,
+    "propositions": "P1 GF（甲）/ SF（乙）同区间 [0,21)；P2 GM-L 一致 [21,71)",
+    "relations": "关系轮 R1：甲 S(P2→P1) vs 乙 A(P2→P1)；裁定后采纳 S"
+  },
+  "mainFlow": [
+    "甲乙工作台切分 [0,21) [21,71) -> 裁定者发布统一切分（POST /documents/1/segmentation 200，segmentVersionId 1）",
+    "甲提交命题轮 v6（P1 GF, P2 GM-L），乙提交命题轮 v5（P1 SF, P2 GM-L）",
+    "裁定者 /adjudication/1 命题轮：采纳 P1(甲 v1 GF) + 剔除 P1#2（comment） -> POST /documents/1/adjudications 200 -> 剩余未决 0",
+    "命题定稿：POST /documents/1/proposition-freeze 200 -> 定稿命题集 #1，2 条",
+    "关系轮：甲提交 R1 S(P2→P1) 并提交本轮；乙提交 R1 A(P2→P1) 并提交本轮",
+    "关系裁定：采纳甲 S 版本 -> POST /documents/1/adjudications 200",
+    "最终冻结：POST /documents/1/freeze 200 -> freezeId 1, snapshotHash 2300eced2ab435b7d21248439cae54f8c50bfa5193f3f62f9ba68ad48d87ff77, frozenAt 2027-01-01T20:11:22",
+    "导出：POST /documents/1/exports（6 格式）-> exportId 1 -> GET /exports/1 DONE -> fileSize 65129, sha256 b45fc68483a3ff914655a8b86f075ab0b52f6df68e32f7717de040b6d50bd0a5 -> GET /exports/1/file 200",
+    "统计：GET /quality/stats（adjudicator / admin）-> computedAt 2027-01-01T20:19:07；reportId 1~3 历史报表"
+  ],
+  "checks": [
+    {"uc": "UC-13", "result": "PASS", "what": "待裁定队列 / 命题轮比对 page：2 versions、冲突项 P1/P1#2、阶段与剩余分歧数 2、显示一致条目 checkbox；round=1/2 均 200；round=0 400/9002；doc 999999 404/2004；annotator 403/1002"},
+    {"uc": "UC-14", "result": "PASS", "what": "采纳 + 剔除(EXCLUDE 必填 comment) -> decidedCount 2 / remainingCount 0；命题定稿 200；定稿后只读；冻结后 decide -> 409/4002"},
+    {"uc": "UC-15", "result": "PASS", "what": "关系轮冲突 R1（S vs A）页面展示；采纳甲 S 版本 -> remainingCount 0；第二轮已裁 1 项剩余 0"},
+    {"uc": "UC-16", "result": "PASS", "what": "冻结确认弹窗 + 定稿说明；POST freeze 200（freezeId 1，SHA-256 64 位）；冻结后页面转只读；冻结后写接口 409/4002"},
+    {"uc": "UC-17", "result": "PASS", "what": "六格式导出 -> DONE -> fileUrl/fileSize/sha256；下载 content-disposition filename*=UTF-8 正确；ZIP 内 5 文件（json/xlsx/svg/png/jpg）；XLSX 4 sheet 首行冻结；PNG/JPG 2000×1440；formats 空/非法 400/9002；未冻结 409/4002；不存在 404/9003"},
+    {"uc": "UC-18", "result": "PASS", "what": "adjudicator /adjudication/statistics TASK 维度 1 组（sampleSize 4 样本不足，33%/0%/25%，computedAt）；admin /admin/statistics 全量 + 历史报表；dimension DOC 1 项、ANNOTATOR 2 项；from>to 400/9002；annotator 403/1002"}
+  ],
+  "negativeChecks": "neg-log.json（24 项 API 反例/边界，23 PASS；QS-07 时间过滤实际返回 1 条 sampleSize=0 的空聚合项 + frozenDocCount 0，属于正常空结果形态，非缺陷）",
+  "observations": [
+    "OBS-C-01（非阻塞）关系轮和最终冻结只读页的「论证图示」预览被暂停展示（提示：第一轮命题存在历史分歧或缺少服务端定稿命题映射 / 分歧关系 R1 尚未在当前会话明确选择结论或缺少历史裁定回显…）；导出产物 argument-diagram.svg/png/jpg 正常生成",
+    "OBS-C-02（非阻塞）导出 ZIP 内为 export.json / propositions.xlsx / argument-diagram.svg / png / jpg 五个文件，未见单独 manifest 清单文件（导出中心文案写「ZIP 为打包全量」）",
+    "OBS-C-03（非阻塞）最终冻结后新会话再进 /adjudication/1 仅显示只读提示与「导出定稿数据与图示」入口，冻结元数据（freezeId/hash/frozenAt）只在刚冻结的会话内展示",
+    "OBS-C-04（非阻塞）质量统计时间筛选无数据时仍返回 1 条 sampleSize=0 的聚合项（frozenDocCount=0），不是空 items"
+  ]
+}

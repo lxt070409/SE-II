@@ -26,8 +26,8 @@ npm run smoke
 # 登录冒烟（需真实后端 + SMOKE_FULL=1）
 SMOKE_FULL=1 npm run smoke
 
-# 运行全部 188 条基线 + 冒烟
-npm test
+# 只选择 188 个基线编号。未满足前置条件的项会跳过。
+npm test -- specs/common.spec.js specs/a-admin.spec.js specs/b-workbench.spec.js specs/c-adjudication.spec.js specs/d-teach.spec.js
 
 # 按域运行（公共 / A 管理 / B 工作台 / C 裁定 / D 教学）
 npx playwright test specs/common.spec.js
@@ -41,6 +41,8 @@ npx playwright test specs/d-teach.spec.js --grep "B-160"
 ```
 
 ## 188 条 spec 说明
+
+直接运行未限定文件的 `npm test` 还会收集冒烟和专项测试。按编号汇总请用上面的五文件命令，再按[复跑与证据对接说明](../README.md)合并专项记录。
 
 - 5 个 spec 文件对应 `baseline-188.csv` 的 5 个域：`specs/common.spec.js`（公共 18）、`a-admin`（A 域 48）、`b-workbench`（B 域 38）、`c-adjudication`（C 域 42）、`d-teach`（D 域 42）。
 - 编号 B-001 ~ B-188 与 CSV 一一对应，连续无重复。

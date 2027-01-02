@@ -631,10 +631,10 @@ function locateIssue(issue: AnnotationSubmissionIssue): void {
           提交本轮
         </button>
         <button
-          v-else-if="store.ready && store.readOnly"
+          v-else-if="store.ready && store.readOnly && store.activeSubmissionId"
           type="button"
           class="xl-btn xl-btn--danger xl-btn--sm"
-          :disabled="!store.activeSubmissionId || store.withdrawing || store.submitting || store.saveStatus === 'saving'"
+          :disabled="store.withdrawing || store.submitting || store.saveStatus === 'saving'"
           @click="withdrawModalOpen = true"
         >
           撤回提交

@@ -1,0 +1,65 @@
+{
+  "doc_id" : 1,
+  "case_no" : "(2026)京0105民初1001号",
+  "guide_version" : "GUIDE-2026.1",
+  "frozen_at" : "2027-01-01T20:11:22",
+  "propositions" : [ {
+    "seqNo" : 1,
+    "charStart" : 0,
+    "charEnd" : 21,
+    "text" : "本院认为，被告未按约交付货物，已构成违约。",
+    "labelCode" : "GF"
+  }, {
+    "seqNo" : 2,
+    "charStart" : 21,
+    "charEnd" : 71,
+    "text" : "根据《中华人民共和国民法典》第五百七十七条，被告应承担继续履行、采取补救措施或者赔偿损失等违约责任。",
+    "labelCode" : "GM-L"
+  } ],
+  "relations" : [ {
+    "seqNo" : 1,
+    "relType" : "S",
+    "fromRef" : "2",
+    "toRef" : "1",
+    "formalExpr" : "S(2,1)"
+  } ],
+  "layout" : {
+    "width" : 1000,
+    "height" : 720,
+    "nodes" : [ {
+      "key" : "P1",
+      "kind" : "PROPOSITION",
+      "seqNo" : 1,
+      "relType" : null,
+      "shape" : "BOX_NUMBER_ONLY",
+      "x" : 500.0,
+      "y" : 246.0
+    }, {
+      "key" : "P2",
+      "kind" : "PROPOSITION",
+      "seqNo" : 2,
+      "relType" : null,
+      "shape" : "BOX_NUMBER_ONLY",
+      "x" : 500.0,
+      "y" : 506.0
+    }, {
+      "key" : "S(2,1)",
+      "kind" : "RELATION",
+      "seqNo" : null,
+      "relType" : "S",
+      "shape" : "SOLID_CIRCLE",
+      "x" : 472.0,
+      "y" : 362.0
+    } ],
+    "edges" : [ {
+      "from" : "P2",
+      "to" : "S(2,1)",
+      "relType" : "S"
+    }, {
+      "from" : "P1",
+      "to" : "S(2,1)",
+      "relType" : "S"
+    } ]
+  },
+  "xilitai_schema" : "xilitai.export.v1"
+}
