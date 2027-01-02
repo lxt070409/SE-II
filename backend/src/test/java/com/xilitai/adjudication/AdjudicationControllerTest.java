@@ -72,7 +72,7 @@ class AdjudicationControllerTest {
     void 比对接口返回统一响应包装() throws Exception {
         when(comparisonService.compare(any(), anyLong(), any(), anyBoolean())).thenReturn(
                 new ComparisonVO(1L, "CASE-1", 1, "PROPOSITION_ADJUDICATION", true, 0, null,
-                        List.of(), List.of(), null, LocalDateTime.of(2026, 12, 15, 10, 0)));
+                        List.of(), List.of(), null, LocalDateTime.of(2026, 12, 15, 10, 0), null));
 
         mvc.perform(authed(get("/documents/1/comparison")))
                 .andExpect(status().isOk())

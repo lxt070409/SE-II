@@ -288,21 +288,30 @@ test.describe('UC-15 关系轮裁定', () => {
 // ─────────────────────────────────────────────────────────────
 test.describe('UC-16 冻结定稿', () => {
   test('B-127 冻结面板：冻结后展示只读面板', async ({ page }) => {
-    // doc 2（bc-data-prep 第一批已最终冻结）进入裁定页，展示冻结只读面板（标题 + 只读 pill + 导出入口）
-    // 说明：快照哈希（snapshotHash）由 B-128 接口级验证覆盖；此处聚焦「冻结面板」UI 展示。
+    // doc 2（bc-data-prep 第一批已最终冻结）进入裁定页，展示完整冻结只读面板：
+    // 标题 + 只读 pill + 快照元数据（含 SHA-256 校验摘要）+ 导出入口
     await login(page, 'adjudicator', 'adjudicator123');
     await page.goto('/adjudication/2');
     await expect(page.locator('.frozen-card')).toBeVisible();
     await expect(page.locator('.frozen-card')).toContainText('本文书已最终冻结定稿');
     // 冻结只读态 pill
     await expect(page.locator('.adj-pill--frozen')).toBeVisible();
+    // 快照元数据网格：刷新后仍能还原（快照编号 + 命题/关系数 + 不可变快照校验摘要 SHA-256）
+    await expect(page.locator('.freeze-meta-grid')).toBeVisible();
+    await expect(page.locator('.freeze-meta-grid')).toContainText('定稿快照编号');
+    await expect(page.locator('.freeze-meta-grid')).toContainText('定稿命题 / 关系数');
+    await expect(page.locator('.freeze-meta-grid')).toContainText('不可变快照校验摘要');
+    await expect(page.locator('.hash-code')).toBeVisible();
+    await expect(page.locator('.hash-code')).toHaveText(/[0-9a-f]{64}/);
     // 冻结面板提供导出入口（证明面板可操作）
     await expect(page.locator('.frozen-card')).toContainText('导出定稿数据');
   });
 
   test('B-128 冻结成功：返回 FreezeVO 快照哈希', async ({ request, baseURL }) => {
-    // 接口级验证：doc 7（关系轮已裁定清零，可冻结）最终冻结 → 返回 FreezeVO（含 snapshotHash）
-    // 幂等：首次冻结 code 0 并返回 snapshotHash；已冻结则 4002（重复冻结）
+    // 接口级验证：最终冻结接口的返回契约（FreezeVO 含 snapshotHash）。
+    // 幂等设计：doc 7 可冻结时 code 0 并断言 snapshotHash（happy path）；
+    // 已冻结/关系轮未提交时 4002（重复冻结/前置拦截）。
+    // 快照哈希的持久化与展示由 B-127（.hash-code 展示）+ comparison.freeze 元数据共同覆盖。
     const headers = await adjudicatorHeaders(request, baseURL);
     const resp = await request.post(API + '/documents/7/freeze', { headers, data: {} });
     const body = await resp.json();

@@ -22,4 +22,18 @@
       JOIN res_document d ON d.doc_id = f.doc_id
      WHERE d.doc_id = #{docId}
   </select>
+
+  <select id="findFreezeSummary" resultType="com.xilitai.adjudication.mapper.FrozenSnapshotMapper$FreezeSummaryRow">
+    SELECT f.freeze_id,
+           f.payload_hash AS snapshotHash,
+           JSON_LENGTH(f.payload, '$.propositions') AS propositionCount,
+           JSON_LENGTH(f.payload, '$.relations') AS relationCount,
+           f.frozen_at AS frozenAt,
+           t.status AS taskStatus
+      FROM res_freeze_snapshot f
+      LEFT JOIN res_document d ON d.doc_id = f.doc_id
+      LEFT JOIN res_task t ON t.task_id = d.task_id
+     WHERE f.doc_id = #{docId}
+     LIMIT 1
+  </select>
 </mapper>

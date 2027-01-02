@@ -522,6 +522,9 @@ export const useAdjudicationStore = defineStore('adjudication', () => {
     }
     if (data.stage === ComparisonVO.stage.FROZEN) {
       frozenLocked.value = true;
+      if (data.freeze) {
+        freezeInfo.value = data.freeze;
+      }
     }
   }
 
@@ -540,6 +543,9 @@ export const useAdjudicationStore = defineStore('adjudication', () => {
     }
     if (full.stage === ComparisonVO.stage.FROZEN) {
       frozenLocked.value = true;
+      if (full.freeze) {
+        freezeInfo.value = full.freeze;
+      }
     }
   }
 

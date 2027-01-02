@@ -3447,6 +3447,11 @@ components:
           items: {$ref: "#/components/schemas/ComparisonItemVO"}
         summary: {$ref: "#/components/schemas/ComparisonSummaryVO"}
         computedAt: {type: string, format: date-time}
+        freeze:
+          nullable: true
+          allOf:
+          - $ref: "#/components/schemas/FreezeSummaryVO"
+          description: 已冻结文书的快照元数据摘要；未冻结时为 null
     IntervalCheckVO:
       type: object
       properties:
@@ -3572,6 +3577,16 @@ components:
         relationCount: {type: integer, format: int32}
         frozenAt: {type: string, format: date-time}
         taskStatus: {type: string, enum: [DRAFT, ACTIVE, FROZEN, ARCHIVED]}
+    FreezeSummaryVO:
+      type: object
+      description: 已冻结文书的快照元数据摘要（随比对结果返回，供重新进入冻结文书时还原冻结面板）
+      properties:
+        freezeId: {type: integer, format: int64, description: 快照编号}
+        snapshotHash: {type: string, maxLength: 64, description: 快照内容 SHA-256，用于校验不可变}
+        propositionCount: {type: integer, format: int32, description: 定稿命题数}
+        relationCount: {type: integer, format: int32, description: 定稿关系数}
+        frozenAt: {type: string, format: date-time, description: 冻结时间}
+        taskStatus: {type: string, enum: [DRAFT, ACTIVE, FROZEN, ARCHIVED], description: 所属任务当前状态}
     PropositionFreezeResponse:
       type: object
       required: [code, message]
