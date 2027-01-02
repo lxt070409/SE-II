@@ -298,4 +298,5 @@
 - 版本：v0.1（简版用户手册）｜日期：2026-12-31｜分支：`feat/a-m5-sprint`
 - 主笔：A（user-guide 子任务）
 - 2027-01-01，B 对照 `e47f519` 和 [UC-07～12 验收记录](../tests/e2e/annotation.md#正式验收记录)审阅标注员、裁定者流程及相关 FAQ，修订两轮顺序、保存与提交校验、撤回进度和单文书导出说明。
-- C、D 审阅记录待补。
+- 2027-01-02，C 对照 [UC-13～18 验收记录](../tests/e2e/adjudication-export.md#正式验收记录)与 `contracts/openapi.yaml` 审阅裁定者操作指南（§6）与质量统计口径（§5）：核对四阶段推进、四种裁定方案（SELECT_VERSION/CREATE_NEW/MERGE/EXCLUDE）、关系轮 I 类成员键与成环/自环拦截、冻结 FreezeVO 六字段（freezeId/round/snapshotHash/propositionCount/relationCount/frozenAt）与只读态、六格式导出与 50 份分片、三维度统计与样本不足口径，均与实现一致；补充冻结后快照元数据（hash/计数）在冻结视图的持久展示说明。
+- 2027-01-02，D 对照 [UC-19～24 验收记录](../tests/e2e/teach-login.md#正式验收记录)审阅教学域操作指南（§7～§9）：核对标准答案样例制作与固化、从已冻结科研文书定稿复制（`/teach/frozen-documents`，DEF-001 修复后对齐契约）、练习发布反馈策略（N/S/F × 1/2 时点）、学生作答提交与比对结果查看（DEF-002 修复后不再被草稿遮蔽）、班级学情与跟进练习，均与实现一致。
