@@ -1,0 +1,85 @@
+{
+  "create": {
+    "code": 0,
+    "message": "成功",
+    "data": {
+      "exportId": 2,
+      "docId": 2,
+      "taskId": 1,
+      "scope": "DOCUMENT",
+      "status": "DONE",
+      "formats": [
+        "JSON",
+        "XLSX",
+        "SVG",
+        "PNG",
+        "JPG",
+        "ZIP"
+      ],
+      "fileName": "TASK-20261213-01_(2026)京0105民初1002号_V1_20270102T1821.zip",
+      "requestedAt": "2027-01-02T18:21:45.6728823"
+    }
+  },
+  "record": {
+    "exportId": 2,
+    "docId": 2,
+    "taskId": 1,
+    "scope": "DOCUMENT",
+    "status": "DONE",
+    "formats": [
+      "JSON",
+      "XLSX",
+      "SVG",
+      "PNG",
+      "JPG",
+      "ZIP"
+    ],
+    "fileName": "TASK-20261213-01_(2026)京0105民初1002号_V1_20270102T1821.zip",
+    "fileUrl": "/api/v1/exports/2/file",
+    "fileSize": 105409,
+    "sha256": "5e69ea3c0aaedc6ea4da08da7d1f641ed0eba68fa6651650cb4bd1c41aa09ccf",
+    "failureReason": null,
+    "exportedAt": "2027-01-02T18:21:47.758",
+    "expiresAt": "2027-01-09T18:21:47.758",
+    "parts": []
+  },
+  "download": {
+    "status": 200,
+    "contentType": "application/octet-stream",
+    "contentLength": "105409",
+    "contentDisposition": "attachment; filename*=UTF-8''TASK-20261213-01_%282026%29%E4%BA%AC0105%E6%B0%91%E5%88%9D1002%E5%8F%B7_V1_20270102T1821.zip",
+    "bytes": 105409,
+    "sha256": "5e69ea3c0aaedc6ea4da08da7d1f641ed0eba68fa6651650cb4bd1c41aa09ccf",
+    "shaMatch": true
+  },
+  "emptyFormats": {
+    "status": 400,
+    "code": 9002,
+    "message": "formats: must not be empty; formats: size must be between 1 and 6"
+  },
+  "badFormat": {
+    "status": 400,
+    "code": 9002,
+    "message": "formats[0]: 不支持的导出格式"
+  },
+  "tooMany": {
+    "status": 400,
+    "code": 9002,
+    "message": "formats: size must be between 1 and 6"
+  },
+  "notFound": {
+    "status": 404,
+    "code": 9003,
+    "message": "导出记录不存在"
+  },
+  "forbidden": {
+    "status": 403,
+    "code": 1002,
+    "message": "无权限执行该操作"
+  },
+  "adminGet": {
+    "status": 200,
+    "code": 0,
+    "statusField": "DONE"
+  }
+}

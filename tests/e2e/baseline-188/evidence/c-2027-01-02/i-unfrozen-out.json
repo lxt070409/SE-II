@@ -1,0 +1,54 @@
+{
+  "task": {
+    "status": 200,
+    "code": 0,
+    "data": {
+      "taskId": 2,
+      "taskNo": null,
+      "title": "M5 补测-未冻结导出负例",
+      "cause": "买卖合同纠纷",
+      "description": "B-136 未冻结文书导出负例探针（不参与统计）",
+      "status": "DRAFT",
+      "guideVersion": "GUIDE-2026.1",
+      "documentCount": 0,
+      "confirmedDocumentCount": 0,
+      "annotatorCount": 0,
+      "startAt": null,
+      "endAt": null,
+      "createdAt": "2027-01-02T18:22:55.085",
+      "publishedAt": null
+    }
+  },
+  "document": {
+    "status": 200,
+    "code": 0,
+    "data": {
+      "docId": 3,
+      "taskId": 2,
+      "caseNo": "(2026)京0105民初9999号",
+      "cause": "买卖合同纠纷",
+      "court": "北京市朝阳区人民法院",
+      "docVersion": "V1",
+      "sourceFormat": "PASTE",
+      "rawFileName": null,
+      "extractStatus": "PARSED",
+      "charStart": 0,
+      "charEnd": 42,
+      "extractConfidence": 0.98,
+      "extractMessage": null,
+      "frozen": false,
+      "frozenAt": null,
+      "createdAt": "2027-01-02T18:22:55.144"
+    }
+  },
+  "unfrozenExport": {
+    "status": 409,
+    "code": 2002,
+    "message": "任务未发布，不可进入标注"
+  },
+  "unfrozenExportAdmin": {
+    "status": 409,
+    "code": 4002,
+    "message": "文书尚未定稿冻结，不能导出"
+  }
+}

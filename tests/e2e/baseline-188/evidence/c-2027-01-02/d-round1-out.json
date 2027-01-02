@@ -1,0 +1,101 @@
+{
+  "docId": 2,
+  "B119": {
+    "status": 400,
+    "code": 3004,
+    "message": "选版本裁定需指定 sourceVersionId：P3#2"
+  },
+  "B120": {
+    "status": 409,
+    "code": 4002,
+    "message": "轮次已变化，请刷新后重试"
+  },
+  "B113": {
+    "code": 0,
+    "message": "成功",
+    "data": {
+      "docId": 2,
+      "round": 1,
+      "itemType": "PROPOSITION",
+      "decidedCount": 1,
+      "remainingCount": 5,
+      "allDecided": false,
+      "updatedAt": "2027-01-02T18:14:00.1349254"
+    }
+  },
+  "B114": {
+    "code": 0,
+    "message": "成功",
+    "data": {
+      "docId": 2,
+      "round": 1,
+      "itemType": "PROPOSITION",
+      "decidedCount": 2,
+      "remainingCount": 4,
+      "allDecided": false,
+      "updatedAt": "2027-01-02T18:14:00.1662209"
+    }
+  },
+  "B115": {
+    "code": 0,
+    "message": "成功",
+    "data": {
+      "docId": 2,
+      "round": 1,
+      "itemType": "PROPOSITION",
+      "decidedCount": 3,
+      "remainingCount": 3,
+      "allDecided": false,
+      "updatedAt": "2027-01-02T18:14:00.2056262"
+    }
+  },
+  "EX_P3": {
+    "code": 0,
+    "message": "成功",
+    "data": {
+      "docId": 2,
+      "round": 1,
+      "itemType": "PROPOSITION",
+      "decidedCount": 4,
+      "remainingCount": 2,
+      "allDecided": false,
+      "updatedAt": "2027-01-02T18:14:00.2357428"
+    }
+  },
+  "EX_P4#2": {
+    "code": 0,
+    "message": "成功",
+    "data": {
+      "docId": 2,
+      "round": 1,
+      "itemType": "PROPOSITION",
+      "decidedCount": 5,
+      "remainingCount": 1,
+      "allDecided": false,
+      "updatedAt": "2027-01-02T18:14:00.2664699"
+    }
+  },
+  "EX_P6#2": {
+    "code": 0,
+    "message": "成功",
+    "data": {
+      "docId": 2,
+      "round": 1,
+      "itemType": "PROPOSITION",
+      "decidedCount": 6,
+      "remainingCount": 0,
+      "allDecided": false,
+      "updatedAt": "2027-01-02T18:14:00.2984535"
+    }
+  },
+  "B118": {
+    "code": 0,
+    "message": "成功",
+    "data": {
+      "docId": 2,
+      "propSetVersionId": 3,
+      "propositionCount": 6,
+      "frozenAt": "2027-01-02T18:14:00.4151586"
+    }
+  }
+}

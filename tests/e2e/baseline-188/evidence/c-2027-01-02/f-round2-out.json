@@ -1,0 +1,74 @@
+{
+  "B121": {
+    "code": 0,
+    "message": "成功",
+    "data": {
+      "docId": 2,
+      "round": 2,
+      "itemType": "RELATION",
+      "decidedCount": 1,
+      "remainingCount": 3,
+      "allDecided": false,
+      "updatedAt": "2027-01-02T18:17:59.3566486"
+    }
+  },
+  "B122": {
+    "code": 0,
+    "message": "成功",
+    "data": {
+      "docId": 2,
+      "round": 2,
+      "itemType": "RELATION",
+      "decidedCount": 2,
+      "remainingCount": 2,
+      "allDecided": false,
+      "updatedAt": "2027-01-02T18:17:59.4193201"
+    }
+  },
+  "B123": {
+    "code": 0,
+    "message": "成功",
+    "data": {
+      "docId": 2,
+      "round": 2,
+      "itemType": "RELATION",
+      "decidedCount": 3,
+      "remainingCount": 1,
+      "allDecided": false,
+      "updatedAt": "2027-01-02T18:17:59.4599735"
+    }
+  },
+  "B124": {
+    "status": 400,
+    "code": 3002,
+    "message": "裁定后的关系存在环，请先处理关系冲突"
+  },
+  "B125": {
+    "status": 400,
+    "code": 3002,
+    "message": "关系不能自环：R4"
+  },
+  "B126": {
+    "status": 400,
+    "code": 3004,
+    "message": "关系起点不存在：P999"
+  },
+  "B129": {
+    "status": 409,
+    "code": 4002,
+    "message": "关系轮尚有 1 条分歧未裁定，不能冻结"
+  },
+  "R4": {
+    "code": 0,
+    "message": "成功",
+    "data": {
+      "docId": 2,
+      "round": 2,
+      "itemType": "RELATION",
+      "decidedCount": 4,
+      "remainingCount": 0,
+      "allDecided": true,
+      "updatedAt": "2027-01-02T18:17:59.5737944"
+    }
+  }
+}

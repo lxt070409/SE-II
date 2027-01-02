@@ -1,0 +1,428 @@
+{
+  "task": {
+    "dimension": "TASK",
+    "taskId": null,
+    "from": null,
+    "to": null,
+    "annotatorId": null,
+    "computedAt": "2027-01-02T18:26:07.1308584",
+    "frozenDocCount": 2,
+    "completelyConsistentDocCount": 0,
+    "reportId": 11,
+    "comparableThreshold": 5,
+    "items": [
+      {
+        "docId": null,
+        "annotatorIds": [
+          2,
+          6
+        ],
+        "propositionAgreement": 0.33,
+        "relationAgreement": 0.17,
+        "itemAgreement": 0.28,
+        "sampleSize": 18,
+        "comparable": true,
+        "submittedVersionCount": 8,
+        "completelyConsistent": false,
+        "adjudicationStatus": "FROZEN",
+        "conflictByLabel": {
+          "GF": 1,
+          "SF": 4,
+          "SM": 1,
+          "GM": 2
+        },
+        "conflictByRelationType": {
+          "S": 5,
+          "A": 2,
+          "M": 2,
+          "I": 1
+        },
+        "annotationCount": null,
+        "adoptedCount": null,
+        "adoptionRate": null,
+        "adjudicationCompletionRate": 1,
+        "averageProcessingMinutes": 9.21
+      }
+    ]
+  },
+  "doc": {
+    "dimension": "DOC",
+    "taskId": null,
+    "from": null,
+    "to": null,
+    "annotatorId": null,
+    "computedAt": "2027-01-02T18:26:07.1937253",
+    "frozenDocCount": 2,
+    "completelyConsistentDocCount": 0,
+    "reportId": 12,
+    "comparableThreshold": 5,
+    "items": [
+      {
+        "docId": 1,
+        "annotatorIds": [
+          2,
+          6
+        ],
+        "propositionAgreement": 0.33,
+        "relationAgreement": 0,
+        "itemAgreement": 0.25,
+        "sampleSize": 4,
+        "comparable": false,
+        "submittedVersionCount": 4,
+        "completelyConsistent": false,
+        "adjudicationStatus": "FROZEN",
+        "conflictByLabel": {
+          "GF": 1,
+          "SF": 1
+        },
+        "conflictByRelationType": {
+          "S": 1,
+          "A": 1
+        },
+        "annotationCount": null,
+        "adoptedCount": null,
+        "adoptionRate": null,
+        "adjudicationCompletionRate": 1,
+        "averageProcessingMinutes": 11.48
+      },
+      {
+        "docId": 2,
+        "annotatorIds": [
+          2,
+          6
+        ],
+        "propositionAgreement": 0.33,
+        "relationAgreement": 0.2,
+        "itemAgreement": 0.29,
+        "sampleSize": 14,
+        "comparable": true,
+        "submittedVersionCount": 4,
+        "completelyConsistent": false,
+        "adjudicationStatus": "FROZEN",
+        "conflictByLabel": {
+          "SF": 3,
+          "SM": 1,
+          "GM": 2
+        },
+        "conflictByRelationType": {
+          "S": 4,
+          "A": 1,
+          "M": 2,
+          "I": 1
+        },
+        "annotationCount": null,
+        "adoptedCount": null,
+        "adoptionRate": null,
+        "adjudicationCompletionRate": 1,
+        "averageProcessingMinutes": 6.93
+      }
+    ]
+  },
+  "annotator": {
+    "dimension": "ANNOTATOR",
+    "taskId": null,
+    "from": null,
+    "to": null,
+    "annotatorId": null,
+    "computedAt": "2027-01-02T18:26:07.2337237",
+    "frozenDocCount": 2,
+    "completelyConsistentDocCount": 0,
+    "reportId": 13,
+    "comparableThreshold": 5,
+    "items": [
+      {
+        "docId": 1,
+        "annotatorIds": [
+          2
+        ],
+        "propositionAgreement": 0.33,
+        "relationAgreement": 0,
+        "itemAgreement": 0.25,
+        "sampleSize": 4,
+        "comparable": false,
+        "submittedVersionCount": 4,
+        "completelyConsistent": false,
+        "adjudicationStatus": "FROZEN",
+        "conflictByLabel": null,
+        "conflictByRelationType": null,
+        "annotationCount": 3,
+        "adoptedCount": 1,
+        "adoptionRate": 0.33,
+        "adjudicationCompletionRate": 1,
+        "averageProcessingMinutes": 11.48
+      },
+      {
+        "docId": 1,
+        "annotatorIds": [
+          6
+        ],
+        "propositionAgreement": 0.33,
+        "relationAgreement": 0,
+        "itemAgreement": 0.25,
+        "sampleSize": 4,
+        "comparable": false,
+        "submittedVersionCount": 4,
+        "completelyConsistent": false,
+        "adjudicationStatus": "FROZEN",
+        "conflictByLabel": null,
+        "conflictByRelationType": null,
+        "annotationCount": 3,
+        "adoptedCount": 1,
+        "adoptionRate": 0.33,
+        "adjudicationCompletionRate": 1,
+        "averageProcessingMinutes": 11.48
+      },
+      {
+        "docId": 2,
+        "annotatorIds": [
+          2
+        ],
+        "propositionAgreement": 0.33,
+        "relationAgreement": 0.2,
+        "itemAgreement": 0.29,
+        "sampleSize": 14,
+        "comparable": true,
+        "submittedVersionCount": 4,
+        "completelyConsistent": false,
+        "adjudicationStatus": "FROZEN",
+        "conflictByLabel": null,
+        "conflictByRelationType": null,
+        "annotationCount": 11,
+        "adoptedCount": 4,
+        "adoptionRate": 0.36,
+        "adjudicationCompletionRate": 1,
+        "averageProcessingMinutes": 6.93
+      },
+      {
+        "docId": 2,
+        "annotatorIds": [
+          6
+        ],
+        "propositionAgreement": 0.33,
+        "relationAgreement": 0.2,
+        "itemAgreement": 0.29,
+        "sampleSize": 14,
+        "comparable": true,
+        "submittedVersionCount": 4,
+        "completelyConsistent": false,
+        "adjudicationStatus": "FROZEN",
+        "conflictByLabel": null,
+        "conflictByRelationType": null,
+        "annotationCount": 11,
+        "adoptedCount": 4,
+        "adoptionRate": 0.36,
+        "adjudicationCompletionRate": 1,
+        "averageProcessingMinutes": 6.93
+      }
+    ]
+  },
+  "twoDecimals": {
+    "checkedItems": 7,
+    "bad": []
+  },
+  "comparableCheck": [
+    {
+      "sampleSize": 18,
+      "comparable": true,
+      "threshold": 5,
+      "prop": 0.33,
+      "rel": 0.17,
+      "item": 0.28
+    },
+    {
+      "sampleSize": 4,
+      "comparable": false,
+      "threshold": 5,
+      "prop": 0.33,
+      "rel": 0,
+      "item": 0.25
+    },
+    {
+      "sampleSize": 14,
+      "comparable": true,
+      "threshold": 5,
+      "prop": 0.33,
+      "rel": 0.2,
+      "item": 0.29
+    },
+    {
+      "sampleSize": 4,
+      "comparable": false,
+      "threshold": 5,
+      "prop": 0.33,
+      "rel": 0,
+      "item": 0.25
+    },
+    {
+      "sampleSize": 4,
+      "comparable": false,
+      "threshold": 5,
+      "prop": 0.33,
+      "rel": 0,
+      "item": 0.25
+    },
+    {
+      "sampleSize": 14,
+      "comparable": true,
+      "threshold": 5,
+      "prop": 0.33,
+      "rel": 0.2,
+      "item": 0.29
+    },
+    {
+      "sampleSize": 14,
+      "comparable": true,
+      "threshold": 5,
+      "prop": 0.33,
+      "rel": 0.2,
+      "item": 0.29
+    }
+  ],
+  "secondReportId": 14,
+  "oldReport": {
+    "dimension": "TASK",
+    "taskId": null,
+    "from": null,
+    "to": null,
+    "annotatorId": null,
+    "computedAt": "2027-01-02T18:26:07.1308584",
+    "frozenDocCount": 2,
+    "completelyConsistentDocCount": 0,
+    "reportId": 11,
+    "comparableThreshold": 5,
+    "items": [
+      {
+        "docId": null,
+        "annotatorIds": [
+          2,
+          6
+        ],
+        "propositionAgreement": 0.33,
+        "relationAgreement": 0.17,
+        "itemAgreement": 0.28,
+        "sampleSize": 18,
+        "comparable": true,
+        "submittedVersionCount": 8,
+        "completelyConsistent": false,
+        "adjudicationStatus": "FROZEN",
+        "conflictByLabel": {
+          "GF": 1,
+          "SF": 4,
+          "SM": 1,
+          "GM": 2
+        },
+        "conflictByRelationType": {
+          "S": 5,
+          "A": 2,
+          "M": 2,
+          "I": 1
+        },
+        "annotationCount": null,
+        "adoptedCount": null,
+        "adoptionRate": null,
+        "adjudicationCompletionRate": 1,
+        "averageProcessingMinutes": 9.21
+      }
+    ]
+  },
+  "oldReportOk": true,
+  "reportList": [
+    {
+      "reportId": 14,
+      "dimension": "DOC",
+      "frozenDocCount": 2
+    },
+    {
+      "reportId": 13,
+      "dimension": "ANNOTATOR",
+      "frozenDocCount": 2
+    },
+    {
+      "reportId": 12,
+      "dimension": "DOC",
+      "frozenDocCount": 2
+    },
+    {
+      "reportId": 11,
+      "dimension": "TASK",
+      "frozenDocCount": 2
+    },
+    {
+      "reportId": 10,
+      "dimension": "TASK",
+      "frozenDocCount": 0
+    },
+    {
+      "reportId": 9,
+      "dimension": "TASK",
+      "frozenDocCount": 1
+    },
+    {
+      "reportId": 8,
+      "dimension": "ANNOTATOR",
+      "frozenDocCount": 1
+    },
+    {
+      "reportId": 7,
+      "dimension": "DOC",
+      "frozenDocCount": 1
+    },
+    {
+      "reportId": 6,
+      "dimension": "TASK",
+      "frozenDocCount": 0
+    },
+    {
+      "reportId": 5,
+      "dimension": "ANNOTATOR",
+      "frozenDocCount": 1
+    },
+    {
+      "reportId": 4,
+      "dimension": "DOC",
+      "frozenDocCount": 1
+    },
+    {
+      "reportId": 3,
+      "dimension": "TASK",
+      "frozenDocCount": 1
+    },
+    {
+      "reportId": 2,
+      "dimension": "TASK",
+      "frozenDocCount": 1
+    },
+    {
+      "reportId": 1,
+      "dimension": "TASK",
+      "frozenDocCount": 1
+    }
+  ],
+  "newReportOk": true,
+  "oldStillReadableAfterNew": true,
+  "adminStats": {
+    "status": 200,
+    "items": 4
+  },
+  "badDimension": {
+    "status": 400,
+    "code": 9002,
+    "message": "dimension 只能为 DOC、TASK 或 ANNOTATOR"
+  },
+  "annotatorDenied": {
+    "status": 403,
+    "code": 1002,
+    "message": "无权限执行该操作"
+  },
+  "reportNotFound": {
+    "status": 404,
+    "code": 9003,
+    "message": "统计报表不存在"
+  },
+  "annotatorFilter": 2,
+  "unknownTask": {
+    "status": 200,
+    "code": 0,
+    "items": 1
+  }
+}

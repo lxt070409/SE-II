@@ -1,0 +1,27 @@
+{
+  "exportId": 3,
+  "docId": null,
+  "taskId": 1,
+  "scope": "TASK",
+  "status": "DONE",
+  "formats": [
+    "JSON",
+    "XLSX"
+  ],
+  "fileName": "task1_20270102T1823.zip",
+  "fileUrl": "/api/v1/exports/3/file",
+  "fileSize": 13312,
+  "sha256": "d02b8ce21c91b7f1a7b21689496e06f23d08f2d95e19e84b8e71ad165ddf645c",
+  "failureReason": null,
+  "exportedAt": "2027-01-02T18:23:57.953",
+  "expiresAt": "2027-01-09T18:23:57.953",
+  "parts": [
+    {
+      "partNo": 1,
+      "fileName": "task1_20270102T1823.zip",
+      "fileSize": 13312,
+      "sha256": "d02b8ce21c91b7f1a7b21689496e06f23d08f2d95e19e84b8e71ad165ddf645c",
+      "fileUrl": "/api/v1/exports/3/parts/1"
+    }
+  ]
+}

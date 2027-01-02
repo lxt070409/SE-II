@@ -1,0 +1,14 @@
+{
+  "code": 0,
+  "message": "成功",
+  "data": {
+    "freezeId": 2,
+    "docId": 2,
+    "round": 2,
+    "snapshotHash": "7ea76b62d0bc317bbad41bf996572ce9556484cd13905b4cecc943cf83e67535",
+    "propositionCount": 6,
+    "relationCount": 5,
+    "frozenAt": "2027-01-02T18:18:40.6539615",
+    "taskStatus": "FROZEN"
+  }
+}
