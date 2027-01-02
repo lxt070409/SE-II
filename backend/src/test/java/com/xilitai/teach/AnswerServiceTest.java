@@ -112,7 +112,7 @@ class AnswerServiceTest {
     void 未提交时查看比对返回5008() {
         when(exerciseMapper.findExercise(1)).thenReturn(publishedExercise());
         when(exerciseMapper.countAccessibleTargetsForStudent(1, 5)).thenReturn(1L);
-        when(answerMapper.findLatestAnswer(1, 5)).thenReturn(null);
+        when(answerMapper.findLatestSubmittedAnswer(1, 5)).thenReturn(null);
 
         assertThatThrownBy(() -> answerService.getComparison(5, 1))
                 .isInstanceOf(BusinessException.class)
@@ -162,7 +162,7 @@ class AnswerServiceTest {
     private void stubSubmittedAnswer(ExerciseMapper.ExerciseRow exercise) {
         when(exerciseMapper.findExercise(1)).thenReturn(exercise);
         when(exerciseMapper.countAccessibleTargetsForStudent(1, 5)).thenReturn(1L);
-        when(answerMapper.findLatestAnswer(1, 5)).thenReturn(
+        when(answerMapper.findLatestSubmittedAnswer(1, 5)).thenReturn(
                 new AnswerMapper.AnswerRow(10, 1, 5, 1, "SUBMITTED", null,
                         OffsetDateTime.now(), 0, null));
     }
