@@ -1,0 +1,13 @@
+{
+  "code": 0,
+  "message": "成功",
+  "data": {
+    "docId": 2,
+    "round": 1,
+    "itemType": "PROPOSITION",
+    "decidedCount": 2,
+    "remainingCount": 4,
+    "allDecided": false,
+    "updatedAt": "2027-01-02T18:14:00.1662209"
+  }
+}

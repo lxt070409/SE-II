@@ -1,0 +1,21 @@
+{
+  "code": 0,
+  "message": "成功",
+  "data": {
+    "exportId": 2,
+    "docId": 2,
+    "taskId": 1,
+    "scope": "DOCUMENT",
+    "status": "DONE",
+    "formats": [
+      "JSON",
+      "XLSX",
+      "SVG",
+      "PNG",
+      "JPG",
+      "ZIP"
+    ],
+    "fileName": "TASK-20261213-01_(2026)京0105民初1002号_V1_20270102T1821.zip",
+    "requestedAt": "2027-01-02T18:21:45.6728823"
+  }
+}

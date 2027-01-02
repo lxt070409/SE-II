@@ -1,0 +1,149 @@
+{
+  "code": 0,
+  "message": "成功",
+  "data": {
+    "docId": 2,
+    "docNo": "(2026)京0105民初1002号",
+    "round": 2,
+    "stage": "RELATION_ADJUDICATION",
+    "adjudicable": true,
+    "remainingCount": 4,
+    "intervalCheck": null,
+    "versions": [
+      {
+        "versionId": 7,
+        "annotatorId": 2,
+        "annotatorName": "标注员甲",
+        "round": 2,
+        "submittedAt": "2027-01-02T18:17:31.191"
+      },
+      {
+        "versionId": 8,
+        "annotatorId": 6,
+        "annotatorName": "标注员乙",
+        "round": 2,
+        "submittedAt": "2027-01-02T18:17:31.457"
+      }
+    ],
+    "items": [
+      {
+        "itemKey": "R1",
+        "itemType": "RELATION",
+        "conflict": true,
+        "forms": [
+          {
+            "versionId": 7,
+            "present": true,
+            "text": null,
+            "labelCode": null,
+            "relationType": "S",
+            "subjectKey": "P2",
+            "objectKey": "P3",
+            "memberKeys": null
+          },
+          {
+            "versionId": 8,
+            "present": true,
+            "text": null,
+            "labelCode": null,
+            "relationType": "A",
+            "subjectKey": "P2",
+            "objectKey": "P3",
+            "memberKeys": null
+          }
+        ]
+      },
+      {
+        "itemKey": "R2",
+        "itemType": "RELATION",
+        "conflict": true,
+        "forms": [
+          {
+            "versionId": 7,
+            "present": true,
+            "text": null,
+            "labelCode": null,
+            "relationType": "S",
+            "subjectKey": "P3",
+            "objectKey": "P4",
+            "memberKeys": null
+          },
+          {
+            "versionId": 8,
+            "present": true,
+            "text": null,
+            "labelCode": null,
+            "relationType": "M",
+            "subjectKey": "P3",
+            "objectKey": "P4",
+            "memberKeys": null
+          }
+        ]
+      },
+      {
+        "itemKey": "R3",
+        "itemType": "RELATION",
+        "conflict": true,
+        "forms": [
+          {
+            "versionId": 7,
+            "present": true,
+            "text": null,
+            "labelCode": null,
+            "relationType": "I",
+            "subjectKey": null,
+            "objectKey": null,
+            "memberKeys": [
+              "P4",
+              "P5"
+            ]
+          },
+          {
+            "versionId": 8,
+            "present": true,
+            "text": null,
+            "labelCode": null,
+            "relationType": "S",
+            "subjectKey": "P4",
+            "objectKey": "P5",
+            "memberKeys": null
+          }
+        ]
+      },
+      {
+        "itemKey": "R4",
+        "itemType": "RELATION",
+        "conflict": true,
+        "forms": [
+          {
+            "versionId": 7,
+            "present": true,
+            "text": null,
+            "labelCode": null,
+            "relationType": "M",
+            "subjectKey": "P2",
+            "objectKey": "P4",
+            "memberKeys": null
+          },
+          {
+            "versionId": 8,
+            "present": true,
+            "text": null,
+            "labelCode": null,
+            "relationType": "S",
+            "subjectKey": "P4",
+            "objectKey": "P2",
+            "memberKeys": null
+          }
+        ]
+      }
+    ],
+    "summary": {
+      "totalItems": 5,
+      "conflictItems": 4,
+      "propositionConflicts": 0,
+      "relationConflicts": 4
+    },
+    "computedAt": "2027-01-02T18:17:31.7096246"
+  }
+}

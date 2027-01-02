@@ -1,0 +1,23 @@
+{
+  "exportId": 2,
+  "docId": 2,
+  "taskId": 1,
+  "scope": "DOCUMENT",
+  "status": "DONE",
+  "formats": [
+    "JSON",
+    "XLSX",
+    "SVG",
+    "PNG",
+    "JPG",
+    "ZIP"
+  ],
+  "fileName": "TASK-20261213-01_(2026)京0105民初1002号_V1_20270102T1821.zip",
+  "fileUrl": "/api/v1/exports/2/file",
+  "fileSize": 105409,
+  "sha256": "5e69ea3c0aaedc6ea4da08da7d1f641ed0eba68fa6651650cb4bd1c41aa09ccf",
+  "failureReason": null,
+  "exportedAt": "2027-01-02T18:21:47.758",
+  "expiresAt": "2027-01-09T18:21:47.758",
+  "parts": []
+}

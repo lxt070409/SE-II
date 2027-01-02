@@ -1,0 +1,302 @@
+{
+  "code": 0,
+  "message": "成功",
+  "data": {
+    "docId": 2,
+    "docNo": "(2026)京0105民初1002号",
+    "round": 1,
+    "stage": "PROPOSITION_ADJUDICATION",
+    "adjudicable": true,
+    "remainingCount": 6,
+    "intervalCheck": {
+      "complete": false,
+      "segmentCount": 6,
+      "propositionCount": 3,
+      "issues": [
+        {
+          "charStart": 21,
+          "charEnd": 31,
+          "problem": "MISSING"
+        },
+        {
+          "charStart": 31,
+          "charEnd": 40,
+          "problem": "MISSING"
+        },
+        {
+          "charStart": 48,
+          "charEnd": 55,
+          "problem": "MISSING"
+        }
+      ]
+    },
+    "versions": [
+      {
+        "versionId": 5,
+        "annotatorId": 2,
+        "annotatorName": "标注员甲",
+        "round": 1,
+        "submittedAt": "2027-01-02T18:11:43.68"
+      },
+      {
+        "versionId": 6,
+        "annotatorId": 6,
+        "annotatorName": "标注员乙",
+        "round": 1,
+        "submittedAt": "2027-01-02T18:12:46.963"
+      }
+    ],
+    "items": [
+      {
+        "itemKey": "P1",
+        "itemType": "PROPOSITION",
+        "conflict": false,
+        "forms": [
+          {
+            "versionId": 5,
+            "present": true,
+            "text": "本院认为，",
+            "labelCode": "GF",
+            "relationType": null,
+            "subjectKey": null,
+            "objectKey": null,
+            "memberKeys": null
+          },
+          {
+            "versionId": 6,
+            "present": true,
+            "text": "本院认为，",
+            "labelCode": "GF",
+            "relationType": null,
+            "subjectKey": null,
+            "objectKey": null,
+            "memberKeys": null
+          }
+        ]
+      },
+      {
+        "itemKey": "P2",
+        "itemType": "PROPOSITION",
+        "conflict": false,
+        "forms": [
+          {
+            "versionId": 5,
+            "present": true,
+            "text": "双方签订的技术服务合同合法有效。",
+            "labelCode": "GF",
+            "relationType": null,
+            "subjectKey": null,
+            "objectKey": null,
+            "memberKeys": null
+          },
+          {
+            "versionId": 6,
+            "present": true,
+            "text": "双方签订的技术服务合同合法有效。",
+            "labelCode": "GF",
+            "relationType": null,
+            "subjectKey": null,
+            "objectKey": null,
+            "memberKeys": null
+          }
+        ]
+      },
+      {
+        "itemKey": "P3",
+        "itemType": "PROPOSITION",
+        "conflict": true,
+        "forms": [
+          {
+            "versionId": 5,
+            "present": false,
+            "text": null,
+            "labelCode": null,
+            "relationType": null,
+            "subjectKey": null,
+            "objectKey": null,
+            "memberKeys": null
+          },
+          {
+            "versionId": 6,
+            "present": true,
+            "text": "原告已履行主要义务，",
+            "labelCode": "SF",
+            "relationType": null,
+            "subjectKey": null,
+            "objectKey": null,
+            "memberKeys": null
+          }
+        ]
+      },
+      {
+        "itemKey": "P3#2",
+        "itemType": "PROPOSITION",
+        "conflict": true,
+        "forms": [
+          {
+            "versionId": 5,
+            "present": true,
+            "text": "原告已履行主要义务，",
+            "labelCode": "SM-C",
+            "relationType": null,
+            "subjectKey": null,
+            "objectKey": null,
+            "memberKeys": null
+          },
+          {
+            "versionId": 6,
+            "present": false,
+            "text": null,
+            "labelCode": null,
+            "relationType": null,
+            "subjectKey": null,
+            "objectKey": null,
+            "memberKeys": null
+          }
+        ]
+      },
+      {
+        "itemKey": "P4",
+        "itemType": "PROPOSITION",
+        "conflict": true,
+        "forms": [
+          {
+            "versionId": 5,
+            "present": true,
+            "text": "被告以资金困难为由",
+            "labelCode": "GM-L",
+            "relationType": null,
+            "subjectKey": null,
+            "objectKey": null,
+            "memberKeys": null
+          },
+          {
+            "versionId": 6,
+            "present": false,
+            "text": null,
+            "labelCode": null,
+            "relationType": null,
+            "subjectKey": null,
+            "objectKey": null,
+            "memberKeys": null
+          }
+        ]
+      },
+      {
+        "itemKey": "P4#2",
+        "itemType": "PROPOSITION",
+        "conflict": true,
+        "forms": [
+          {
+            "versionId": 5,
+            "present": false,
+            "text": null,
+            "labelCode": null,
+            "relationType": null,
+            "subjectKey": null,
+            "objectKey": null,
+            "memberKeys": null
+          },
+          {
+            "versionId": 6,
+            "present": true,
+            "text": "被告以资金困难为由",
+            "labelCode": "SF",
+            "relationType": null,
+            "subjectKey": null,
+            "objectKey": null,
+            "memberKeys": null
+          }
+        ]
+      },
+      {
+        "itemKey": "P5",
+        "itemType": "PROPOSITION",
+        "conflict": false,
+        "forms": [
+          {
+            "versionId": 5,
+            "present": true,
+            "text": "拒绝支付服务费，",
+            "labelCode": "GM-L",
+            "relationType": null,
+            "subjectKey": null,
+            "objectKey": null,
+            "memberKeys": null
+          },
+          {
+            "versionId": 6,
+            "present": true,
+            "text": "拒绝支付服务费，",
+            "labelCode": "GM-L",
+            "relationType": null,
+            "subjectKey": null,
+            "objectKey": null,
+            "memberKeys": null
+          }
+        ]
+      },
+      {
+        "itemKey": "P6",
+        "itemType": "PROPOSITION",
+        "conflict": true,
+        "forms": [
+          {
+            "versionId": 5,
+            "present": true,
+            "text": "缺乏法律依据。",
+            "labelCode": "GM-L",
+            "relationType": null,
+            "subjectKey": null,
+            "objectKey": null,
+            "memberKeys": null
+          },
+          {
+            "versionId": 6,
+            "present": false,
+            "text": null,
+            "labelCode": null,
+            "relationType": null,
+            "subjectKey": null,
+            "objectKey": null,
+            "memberKeys": null
+          }
+        ]
+      },
+      {
+        "itemKey": "P6#2",
+        "itemType": "PROPOSITION",
+        "conflict": true,
+        "forms": [
+          {
+            "versionId": 5,
+            "present": false,
+            "text": null,
+            "labelCode": null,
+            "relationType": null,
+            "subjectKey": null,
+            "objectKey": null,
+            "memberKeys": null
+          },
+          {
+            "versionId": 6,
+            "present": true,
+            "text": "缺乏法律依据。",
+            "labelCode": "SF",
+            "relationType": null,
+            "subjectKey": null,
+            "objectKey": null,
+            "memberKeys": null
+          }
+        ]
+      }
+    ],
+    "summary": {
+      "totalItems": 9,
+      "conflictItems": 6,
+      "propositionConflicts": 6,
+      "relationConflicts": 0
+    },
+    "computedAt": "2027-01-02T18:12:47.1428108"
+  }
+}

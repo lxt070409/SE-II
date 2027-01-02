@@ -1,0 +1,10 @@
+{
+  "code": 0,
+  "message": "成功",
+  "data": {
+    "docId": 2,
+    "propSetVersionId": 3,
+    "propositionCount": 6,
+    "frozenAt": "2027-01-02T18:14:00.4151586"
+  }
+}

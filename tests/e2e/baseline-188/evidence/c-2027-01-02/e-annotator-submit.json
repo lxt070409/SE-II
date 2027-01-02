@@ -1,0 +1,16 @@
+{
+  "code": 0,
+  "message": "成功",
+  "data": {
+    "submission": {
+      "submissionId": 7,
+      "docId": 2,
+      "round": "RELATION",
+      "version": 6,
+      "status": "SUBMITTED",
+      "submittedBy": 2,
+      "submittedAt": "2027-01-02T18:17:31.191+08:00"
+    },
+    "version": 7
+  }
+}

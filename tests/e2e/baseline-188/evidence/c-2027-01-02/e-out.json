@@ -1,0 +1,184 @@
+{
+  "annotator_put": {
+    "code": 0,
+    "message": "成功",
+    "data": {
+      "version": 6,
+      "relations": [
+        {
+          "id": "r1",
+          "code": "R1",
+          "type": "S",
+          "fromRef": {
+            "kind": "PROPOSITION",
+            "id": "fp_4"
+          },
+          "toRef": {
+            "kind": "PROPOSITION",
+            "id": "fp_5"
+          }
+        },
+        {
+          "id": "r2",
+          "code": "R2",
+          "type": "S",
+          "fromRef": {
+            "kind": "PROPOSITION",
+            "id": "fp_5"
+          },
+          "toRef": {
+            "kind": "PROPOSITION",
+            "id": "fp_6"
+          }
+        },
+        {
+          "id": "r3",
+          "code": "R3",
+          "type": "I",
+          "memberRefs": [
+            {
+              "kind": "PROPOSITION",
+              "id": "fp_6"
+            },
+            {
+              "kind": "PROPOSITION",
+              "id": "fp_7"
+            }
+          ]
+        },
+        {
+          "id": "r4",
+          "code": "R4",
+          "type": "M",
+          "fromRef": {
+            "kind": "PROPOSITION",
+            "id": "fp_4"
+          },
+          "toRef": {
+            "kind": "PROPOSITION",
+            "id": "fp_6"
+          }
+        },
+        {
+          "id": "r5",
+          "code": "R5",
+          "type": "M",
+          "fromRef": {
+            "kind": "PROPOSITION",
+            "id": "fp_7"
+          },
+          "toRef": {
+            "kind": "PROPOSITION",
+            "id": "fp_8"
+          }
+        }
+      ]
+    }
+  },
+  "annotator_submit": {
+    "code": 0,
+    "message": "成功",
+    "data": {
+      "submission": {
+        "submissionId": 7,
+        "docId": 2,
+        "round": "RELATION",
+        "version": 6,
+        "status": "SUBMITTED",
+        "submittedBy": 2,
+        "submittedAt": "2027-01-02T18:17:31.191+08:00"
+      },
+      "version": 7
+    }
+  },
+  "annotator2_put": {
+    "code": 0,
+    "message": "成功",
+    "data": {
+      "version": 6,
+      "relations": [
+        {
+          "id": "r1",
+          "code": "R1",
+          "type": "A",
+          "fromRef": {
+            "kind": "PROPOSITION",
+            "id": "fp_4"
+          },
+          "toRef": {
+            "kind": "PROPOSITION",
+            "id": "fp_5"
+          }
+        },
+        {
+          "id": "r2",
+          "code": "R2",
+          "type": "M",
+          "fromRef": {
+            "kind": "PROPOSITION",
+            "id": "fp_5"
+          },
+          "toRef": {
+            "kind": "PROPOSITION",
+            "id": "fp_6"
+          }
+        },
+        {
+          "id": "r3",
+          "code": "R3",
+          "type": "S",
+          "fromRef": {
+            "kind": "PROPOSITION",
+            "id": "fp_6"
+          },
+          "toRef": {
+            "kind": "PROPOSITION",
+            "id": "fp_7"
+          }
+        },
+        {
+          "id": "r4",
+          "code": "R4",
+          "type": "S",
+          "fromRef": {
+            "kind": "PROPOSITION",
+            "id": "fp_6"
+          },
+          "toRef": {
+            "kind": "PROPOSITION",
+            "id": "fp_4"
+          }
+        },
+        {
+          "id": "r5",
+          "code": "R5",
+          "type": "M",
+          "fromRef": {
+            "kind": "PROPOSITION",
+            "id": "fp_7"
+          },
+          "toRef": {
+            "kind": "PROPOSITION",
+            "id": "fp_8"
+          }
+        }
+      ]
+    }
+  },
+  "annotator2_submit": {
+    "code": 0,
+    "message": "成功",
+    "data": {
+      "submission": {
+        "submissionId": 8,
+        "docId": 2,
+        "round": "RELATION",
+        "version": 6,
+        "status": "SUBMITTED",
+        "submittedBy": 6,
+        "submittedAt": "2027-01-02T18:17:31.457+08:00"
+      },
+      "version": 7
+    }
+  }
+}

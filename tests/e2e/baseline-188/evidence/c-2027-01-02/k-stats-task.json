@@ -1,0 +1,46 @@
+{
+  "dimension": "TASK",
+  "taskId": null,
+  "from": null,
+  "to": null,
+  "annotatorId": null,
+  "computedAt": "2027-01-02T18:26:07.1308584",
+  "items": [
+    {
+      "docId": null,
+      "annotatorIds": [
+        2,
+        6
+      ],
+      "propositionAgreement": 0.33,
+      "relationAgreement": 0.17,
+      "itemAgreement": 0.28,
+      "sampleSize": 18,
+      "comparable": true,
+      "submittedVersionCount": 8,
+      "completelyConsistent": false,
+      "adjudicationStatus": "FROZEN",
+      "conflictByLabel": {
+        "GF": 1,
+        "SF": 4,
+        "SM": 1,
+        "GM": 2
+      },
+      "conflictByRelationType": {
+        "S": 5,
+        "A": 2,
+        "M": 2,
+        "I": 1
+      },
+      "annotationCount": null,
+      "adoptedCount": null,
+      "adoptionRate": null,
+      "adjudicationCompletionRate": 1,
+      "averageProcessingMinutes": 9.21
+    }
+  ],
+  "frozenDocCount": 2,
+  "completelyConsistentDocCount": 0,
+  "reportId": 11,
+  "comparableThreshold": 5
+}
